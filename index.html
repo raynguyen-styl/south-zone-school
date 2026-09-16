@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en-SG">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>South Zone Facilities — STYL Solutions</title>
+    <meta
+      name="description"
+      content="Demonstration prototype. Facilities monitoring across the MOE South Zone school cluster. All readings are generated in the browser; no sensor is installed."
+    />
+    <!--
+      The mount point and nothing else. Every element below #app is created by
+      src/ui/shell.js, so there is exactly one description of the shell's structure
+      and markup here cannot drift away from the code that assumes it.
+
+      The theme attribute is set by src/ui/theme.js before first paint. Until then the
+      :root defaults in tokens.css apply, which are the dark palette — so a viewer never
+      sees a white flash resolving to dark.
+    -->
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>
+      <p style="padding: 1rem">
+        This demonstration runs entirely in the browser and needs JavaScript enabled.
+      </p>
+    </noscript>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

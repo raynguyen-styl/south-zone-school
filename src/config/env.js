@@ -1,0 +1,115 @@
+/**
+ * env.js — the single reader of build-time configuration and query parameters.
+ *
+ * **NO SECRET IS READ HERE AND NONE MAY BE ADDED.** Anything passed to a browser bundle
+ * at build time is compiled into the shipped JavaScript and readable by anyone who opens
+ * the page. Sibling demos in this estate pass broker and administrator credentials that
+ * way, which means those values are not secrets once built.
+ *
+ * This prototype is easier than those: it has no backend, no broker and no identity
+ * provider, so there is nothing to configure that could be sensitive. If that ever
+ * changes, the credential belongs in a server-side container and not in this file.
+ *
+ * @module config/env
+ */
+
+/** @type {Record<string, string|undefined>} */
+const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
+
+/**
+ * One query parameter from the current location.
+ *
+ * Guarded because this module is imported by Node unit tests, where there is no
+ * `location`.
+ *
+ * @param {string} name the parameter
+ * @returns {string|null} its value, or null
+ */
+export function queryParam(name) {
+  if (typeof location === 'undefined') return null;
+  try {
+    return new URLSearchParams(location.search).get(name);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A bounded integer from a string.
+ * @param {string|null|undefined} v the raw value
+ * @param {number} fallback used when absent or unparseable
+ * @param {number} min lower bound
+ * @param {number} max upper bound
+ * @returns {number} the value
+ */
+export function boundedInt(v, fallback, min, max) {
+  const n = Number.parseInt(String(v ?? ''), 10);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** Selectable reporting intervals, in MINUTES. The real ones — see taxonomy.js. */
+export const INTERVAL_MINUTES = Object.freeze([1, 5, 10]);
+
+/** The default run seed. Fixed, so a rehearsal reproduces. */
+export const DEFAULT_SEED = 7;
+
+/**
+ * Resolves the transport mode.
+ *
+ * SIMULATION IS THE DEFAULT, NOT A FALLBACK. There is no broker, no history API and no
+ * login in this prototype; `?mode=sim` exists as the presenter's escape hatch for a
+ * future build where a live path is configured and misbehaves in front of an evaluator.
+ *
+ * @returns {'sim'} the mode
+ */
+export function resolveMode() {
+  // Only one mode exists today. The parameter is honoured anyway so that the escape
+  // hatch is already in the presenter's fingers before there is anything to escape from.
+  const requested = queryParam('mode');
+  if (requested && requested !== 'sim') {
+    // Loud rather than silent: a presenter who typed ?mode=live should find out now,
+    // not by narrating a live feed that is actually simulated.
+    // eslint-disable-next-line no-console
+    console.warn(`mode "${requested}" is not available in this build; running simulated`);
+  }
+  return 'sim';
+}
+
+/**
+ * The run configuration, read once at composition.
+ * @returns {Readonly<object>} the configuration
+ */
+export function readConfig() {
+  const intervalMin = boundedInt(queryParam('interval'), 10, 1, 10);
+  return Object.freeze({
+    mode: resolveMode(),
+    seed: boundedInt(queryParam('seed'), DEFAULT_SEED, 1, 2 ** 31 - 1),
+    intervalMs: (INTERVAL_MINUTES.includes(intervalMin) ? intervalMin : 10) * 60_000,
+    /**
+     * How much faster than real time the demo clock runs.
+     *
+     * Default 1. Any multiplier makes every clock on the page pull ahead of the wall
+     * clock within minutes, so it is opt-in — and the status bar discloses it, because
+     * the alternative is quietly implying a reporting interval the delivered system
+     * will never achieve.
+     */
+    speed: boundedInt(queryParam('speed'), 1, 1, 600),
+    paused: queryParam('paused') === '1',
+    section: queryParam('section'),
+    build: String(env.VITE_BUILD_REF ?? 'dev'),
+  });
+}
+
+/**
+ * The disclosure sentence.
+ *
+ * A CLAIM ABOUT PROVENANCE, NOT ABOUT CONNECTIVITY. "No database is connected" goes
+ * stale the moment anything is wired up, and a disclosure that has quietly become false
+ * is worse than none. What holds in every configuration is that no sensor exists, so
+ * nothing on screen is a measurement.
+ *
+ * `qa/disclosure.mjs` greps the built bundle for the durable half of this string.
+ */
+export const DISCLOSURE = 'SIMULATED — no sensor is installed; every reading is '
+  + 'generated in the browser';

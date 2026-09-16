@@ -1,0 +1,206 @@
+/**
+ * wcag-contrast.mjs — AA in both themes, measured rather than asserted. Task 7.2.
+ *
+ * DoD 5 requires WCAG AA and requires severity to be legible "in bright office lighting
+ * and on mobile screens". We ship two themes, so BOTH are checked — a light theme that
+ * nobody audited is a light theme that fails in front of the buyer at the exact moment
+ * somebody reaches for it because the projector washed out the dark one.
+ *
+ * Parses `src/theme/tokens.css` directly rather than taking a copy of the palette. A
+ * checker with its own copy of the colours is a checker that passes after someone edits
+ * the real ones.
+ *
+ * AA thresholds: 4.5:1 for body text, 3:1 for large text and non-text indicators.
+ */
+
+import { readFileSync } from 'node:fs';
+import process from 'node:process';
+
+const TOKENS = new URL('../src/theme/tokens.css', import.meta.url);
+const css = readFileSync(TOKENS, 'utf8');
+
+const AA_TEXT = 4.5;
+const AA_NON_TEXT = 3.0;
+
+/* ----------------------------------------------------------------- parsing */
+
+/**
+ * Extracts the custom properties declared inside a block, given the text that opens it.
+ * @param {string} openerPattern a regex source matching the selector
+ * @returns {Record<string, string>} property -> value
+ */
+function blockVars(openerPattern) {
+  const re = new RegExp(`${openerPattern}\\s*\\{`, 'm');
+  const m = re.exec(css);
+  if (!m) throw new Error(`no block matching ${openerPattern} in tokens.css`);
+  // Walk braces from the opener so a nested block cannot truncate the capture.
+  let depth = 0;
+  let i = m.index + m[0].length - 1;
+  const start = i + 1;
+  for (; i < css.length; i += 1) {
+    if (css[i] === '{') depth += 1;
+    else if (css[i] === '}') {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+  }
+  const body = css.slice(start, i);
+  const vars = {};
+  for (const line of body.split(/\r?\n/)) {
+    const d = /^\s*(--[a-z0-9-]+)\s*:\s*([^;]+);/i.exec(line);
+    if (d) vars[d[1]] = d[2].trim();
+  }
+  return vars;
+}
+
+const dark = blockVars('^:root(?!\\[)(?!:not)');
+const light = { ...dark, ...blockVars('^:root\\[data-theme="light"\\]') };
+
+/* -------------------------------------------------------------- arithmetic */
+
+/** @param {string} hex a #rrggbb literal @returns {number[]} sRGB 0..255 */
+function rgb(hex) {
+  const h = hex.trim().replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(h)) throw new Error(`not a hex colour: "${hex}"`);
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+/** Relative luminance, per WCAG 2.x. */
+function luminance(hex) {
+  const [r, g, b] = rgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Contrast ratio between two hex colours. */
+function ratio(a, b) {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/* ---------------------------------------------------------------- pairings */
+
+/**
+ * Every foreground/background pairing the interface can actually produce.
+ *
+ * `--text-tertiary` is checked against every surface rather than only the page. It was
+ * drafted darker, would have failed on the raised surfaces, and was lightened until it
+ * cleared AA everywhere — which is a better answer than documenting a restriction and
+ * hoping the next person reads it.
+ */
+const TEXT_PAIRS = [
+  ['--text-primary', '--surface-page'],
+  ['--text-primary', '--surface-card'],
+  ['--text-primary', '--surface-raised'],
+  ['--text-primary', '--surface-band'],
+  ['--text-secondary', '--surface-page'],
+  ['--text-secondary', '--surface-card'],
+  ['--text-secondary', '--surface-raised'],
+  ['--text-secondary', '--surface-band'],
+  ['--text-tertiary', '--surface-page'],
+  ['--text-tertiary', '--surface-card'],
+  ['--text-tertiary', '--surface-raised'],
+  ['--text-tertiary', '--surface-band'],
+  ['--status-ok', '--surface-page'],
+  ['--status-ok', '--surface-card'],
+  ['--status-ok', '--status-ok-bg'],
+  ['--status-warn', '--surface-page'],
+  ['--status-warn', '--surface-card'],
+  ['--status-warn', '--status-warn-bg'],
+  ['--status-alarm', '--surface-page'],
+  ['--status-alarm', '--surface-card'],
+  ['--status-alarm', '--surface-band'],
+  ['--status-alarm', '--status-alarm-bg'],
+  ['--status-stale', '--surface-page'],
+  ['--status-stale', '--surface-card'],
+  ['--status-stale', '--status-stale-bg'],
+  ['--status-idle', '--surface-page'],
+  ['--status-idle', '--surface-card'],
+  ['--accent', '--surface-page'],
+  ['--accent', '--surface-card'],
+  ['--accent', '--accent-bg'],
+  ['--accent-contrast', '--accent'],
+  ['--sim-fg', '--surface-page'],
+  ['--sim-fg', '--surface-card'],
+  ['--sim-fg', '--sim-bg'],
+  ['--text-inverse', '--status-ok'],
+  ['--text-inverse', '--status-warn'],
+];
+
+/**
+ * Non-text indicators: 3:1 is the AA requirement.
+ *
+ * WCAG 1.4.11 governs anything needed to IDENTIFY a component or its state — a focus
+ * ring, the outline of an input, a selected chip. It does NOT govern dividers between
+ * regions that are already distinguishable by their surface.
+ *
+ * So `--border-subtle` and `--border-strong` are deliberately absent: they are card
+ * outlines and rules, and holding them to 3:1 would make every edge on the page shout
+ * without making anything more identifiable. `--border-interactive` is here instead,
+ * and it is the token any control whose border IS its affordance must use.
+ *
+ * This is a reading of the standard rather than an exemption from it. If a future
+ * change gives a border a job — a selected state, an input outline — that border uses
+ * `--border-interactive` and this list already covers it.
+ */
+const NON_TEXT_PAIRS = [
+  ['--focus-ring', '--surface-page'],
+  ['--focus-ring', '--surface-card'],
+  ['--focus-ring', '--surface-raised'],
+  ['--focus-ring', '--surface-band'],
+  ['--border-interactive', '--surface-page'],
+  ['--border-interactive', '--surface-card'],
+  ['--border-interactive', '--surface-raised'],
+];
+
+/* ------------------------------------------------------------------- check */
+
+const failures = [];
+const measured = [];
+let checked = 0;
+
+for (const [themeName, vars] of [['dark', dark], ['light', light]]) {
+  for (const [pairs, floor, kind] of [
+    [TEXT_PAIRS, AA_TEXT, 'text'],
+    [NON_TEXT_PAIRS, AA_NON_TEXT, 'non-text'],
+  ]) {
+    for (const [fg, bg] of pairs) {
+      const fgv = vars[fg];
+      const bgv = vars[bg];
+      if (!fgv || !bgv) {
+        failures.push(`  ${themeName}: ${fg} or ${bg} is not declared`);
+        continue;
+      }
+      checked += 1;
+      const r = ratio(fgv, bgv);
+      measured.push(`  ${themeName.padEnd(5)} ${fg.padEnd(20)} on ${bg.padEnd(20)} ${r.toFixed(2)}`);
+      if (r < floor) {
+        failures.push(
+          `  ${themeName}: ${fg} (${fgv}) on ${bg} (${bgv})\n`
+          + `      ${r.toFixed(2)}:1 — below the ${floor}:1 AA floor for ${kind}`,
+        );
+      }
+    }
+  }
+}
+
+if (process.argv.includes('--report')) console.log(measured.join('\n'));
+
+if (failures.length > 0) {
+  console.error('\nWCAG AA contrast FAILED\n');
+  console.error(failures.join('\n\n'));
+  console.error(`\n${failures.length} failing pairing(s) of ${checked} checked.\n`);
+  process.exit(1);
+}
+
+const lowest = measured
+  .map((l) => Number.parseFloat(l.slice(l.lastIndexOf(' ') + 1)))
+  .reduce((a, b) => Math.min(a, b), Infinity);
+
+console.log(
+  `wcag-contrast OK — ${checked} pairings across both themes, `
+  + `all at or above AA. Lowest ${lowest.toFixed(2)}:1.`,
+);

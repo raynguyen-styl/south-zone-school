@@ -1,0 +1,137 @@
+/*
+ * base.css — reset, typography and focus.
+ *
+ * Every value here is a token. `qa/no-colour-literals.mjs` fails the build on a colour,
+ * radius or type size written anywhere but tokens.css, because the moment one literal
+ * survives, the light theme has a hole in it that nobody finds until the projector is on.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-normal);
+  /* Operations surface: the page itself never scrolls, regions do. */
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+}
+
+/*
+ * FOCUS IS ALWAYS VISIBLE, IN BOTH THEMES.
+ *
+ * `:focus-visible` rather than `:focus`, so a mouse user does not get a ring on every
+ * click, but a keyboard user gets one on every stop. The ring is a token per theme —
+ * amber on the dark surfaces, a deep blue on the light ones — because no single hue
+ * clears 3:1 against both a near-black and a near-white panel, and a ring that is only
+ * visible in one theme fails the audit in the other.
+ *
+ * The offset matters more than it looks: a ring drawn flush against a chip's own border
+ * is indistinguishable from the border at projector resolution.
+ */
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/*
+ * The skip link is not decoration. The rail has five stops before the content, and an
+ * evaluator running a keyboard audit will find them in that order.
+ */
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: calc(var(--space-2) * -10);
+  z-index: 10;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  transition: top 120ms ease;
+}
+
+.skip-link:focus {
+  top: var(--space-2);
+}
+
+/* Tabular figures everywhere a number is read against another number. */
+.mono,
+.status-field--mono .status-field__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: var(--space-2);
+  height: var(--space-2);
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: var(--radius-sm);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+/*
+ * A viewer who has asked for reduced motion gets none. Nothing in this prototype conveys
+ * meaning through movement, so there is nothing to lose by honouring it completely.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

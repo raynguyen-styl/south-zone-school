@@ -1,0 +1,218 @@
+/**
+ * shell.js — the frame everything else is mounted into.
+ *
+ * The shell owns five regions and knows nothing about any of them beyond where they go:
+ * header, rail, alert band, view, status bar. A view receives its region and a state
+ * handle and nothing else — no access to the router, the clock, or its siblings. That
+ * constraint is what makes the five views of Build Brief §5.2 independently replaceable
+ * in the days before the pitch.
+ *
+ * **THE BAND'S HEIGHT LIVES IN THE GRID, NOT IN THE BAND.** `--band-h` is a row of the
+ * layout, so the region holds its size whether or not anything is active. See the
+ * reasoning in alertBand.js; this file is the half that enforces it.
+ *
+ * **NO CREST, NO INSTITUTION NAME AS A PRODUCT NAME.** The header carries STYL identity
+ * and a factual description of what is on screen. Putting the MOE crest on a prototype
+ * that MOE has not seen implies an endorsement that does not exist, and an evaluator who
+ * notices it stops trusting everything else on the page.
+ *
+ * @module ui/shell
+ */
+
+import { createRail, isSection } from './rail.js';
+import { createAlertBand } from './alertBand.js';
+
+/**
+ * @typedef {object} Shell
+ * @property {HTMLElement} view    the region a view mounts into
+ * @property {object} band         the alert band handle
+ * @property {(id: string) => void} setSection  marks a section active
+ * @property {(fields: Record<string, string>) => void} setStatus updates status fields
+ * @property {(message: string, detail?: string) => void} showEmpty   nothing selected
+ * @property {(message: string, detail?: string) => void} showFailure a view did not mount
+ */
+
+/**
+ * Builds the application frame.
+ *
+ * @param {HTMLElement} root the mount point
+ * @param {object} options options
+ * @param {string} options.zoneLine a factual description of the scope on screen
+ * @param {(id: string) => void} options.onSection section chosen
+ * @param {(c: object) => void} [options.onCondition] an alert chip activated
+ * @returns {Shell} the shell
+ */
+export function createShell(root, { zoneLine, onSection, onCondition }) {
+  root.classList.add('shell');
+  root.replaceChildren();
+
+  // --- header ---------------------------------------------------------------
+  const header = document.createElement('header');
+  header.className = 'shell__header';
+
+  const brand = document.createElement('div');
+  brand.className = 'brand';
+  const mark = document.createElement('span');
+  mark.className = 'brand__mark';
+  mark.textContent = 'STYL';
+  const product = document.createElement('span');
+  product.className = 'brand__product';
+  product.textContent = 'Facilities Platform';
+  brand.append(mark, product);
+
+  const zone = document.createElement('p');
+  zone.className = 'shell__zone';
+  zone.textContent = zoneLine;
+
+  header.append(brand, zone);
+
+  // --- rail -----------------------------------------------------------------
+  const railRegion = document.createElement('nav');
+  railRegion.className = 'shell__rail';
+
+  // --- band -----------------------------------------------------------------
+  const bandRegion = document.createElement('div');
+  bandRegion.className = 'shell__band';
+
+  // --- view -----------------------------------------------------------------
+  const view = document.createElement('main');
+  view.className = 'shell__view';
+  view.id = 'view';
+  // Focusable so the skip link lands somewhere, but not in the tab order itself.
+  view.setAttribute('tabindex', '-1');
+
+  // --- status bar -----------------------------------------------------------
+  const status = document.createElement('footer');
+  status.className = 'shell__status';
+  status.setAttribute('role', 'contentinfo');
+
+  /** @type {Map<string, HTMLElement>} */
+  const statusFields = new Map();
+
+  /**
+   * Adds one status field. Label and value are separate elements so the label can be
+   * dimmed without dimming the value.
+   *
+   * @param {string} key the field key
+   * @param {string} label the visible label
+   * @param {string} [variant] a modifier class suffix
+   * @returns {void}
+   */
+  function addStatusField(key, label, variant) {
+    const wrap = document.createElement('span');
+    wrap.className = `status-field${variant ? ` status-field--${variant}` : ''}`;
+    if (label) {
+      const l = document.createElement('span');
+      l.className = 'status-field__label';
+      l.textContent = label;
+      wrap.append(l);
+    }
+    const v = document.createElement('span');
+    v.className = 'status-field__value';
+    v.textContent = '—';
+    wrap.append(v);
+    status.append(wrap);
+    statusFields.set(key, v);
+  }
+
+  // Order is deliberate. The disclosure is first and is not a field among fields — it is
+  // the claim that everything to its right qualifies.
+  addStatusField('disclosure', '', 'disclosure');
+  addStatusField('clock', 'Demo clock', 'mono');
+  addStatusField('interval', 'Reporting', 'mono');
+  addStatusField('conditions', 'Conditions', 'mono');
+  addStatusField('theme', 'Theme', 'theme');
+
+  const skip = document.createElement('a');
+  skip.className = 'skip-link';
+  skip.href = '#view';
+  skip.textContent = 'Skip to content';
+
+  root.append(skip, header, railRegion, bandRegion, view, status);
+
+  const rail = createRail(railRegion, { onSelect: onSection });
+  const band = createAlertBand(bandRegion, { onActivate: onCondition });
+
+  /**
+   * Renders a placeholder into the view region.
+   *
+   * @param {'empty'|'failure'} kind which placeholder
+   * @param {string} message the headline
+   * @param {string} [detail] a second line
+   * @returns {void}
+   */
+  function placeholder(kind, message, detail) {
+    view.replaceChildren();
+    view.dataset.state = kind;
+    const box = document.createElement('div');
+    box.className = `placeholder placeholder--${kind}`;
+    const h = document.createElement('p');
+    h.className = 'placeholder__message';
+    h.textContent = message;
+    box.append(h);
+    if (detail) {
+      const d = document.createElement('p');
+      d.className = 'placeholder__detail';
+      d.textContent = detail;
+      box.append(d);
+    }
+    view.append(box);
+  }
+
+  return {
+    view,
+    band,
+
+    /**
+     * Marks a section active in the rail and on the view region.
+     * @param {string} id the section
+     * @returns {void}
+     */
+    setSection(id) {
+      if (!isSection(id)) return;
+      rail.setActive(id);
+      view.dataset.section = id;
+    },
+
+    /**
+     * Updates named status fields. Unknown keys are ignored rather than throwing — a
+     * status bar is not worth failing a render over.
+     * @param {Record<string, string>} fields key to value
+     * @returns {void}
+     */
+    setStatus(fields) {
+      for (const [k, v] of Object.entries(fields)) {
+        const el = statusFields.get(k);
+        if (el) el.textContent = v;
+      }
+    },
+
+    /**
+     * Nothing is selected.
+     *
+     * A DIFFERENT STATE FROM A FAILURE, and it says so. A blank region that could mean
+     * either is the defect this pair of methods exists to prevent.
+     *
+     * @param {string} message headline
+     * @param {string} [detail] second line
+     * @returns {void}
+     */
+    showEmpty(message, detail) {
+      placeholder('empty', message, detail);
+    },
+
+    /**
+     * A view threw while mounting.
+     *
+     * The shell survives and names the section that failed, so a presenter can move to
+     * another one rather than reloading in front of the room.
+     *
+     * @param {string} message headline
+     * @param {string} [detail] second line
+     * @returns {void}
+     */
+    showFailure(message, detail) {
+      placeholder('failure', message, detail);
+    },
+  };
+}

@@ -1,0 +1,402 @@
+/*
+ * components.css — the pieces the shell is made of.
+ *
+ * ONE RULE GOVERNS THIS FILE: severity is a WORD, and colour is decoration applied on top
+ * of the word. Every severity treatment below sets a background and a border *around text
+ * that already says CRITICAL, WARNING, NORMAL or STALE*. Remove every colour from this
+ * file and the screen still tells an operator what is wrong. That is the test, and it is
+ * DoD 5.
+ *
+ * STALE IS NOT A SHADE OF WARNING. A warning is a measurement outside a threshold; stale
+ * is the absence of a measurement. They get different hues and different words because
+ * conflating them is how a dead sensor gets read as a healthy one.
+ */
+
+/* --- brand ---------------------------------------------------------------- */
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.brand__mark {
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-lg);
+  letter-spacing: 0.08em;
+}
+
+.brand__product {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+/* --- rail ----------------------------------------------------------------- */
+
+.rail__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.rail__item:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/*
+ * The active marker is a SHAPE as well as a tint: a bar on the leading edge, plus a
+ * weight change. A projector that washes the accent tint to nothing still shows the bar,
+ * and `aria-current` carries the same fact to a screen reader.
+ */
+.rail__item[data-active='true'] {
+  background: var(--accent-bg);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.rail__item[data-active='true']::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: var(--space-2);
+  width: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+}
+
+.rail__glyph {
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
+}
+
+.rail__label {
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+}
+
+/* --- alert band ----------------------------------------------------------- */
+
+.alert-band {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-band);
+  border-bottom: 1px solid var(--band-edge);
+  box-shadow: var(--shadow-band);
+  overflow: hidden;
+}
+
+/* Expanded, the band scrolls internally. It never pushes the view down. */
+.alert-band[data-state='active'] {
+  overflow-y: auto;
+}
+
+.alert-band__quiet {
+  align-self: center;
+  margin: auto 0;
+  color: var(--status-ok);
+  font-size: var(--text-sm);
+}
+
+.alert-band__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  flex: none;
+}
+
+.alert-band__count {
+  color: var(--status-alarm);
+  font-weight: var(--weight-semibold);
+}
+
+.alert-band__unack {
+  color: var(--status-warn);
+}
+
+.alert-band__stale {
+  color: var(--status-stale);
+}
+
+.alert-band__more {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  text-decoration: underline;
+}
+
+.alert-band__chips {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-height: 0;
+}
+
+/* --- severity, everywhere --------------------------------------------------
+ *
+ * The same four treatments are used by the band's chips, the portfolio's rows, the
+ * campus pins and the housekeeping cards. Defined once so a CRITICAL in one view cannot
+ * be a different red from a CRITICAL in another.
+ */
+
+.alert-chip,
+.severity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-interactive);
+  background: var(--surface-card);
+  font-size: var(--text-xs);
+  text-align: start;
+  max-width: 100%;
+}
+
+.alert-chip[data-severity='CRITICAL'],
+.severity[data-severity='CRITICAL'] {
+  background: var(--status-alarm-bg);
+  border-color: var(--status-alarm);
+}
+
+.alert-chip[data-severity='WARNING'],
+.severity[data-severity='WARNING'] {
+  background: var(--status-warn-bg);
+  border-color: var(--status-warn);
+}
+
+.alert-chip[data-severity='NORMAL'],
+.severity[data-severity='NORMAL'] {
+  background: var(--status-ok-bg);
+  border-color: var(--status-ok);
+}
+
+/* Stale overrides severity, because the severity is not known. */
+.alert-chip[data-stale='true'],
+.severity[data-stale='true'] {
+  background: var(--status-stale-bg);
+  border-color: var(--status-stale);
+  /* A dashed edge, because the reading is missing rather than bad. Shape, not hue. */
+  border-style: dashed;
+}
+
+.alert-chip__severity,
+.severity__word {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  flex: none;
+}
+
+.alert-chip[data-severity='CRITICAL'] .alert-chip__severity,
+.severity[data-severity='CRITICAL'] .severity__word {
+  color: var(--status-alarm);
+}
+
+.alert-chip[data-severity='WARNING'] .alert-chip__severity,
+.severity[data-severity='WARNING'] .severity__word {
+  color: var(--status-warn);
+}
+
+.alert-chip[data-severity='NORMAL'] .alert-chip__severity,
+.severity[data-severity='NORMAL'] .severity__word {
+  color: var(--status-ok);
+}
+
+.alert-chip[data-stale='true'] .alert-chip__severity,
+.severity[data-stale='true'] .severity__word {
+  color: var(--status-stale);
+}
+
+.alert-chip__where {
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.alert-chip__what {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Acknowledged is not cleared. The chip stays; it stops being unread. */
+.alert-chip__ack {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  flex: none;
+}
+
+/* --- cards and tables ------------------------------------------------------ */
+
+.card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.card__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.card__note {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th {
+  text-align: start;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.table tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+/* --- buttons --------------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-interactive);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.button:hover {
+  background: var(--surface-hover);
+}
+
+.button--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: var(--weight-medium);
+}
+
+/* --- placeholders ----------------------------------------------------------
+ *
+ * Empty and failure are VISIBLY DIFFERENT STATES. A blank region that could mean either
+ * is the defect these exist to prevent: a presenter must be able to tell "nothing is
+ * selected" from "this did not load" across a meeting room, without opening a console.
+ */
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  height: 100%;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-interactive);
+}
+
+.placeholder--failure {
+  border-style: solid;
+  border-color: var(--status-alarm);
+  background: var(--status-alarm-bg);
+}
+
+.placeholder__message {
+  font-size: var(--text-lg);
+  color: var(--text-primary);
+}
+
+.placeholder--failure .placeholder__message {
+  color: var(--status-alarm);
+  font-weight: var(--weight-semibold);
+}
+
+.placeholder__detail {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 60ch;
+}
+
+/* --- status bar ------------------------------------------------------------ */
+
+.status-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.status-field__label {
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.status-field__value {
+  color: var(--text-secondary);
+}
+
+/*
+ * THE DISCLOSURE IS NOT A FIELD AMONG FIELDS.
+ *
+ * It is tinted, bordered and placed first, because it is the claim that everything to its
+ * right qualifies. CLAUDE.md rule 1: anything simulated says so on screen, permanently and
+ * without being asked. `qa/disclosure.mjs` fails the build if this string is missing.
+ */
+.status-field--disclosure {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--sim-border);
+  border-radius: var(--radius-sm);
+  background: var(--sim-bg);
+  margin-inline-end: auto;
+}
+
+.status-field--disclosure .status-field__value {
+  color: var(--sim-fg);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.02em;
+}
+
+.status-field--theme .status-field__value {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}

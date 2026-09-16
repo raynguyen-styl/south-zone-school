@@ -14,7 +14,7 @@ Nothing depends on an answer we do not have, except where marked **BLOCKED**.
       to catch an accidental copy of the Build Brief `.pptx` or the meeting notes.
 - [x] 1.3 `README.md` — what this is, that it is a pre-award prototype, that every
       reading is simulated, and how to run it.
-- [ ] 1.4 `git init`, first commit. The repository is currently not under version
+- [x] 1.4 `git init`, first commit. The repository is currently not under version
       control at all, which is the single largest risk on a five-day build.
 
 ## 2. The taxonomy
