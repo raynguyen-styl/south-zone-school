@@ -206,6 +206,8 @@ export const SCENARIO_HOSTS = Object.freeze({
   'washroom-hazard': 'gan-eng-seng-school',
   /** A sensor that stopped reporting — DoD 3, and never rendered as a zero. */
   'silent-sensor': 'radin-mas-primary',
+  /** A plant room door propped open — the eighth domain, in cluster S6. */
+  'plant-room-door': 'bartley-secondary',
 });
 
 /**
@@ -264,6 +266,20 @@ export const SCENARIOS = Object.freeze([
       + 'the platform reports silence rather than a value. Battery replacement on the '
       + 'morning manifest.',
     basis: 'DoD 3 — staleness counted in missed reports, never in elapsed time',
+  }),
+  Object.freeze({
+    id: 'plant-room-door',
+    campusId: SCENARIO_HOSTS['plant-room-door'],
+    domain: 'security-access',
+    severity: 'CRITICAL',
+    headline: 'Plant room door held open past the held-open period',
+    detail: 'A magnetic contact on a room holding switchgear and water plant has reported '
+      + 'held open across consecutive reports — a propped door rather than one in use. '
+      + 'An adjustable door closer on the morning manifest.',
+    // NO REGULATION CITED, ON PURPOSE. There is no published Singapore limit on how long
+    // a plant room door may stand open, and a fabricated citation sitting beside the WSH
+    // one above would devalue the citation that is real.
+    basis: 'Operational rule — severity from the room kind, not from a published standard',
   }),
 ]);
 

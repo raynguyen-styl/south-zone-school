@@ -28,6 +28,14 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import process from 'node:process';
 
+// READ FROM THE ROSTER, NEVER TYPED. This gate drives a browser, but it is still code
+// under the no-campus-literals rule's spirit: the scenario can be moved to another school
+// in one line of `roster.js` and nothing here changes.
+import { SCENARIO_HOSTS } from '../src/data/roster.js';
+
+/** The campus hosting the held-open door — the eighth domain's only scripted fault. */
+const SECURITY_HOST = SCENARIO_HOSTS['plant-room-door'];
+
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PORT = 4179;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -796,6 +804,133 @@ async function main() {
       `${fromBoard.name} (${fromBoard.room})`,
     );
 
+
+    // --- the eighth domain ---------------------------------------------------
+    //
+    // **`security-access` WAS DECLARED AND PERMANENTLY EMPTY** at all 48 campuses on every
+    // seed, because the condition rules returned early for every discrete sensor type.
+    // Nothing failed; the domain filter was simply always blank. These checks walk the one
+    // thing an evaluator could have falsified in under a minute.
+    //
+    // They also make a second argument, by what they do NOT require: the held-open door
+    // reaches the room panel, the alarm lifecycle, the proposal and the dispatch board
+    // without a line of code in any of those modules.
+    await page.goto(`${BASE}/?section=campus&campus=${SECURITY_HOST}`);
+    await page.waitForSelector('.floor-plan__room', { timeout: 5000 });
+
+    const door = await page.evaluate(() => {
+      // Filter to the domain that used to be empty, then find the room with the door.
+      const filter = [...document.querySelectorAll('.twin__domain')]
+        .find((d) => /security/i.test(d.textContent ?? ''));
+      if (filter instanceof HTMLElement) filter.click();
+
+      const floors = [...document.querySelectorAll('.twin__floor')];
+      for (const floor of floors) {
+        floor.click();
+        const room = [...document.querySelectorAll('.floor-plan__room')]
+          .find((r) => /plant room/i.test(r.getAttribute('aria-label') ?? ''));
+        if (room) {
+          room.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+          return { floor: floor.textContent?.trim() ?? '', found: true };
+        }
+      }
+      return { floor: '', found: false };
+    });
+    await page.waitForSelector('.room-panel__title', { timeout: 5000 });
+
+    const security = await page.evaluate(() => ({
+      room: document.querySelector('.room-panel__title')?.textContent?.trim() ?? '',
+      severity: document.querySelector('.condition-row')?.dataset.severity ?? '',
+      summary: document.querySelector('.condition-row')?.textContent ?? '',
+      // THE THIRD DECLARED STATE, rendered as a word. The taxonomy has declared
+      // closed | open | held-open since it was written and nothing could produce the third.
+      states: [...document.querySelectorAll('.device-row__value')]
+        .map((v) => v.textContent?.trim() ?? ''),
+      domainSelected: document.querySelector('.twin__domain[data-active="true"]')
+        ?.textContent?.trim() ?? '',
+    }));
+
+    check(
+      'the security-access domain has a room in it',
+      door.found && security.room.length > 0,
+      `${security.room} on ${door.floor}`,
+    );
+    check(
+      'a held-open door is a critical condition in a plant room',
+      security.severity === 'CRITICAL' && /held open/i.test(security.summary),
+      security.severity,
+    );
+    check(
+      'the door reports the third state the taxonomy declares',
+      security.states.includes('held-open'),
+      security.states.join(' · '),
+    );
+    check(
+      'and the condition cites an operational rule rather than a standard it does not have',
+      /operational rule/i.test(security.summary)
+        && !/WSH|First Schedule|regulation/i.test(security.summary),
+      security.summary.replace(/\s+/g, ' ').slice(0, 70),
+    );
+
+    // The whole lifecycle, on a condition kind that did not exist an hour ago, through
+    // modules that were not touched.
+    await page.click('.condition-row [data-action="acknowledge"]');
+    await page.click('.condition-row [data-action="raise"]');
+    await page.waitForSelector('.proposal', { timeout: 3000 });
+    const doorProposal = await page.evaluate(
+      () => document.querySelector('.proposal__detail')?.textContent?.trim() ?? '',
+    );
+    await page.click('[data-action="confirm-raise"]');
+    await page.waitForSelector('.work-order', { timeout: 3000 });
+
+    const afterDoor = await page.evaluate(() => ({
+      severity: document.querySelector('.condition-row')?.dataset.severity ?? '',
+      acknowledged: document.querySelector('.condition-row')?.dataset.acknowledged ?? '',
+      stillHeldOpen: [...document.querySelectorAll('.device-row__value')]
+        .some((v) => v.textContent?.trim() === 'held-open'),
+      job: document.querySelector('.work-order')?.textContent ?? '',
+    }));
+
+    check(
+      'the held-open condition proposes a general-trade job with a door closer',
+      /general/i.test(doorProposal) && /door closer/i.test(doorProposal),
+      doorProposal,
+    );
+    check(
+      'acknowledging it leaves the door open and the condition critical',
+      afterDoor.severity === 'CRITICAL' && afterDoor.acknowledged === 'true'
+        && afterDoor.stillHeldOpen,
+      `${afterDoor.severity}, acknowledged ${afterDoor.acknowledged}`,
+    );
+    check(
+      'and the job it raised carries a trade and a part, not a measurement',
+      /General Maintenance Crew/i.test(afterDoor.job)
+        && /Door closer/i.test(afterDoor.job)
+        && !/held-open|CRITICAL/.test(afterDoor.job),
+      afterDoor.job.replace(/\s+/g, ' ').slice(0, 80),
+    );
+
+    // And it reaches the morning route, which is the fifth screen it was never written for.
+    await page.click('.rail__item[data-section="dispatch"]');
+    await page.waitForSelector('.dispatch-stop', { timeout: 5000 });
+    const onRoute = await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('.dispatch__trade')]
+        .find((t) => t.dataset.trade === 'general');
+      if (tab instanceof HTMLElement) tab.click();
+      return {
+        route: document.querySelector('.dispatch__route-head')?.textContent?.trim() ?? '',
+        stop: document.querySelector('.dispatch-stop')?.textContent ?? '',
+        manifest: [...document.querySelectorAll('.dispatch__manifest-line')]
+          .map((l) => l.textContent ?? '').join(' | '),
+      };
+    });
+    check(
+      'the door job reaches the morning route with its part on the manifest',
+      /general/i.test(onRoute.route) && /held open/i.test(onRoute.stop)
+        && /Door closer/i.test(onRoute.manifest),
+      `${onRoute.route} — ${onRoute.manifest.replace(/\s+/g, ' ')}`,
+    );
+
     // 8 — NOTHING LEFT THE PAGE. Every request must be to the dev server itself.
     const outbound = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith('data:')
       && !u.startsWith('blob:'));
@@ -814,16 +949,19 @@ async function main() {
       // programmatic or pointer focus, so calling focus() directly measures the browser's
       // own default outline and this check silently stops testing our ring. It passed
       // that way for one run — 3px of near-white, which is the UA default, not the token.
+      // **RESET TO THE TOP OF THE DOCUMENT, RATHER THAN SEEKING FROM WHEREVER THE WALK
+      // LEFT OFF.** `document.body.focus()` on its own is a no-op, because body is not
+      // focusable by default — so the seek below used to start from whatever control the
+      // previous section had clicked, and how many presses it needed depended on which
+      // screen that was. That made this check quietly dependent on the length of the walk
+      // in front of it, and it went from passing to failing twice as sections were added.
+      // Making body focusable for a moment puts the next Tab at the start of the document.
       await page.evaluate(() => {
-        const el = document.querySelector('.rail__item');
+        const el = document.activeElement;
         if (el instanceof HTMLElement) el.blur();
+        document.body.tabIndex = -1;
         document.body.focus();
       });
-      // SEEKING FROM WHEREVER THE WALK LEFT THE FOCUS. The checks above now end deep
-      // inside the campus twin, which has far more tab stops than the rail does — a fixed
-      // dozen presses was enough until the dispatch board joined the walk, and then it
-      // silently stopped being enough. Sixty is past the whole document either way, and
-      // the loop stops the moment it lands.
       for (let i = 0; i < 60; i += 1) {
         await page.keyboard.press('Tab');
         const onRail = await page.evaluate(

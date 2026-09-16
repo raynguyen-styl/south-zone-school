@@ -1,5 +1,5 @@
 /**
- * scenarios.js — the three faults the demonstration is built around.
+ * scenarios.js — the four faults the demonstration is built around.
  *
  * **A SCENARIO FINDS ITS ROOM BY KIND, NEVER BY NAME.** Each one asks its host campus for
  * a corridor, or a washroom, or any instrumented room — so moving a scenario to a
@@ -194,6 +194,59 @@ export function silentSensor(seed) {
 }
 
 /**
+ * Scenario 4 — a plant room door propped open.
+ *
+ * **THE EIGHTH DOMAIN, WHICH HAD NEVER SHOWN ANYTHING.** `security-access` has exactly one
+ * sensor type and the condition rules returned early for every discrete type, so the
+ * domain was declared on the taxonomy sheet and permanently empty on screen at all 48
+ * campuses. That is the one claim in the build an evaluator could falsify in under a
+ * minute, by filtering the campus twin and finding nothing there.
+ *
+ * A plant room because it is where a school keeps switchgear and water plant, which is
+ * what makes the door standing open a critical fact rather than an untidy one. The
+ * severity comes from the room kind in `conditionsFrom`, not from this scenario — a
+ * scripted fault and an emergent one travel the same path, so nothing on screen is
+ * special-cased for the demonstration.
+ *
+ * `held_open`, NOT `open`. An open door is somebody walking through it; the contact's own
+ * held-open timer is what produces a condition, and scripting `open` would have raised
+ * nothing at all.
+ *
+ * @param {number} seed the run seed
+ * @returns {Array<object>} deviations
+ */
+export function plantRoomDoor(seed) {
+  const campusId = SCENARIO_HOSTS['plant-room-door'];
+  const registry = registryFor(campusId, seed);
+
+  // PLANT ROOM FIRST, THEN ANY DOOR AT ALL.
+  //
+  // A hard requirement for a plant room would crash the application at boot on any seed
+  // whose registry gave this campus none — which is exactly how `burntLighting` took the
+  // demo down once, when it insisted on three instrumented corridors. A presenter
+  // reaching for `?seed=` mid-rehearsal must not be able to break the build, and the
+  // fallback still tells a true story: the rule reads the room from the registry, so a
+  // laboratory door is CRITICAL and a staircase door is a WARNING without this file
+  // knowing either.
+  const preferred = instrumented(registry, 'plant-room');
+  const rest = registry.rooms.filter((r) => r.instrumented && r.kind !== 'plant-room');
+  const door = [...preferred, ...rest]
+    .flatMap((room) => devicesOfType(registry, room.id, 'door-contact'))[0];
+
+  if (!door) {
+    throw new Error(
+      `scenario "plant-room-door" needs a door contact at ${campusId} and found none`,
+    );
+  }
+
+  return [{
+    topic: door.topic,
+    scenario: 'plant-room-door',
+    held_open: 1,
+  }];
+}
+
+/**
  * Every scripted deviation.
  *
  * @param {number} seed the run seed
@@ -204,6 +257,7 @@ export function allDeviations(seed) {
     ...burntLighting(seed),
     ...washroomHazard(seed),
     ...silentSensor(seed),
+    ...plantRoomDoor(seed),
   ];
 }
 

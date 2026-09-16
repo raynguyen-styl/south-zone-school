@@ -12,10 +12,14 @@ import {
 } from '../src/data/roster.js';
 import { parseTopic, topicFor } from '../src/data/taxonomy.js';
 
-test('exactly 48 campuses, 7 clusters, 3 scenario hosts, 1 pilot, 1 onboarding target', () => {
+test('exactly 48 campuses, 7 clusters, 4 scenario hosts, 1 pilot, 1 onboarding target', () => {
   assert.equal(CAMPUSES.length, 48);
   assert.equal(CLUSTERS.length, 7);
-  assert.equal(Object.keys(SCENARIO_HOSTS).length, 3);
+  assert.equal(Object.keys(SCENARIO_HOSTS).length, 4);
+  // ONE SCENARIO PER CAMPUS. Two scripted faults at one school would make the portfolio's
+  // ranking look like a property of that school rather than of what is wrong at it.
+  const hosts = Object.values(SCENARIO_HOSTS);
+  assert.equal(new Set(hosts).size, hosts.length);
   assert.equal(typeof PILOT_CAMPUS_ID, 'string');
   assert.equal(typeof ONBOARDING_CAMPUS_ID, 'string');
   assert.notEqual(PILOT_CAMPUS_ID, ONBOARDING_CAMPUS_ID);
@@ -148,7 +152,7 @@ test('campus records are frozen, so a view cannot edit the estate', () => {
 });
 
 test('scenario copy cites its instrument rather than an invented threshold', () => {
-  assert.equal(SCENARIOS.length, 3);
+  assert.equal(SCENARIOS.length, 4);
   for (const s of SCENARIOS) {
     assert.doesNotThrow(() => campusById(s.campusId), s.id);
     assert.ok(s.basis.length > 0, `${s.id} states no basis`);
@@ -166,4 +170,15 @@ test('scenario copy cites its instrument rather than an invented threshold', () 
   const silent = SCENARIOS.find((s) => s.id === 'silent-sensor');
   assert.equal(silent.stale, true);
   assert.match(silent.headline, /unknown, not zero/);
+
+  // THE DOOR SCENARIO CITES NO STANDARD, AND THAT IS THE POINT. There is no published
+  // Singapore limit on how long a plant room door may stand open. A fabricated citation
+  // sitting beside the genuine WSH one above would devalue the one that is real, so this
+  // asserts the absence rather than trusting it.
+  const door = SCENARIOS.find((s) => s.id === 'plant-room-door');
+  assert.equal(door.domain, 'security-access');
+  assert.match(door.basis, /operational rule/i);
+  for (const text of [door.headline, door.detail, door.basis]) {
+    assert.doesNotMatch(text, /WSH|regulation|statutory/i);
+  }
 });

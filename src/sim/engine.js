@@ -240,8 +240,26 @@ export function readingFor(device, at, rng, deviation) {
       return { flow_lpm: Math.max(0, mean) };
     }
 
-    case 'door-contact':
-      return { open: deviation?.open ?? (busy > 0 && rng.chance(0.15) ? 1 : 0) };
+    case 'door-contact': {
+      // **A DOOR BEING OPEN IS A PERSON WALKING THROUGH IT**, roughly one report in seven
+      // per door through a school day, and it is not a fact anybody should be told about.
+      // A real magnetic contact does not report "open" and leave the platform to reason
+      // about it: it runs its own held-open timer and declares a distinct state when the
+      // door has not closed. That second signal is what raises a condition, which is why
+      // ordinary traffic never sets it.
+      //
+      // Modelling it the other way round — condition on `open`, suppressed during school
+      // hours — would have produced several hundred security alarms across the estate at
+      // the moment the school day starts, and would have made the rule depend on a school
+      // calendar this prototype does not have.
+      const heldOpen = deviation?.held_open ?? 0;
+      return {
+        // HELD OPEN IMPLIES OPEN. Asserted rather than assumed, so a deviation that sets
+        // one and not the other cannot describe a door that is closed and held open.
+        open: heldOpen ? 1 : (deviation?.open ?? (busy > 0 && rng.chance(0.15) ? 1 : 0)),
+        held_open: heldOpen ? 1 : 0,
+      };
+    }
 
     case 'bin-level': {
       const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
@@ -275,12 +293,32 @@ export function stateOf(device, reading) {
   const type = sensorTypeById(device.type);
   if (type.kind !== 'discrete') return null;
   if (device.type === 'cubicle-occupancy') return reading.occupied ? 'engaged' : 'vacant';
-  if (device.type === 'door-contact') return reading.open ? 'open' : 'closed';
+  if (device.type === 'door-contact') {
+    // THE THIRD DECLARED STATE, REACHABLE AT LAST. The taxonomy has declared
+    // closed | open | held-open since it was written and this function produced two of
+    // them, which made the declared list a specification disagreeing with its own
+    // implementation — in the document the buyer is asked to trust as the structure of
+    // the product. `test/taxonomy.test.js` now asserts every declared state is reachable.
+    if (reading.held_open) return 'held-open';
+    return reading.open ? 'open' : 'closed';
+  }
   // A discrete type the reading model does not name a state for would render as a blank
   // cell, and a blank cell beside eleven siblings showing values reads exactly like the
   // failure DoD 3 exists to prevent.
   throw new Error(`no state mapping for discrete sensor type "${device.type}"`);
 }
+
+/**
+ * The room kinds where a door standing open is critical rather than untidy.
+ *
+ * The two kinds in this taxonomy that hold something a school needs kept behind a door:
+ * switchgear and water plant, and chemicals. A staircase door propped on a hot afternoon
+ * is a warning and must not compete with an ammonia reading for the top of the list.
+ *
+ * Keyed on ROOM KIND, which every device already carries — the lighting rule reads the
+ * same field — so this introduces no registry change and no lookup.
+ */
+const SECURED_ROOM_KINDS = new Set(['plant-room', 'laboratory']);
 
 /**
  * Turns one reading into zero or more conditions.
@@ -328,7 +366,54 @@ export function conditionsFrom(device, reading, at) {
     return out;
   }
 
-  if (type.kind === 'discrete') return out;
+  // --- the discrete types ---------------------------------------------------
+  //
+  // **EXPLICIT PER TYPE, RATHER THAN ONE EARLY RETURN FOR ALL OF THEM.** The early return
+  // that used to sit here was written when no discrete type had a rule, and it then made
+  // the `security-access` domain permanently silent for three changes without anything
+  // failing — a whole declared domain that could not raise a condition at any campus on
+  // any seed. A thirteenth discrete type should fail loudly here instead.
+  if (type.kind === 'discrete') {
+    if (device.type === 'door-contact') {
+      // A DOOR HELD OPEN, NOT A DOOR OPEN. See the reading model: open is somebody walking
+      // through, held-open is the state the contact itself declares after its own timer.
+      if (!reading.held_open) return out;
+      out.push({
+        metric: 'held-open',
+        value: 1,
+        unit: '',
+        severity: SECURED_ROOM_KINDS.has(device.kind) ? 'CRITICAL' : 'WARNING',
+        state: 'held-open',
+        // NO THRESHOLD. A door is held open or it is not — there is no scalar and no
+        // limit, and `threshold: null` is a shape every view already handles because a
+        // stale device has no threshold either.
+        summary: `${device.kind.replace(/-/g, ' ')} door held open`,
+        // AN OPERATIONAL RULE, AND IT SAYS SO. There is no published Singapore limit on
+        // how long a plant room door may stand open. Inventing a citation here would cost
+        // more than having none: the ammonia condition's authority comes from being
+        // genuinely sourced, and a fabricated neighbour would devalue it.
+        basis: SECURED_ROOM_KINDS.has(device.kind)
+          ? 'Operational rule. A room holding switchgear, water plant or chemicals is '
+            + 'secured, so a door standing open there is treated as critical.'
+          : 'Operational rule. A door standing open beyond the held-open period is a '
+            + 'propped door rather than one in use.',
+      });
+      return out;
+    }
+
+    // **CUBICLE OCCUPANCY RAISES NOTHING, AND THAT IS A DECISION RATHER THAN AN
+    // OMISSION.** The obvious rule — a cubicle engaged for an unusually long time — is a
+    // surveillance feature pointed at children in a school toilet. It is declined, not
+    // deferred to a later phase, on the same ground as the no-cameras rule in CLAUDE.md:
+    // student privacy is not a tradeoff this product offers. The signal is used for
+    // AVAILABILITY and for restock cadence, which are facts about the room.
+    if (device.type === 'cubicle-occupancy') return out;
+
+    throw new Error(
+      `no condition rule for discrete sensor type "${device.type}" — add one, or state `
+      + 'here why it deliberately raises nothing',
+    );
+  }
 
   for (const metric of metricsFor(device.type)) {
     const value = reading[metric];

@@ -176,7 +176,19 @@ const FIXED = Object.freeze({
  */
 export const SUSTAIN_MS = Object.freeze({
   'water-flow:flow_lpm': 600_000,
-  'door-contact:held-open': 300_000,
+  // TWENTY MINUTES, AND IT USED TO BE FIVE FOR THE WRONG REASON.
+  //
+  // Five minutes is the SENSOR's own held-open timer — what a magnetic contact ships
+  // with — and it had been written into the PLATFORM's sustain table, which answers a
+  // different question: how long a condition must persist before the platform raises it.
+  // At this build's ten-minute reporting interval, `sustainReports` turned 300,000 into
+  // one report, so the sustain rule did not apply to this type at all and a held-open
+  // door would have alarmed on its first sample.
+  //
+  // Twenty minutes is two reports at the demo interval, and it is the better operational
+  // figure besides: five minutes is a delivery, twenty minutes is a propped door. The
+  // sensor's own timer stays in `taxonomy.js`, where it belongs.
+  'door-contact:held-open': 1_200_000,
   'classroom-co2:co2_ppm': 900_000,
   'washroom-air:nh3_ppm': 600_000,
 });

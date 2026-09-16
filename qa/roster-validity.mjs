@@ -262,9 +262,16 @@ if (PILOT_CAMPUS_ID === ONBOARDING_CAMPUS_ID) {
 }
 
 const hosts = Object.entries(SCENARIO_HOSTS);
-if (hosts.length !== 3) fail('scenario hosts', `expected 3, found ${hosts.length}`);
+if (hosts.length !== 4) fail('scenario hosts', `expected 4, found ${hosts.length}`);
 for (const [scenario, id] of hosts) {
   if (!ids.has(id)) fail('scenario host', `${scenario} points at unknown campus ${id}`);
+}
+// ONE SCENARIO PER CAMPUS. Two scripted faults at one school would make the portfolio's
+// ranking look like a property of that school rather than of what is wrong at it, and the
+// morning route would lose a stop it should have had.
+const hostIds = hosts.map(([, id]) => id);
+if (new Set(hostIds).size !== hostIds.length) {
+  fail('scenario hosts', 'two scenarios share a campus — each needs its own');
 }
 // The opening scenario is at Ang Mo Kio on purpose: it is the fact the room least expects
 // about South Zone, and it is the only thing lighting cluster S1.
