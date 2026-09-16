@@ -22,6 +22,7 @@ import './styles/components.css';
 
 import { DISCLOSURE, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
+import { COVERAGE } from './data/roster.js';
 import { createShell } from './ui/shell.js';
 import { resolveSection, SECTIONS } from './ui/rail.js';
 import { createThemeControl, themeLabel } from './ui/theme.js';
@@ -30,11 +31,16 @@ import { summarise } from './ui/alertBand.js';
 /**
  * The scope line in the header.
  *
- * FACTUAL AND UNDECORATED. It states the contract's coverage and the fact that the data
- * is generated. It does not claim a relationship with MOE, and it does not describe the
- * platform as deployed anywhere.
+ * FACTUAL AND UNDECORATED, and COMPOSED FROM THE ROSTER rather than typed. The campus
+ * count and the cluster count are the two numbers on this screen an evaluator can check
+ * against their own contract; a header that states them independently of the data is a
+ * header that will eventually be wrong, and it will be wrong in the one place that is
+ * checkable.
+ *
+ * It does not claim a relationship with MOE and does not describe the platform as
+ * deployed anywhere.
  */
-const ZONE_LINE = '48 campuses under FM contract · MOE South Zone clusters S1–S7 · '
+const ZONE_LINE = `${COVERAGE.sentence} · clusters S1–S${COVERAGE.clusters} · `
   + 'demonstration build';
 
 /** Where the demo morning starts, in local hours. The walk happens before school opens. */
