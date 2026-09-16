@@ -13,7 +13,10 @@
  *      raised — the rule engine does not dispatch technicians;
  *   4. assert the two status vocabularies share no word;
  *   5. assert the alarm ledger exposes no operation that clears an alarm, and that a
- *      work order carries no measurement.
+ *      work order carries no measurement;
+ *   6. build the morning dispatch board on an estate with NO alarms at all and assert it
+ *      is still a full board, then let an estate raise a half-day of alarms and assert
+ *      the board did not move.
  *
  * Any one of those failing is the failure the criterion is named after, and it is the
  * first thing a technical evaluator in the room will try.
@@ -28,6 +31,7 @@ import {
 } from '../src/state/workOrders.js';
 import { CAMPUSES } from '../src/data/roster.js';
 import { proposalFor } from '../src/data/dispatch.js';
+import { plannedWorkFor } from '../src/data/plannedWork.js';
 
 const SEED = 7;
 const INTERVAL_MS = 600_000;
@@ -313,6 +317,115 @@ check(
   }
 }
 
+// --- 8. the dispatch board does not need alarms, and alarms do not write to it ---
+//
+// **THE BOARD IS THE SCREEN THE PITCH ENDS ON, SO IT IS THE SCREEN WHERE CONFLATING THE
+// TWO WOULD COST THE MOST.** Two claims, checked separately:
+//
+//   a. an estate with NO alarms at all still produces a full board — routes, ordered
+//      stops, a parts manifest and the counterfactual — because most of a contractor's
+//      book is planned work and a work order has never needed a threshold crossing;
+//   b. in an estate that IS raising alarms, letting it raise a great many more changes
+//      nothing on the board, because no alarm has a way to put a crew in a van.
+
+{
+  // (a) an estate with the alarm ledger empty.
+  const quiet = createEngine({
+    campusIds: CAMPUSES.map((c) => c.id),
+    seed: SEED,
+    // NO SCRIPTED FAULTS. Whatever the estate does on its own, it does here.
+    deviations: [],
+    intervalMs: INTERVAL_MS,
+  });
+  const store = createStore({ engine: quiet });
+  for (let i = 0; i < 8; i += 1) {
+    store.tick(new Date(MORNING.getTime() + i * INTERVAL_MS));
+  }
+  const at = new Date(MORNING.getTime() + 8 * INTERVAL_MS);
+  for (const spec of plannedWorkFor(CAMPUSES.map((c) => c.id), SEED)) {
+    store.raiseWorkOrder({ ...spec, at });
+  }
+
+  const plan = store.dispatchPlan(at);
+  check(
+    plan.routes.length >= 2,
+    `an estate with ${store.alarmCounts().active} alarms produced ${plan.routes.length} `
+    + 'routes — a dispatch board that needs an alarm to exist is an alarm list with a van '
+    + 'drawn on it',
+  );
+  check(
+    plan.stops >= 3 && plan.jobs >= 4,
+    `the alarm-free board has ${plan.jobs} jobs at ${plan.stops} stops, which is a `
+    + 'screenshot rather than a morning',
+  );
+  check(
+    plan.fromAlarms === 0 && plan.planned === plan.jobs,
+    `${plan.fromAlarms} of the alarm-free board's jobs cite an alarm`,
+  );
+  check(
+    plan.routes.every((r) => r.stops.every((s, i) => s.sequence === i + 1)),
+    'the alarm-free board is not numbered in visiting order',
+  );
+  check(
+    plan.routes.some((r) => r.manifest.length > 0),
+    'the alarm-free board loads no parts, so its manifest proved nothing',
+  );
+  check(
+    plan.saving.searchesAvoided === CAMPUSES.length - plan.stops,
+    'the counterfactual does not hold on the alarm-free board',
+  );
+}
+
+{
+  // (b) an estate that is raising alarms, and goes on raising many more.
+  const store = bootedStore();
+  const at = new Date(MORNING.getTime() + 8 * INTERVAL_MS);
+  for (const spec of plannedWorkFor(CAMPUSES.map((c) => c.id), SEED)) {
+    store.raiseWorkOrder({ ...spec, at });
+  }
+
+  /**
+   * Everything the board says that an alarm could conceivably move.
+   * @param {object} plan the dispatch plan
+   * @returns {string} the fingerprint
+   */
+  const board = (plan) => plan.routes.map((r) => [
+    r.trade, r.crew, r.jobs, r.totalMetres.toFixed(3),
+    r.stops.map((s) => `${s.sequence}:${s.campus.id}:${s.jobs.map((j) => j.id).join('+')}`).join('>'),
+    r.manifest.map((m) => `${m.sku}x${m.quantity}`).join(','),
+  ].join('|')).join('\n');
+
+  const before = board(store.dispatchPlan(at));
+  // EVERY ALARM EVER RAISED, not the live count. The live count falls as readings return
+  // — a quieting estate would make this check pass for the wrong reason.
+  const raisedEver = () => store.alarmCounts().active + store.alarmCounts().cleared;
+  const alarmsBefore = raisedEver();
+
+  // A HALF-DAY OF THRESHOLD CROSSINGS, with nobody at the desk.
+  for (let i = 8; i < DAY_TICKS; i += 1) {
+    store.tick(new Date(MORNING.getTime() + i * INTERVAL_MS));
+  }
+  const alarmsAfter = raisedEver();
+  const after = board(store.dispatchPlan(at));
+
+  check(
+    before === after,
+    'the dispatch board changed while nobody touched it — an alarm has found a way to '
+    + 'put a crew in a van, which is exactly DoD 4',
+  );
+  // ANTI-VACUITY. If the estate raised no new alarms, the comparison above compared
+  // nothing, and this gate would pass for a build in which alarms did dispatch crews.
+  check(
+    alarmsAfter > alarmsBefore,
+    `the estate raised ${alarmsBefore} alarms, then ${alarmsAfter} after `
+    + `${DAY_TICKS - 8} more reports, so the board-stability check proved nothing`,
+  );
+  check(
+    before.length > 0,
+    'the board was empty before and after, so its stability proved nothing',
+  );
+}
+
 // --- report -----------------------------------------------------------------
 
 if (failures.length > 0) {
@@ -327,5 +440,6 @@ if (failures.length > 0) {
 
 console.log(
   'no-conflation OK — acknowledging moved no job, closing moved no alarm, a simulated '
-  + 'day dispatched nobody, and the two lifecycles share no word.',
+  + 'day dispatched nobody, an estate with no alarms still filled a dispatch board, a '
+  + 'half-day of new alarms did not move it, and the two lifecycles share no word.',
 );

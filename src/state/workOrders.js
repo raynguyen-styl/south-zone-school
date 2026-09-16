@@ -133,11 +133,12 @@ export function createWorkOrders() {
      * @param {number} options.at the demo instant
      * @param {string} [options.summary] what the job is, in words
      * @param {boolean} [options.scripted] part of the demonstration scenario
+     * @param {boolean} [options.planned] preventive maintenance, from no alarm
      * @returns {object} the work order
      */
     raise({
       campusId, roomId, trade, priority, parts = [], raisedFrom = null,
-      actor, at, summary = '', scripted = false,
+      actor, at, summary = '', scripted = false, planned = false,
     }) {
       const id = `wo-${nextId}`;
       nextId += 1;
@@ -155,6 +156,10 @@ export function createWorkOrders() {
         priority,
         summary,
         scripted,
+        // PREVENTIVE MAINTENANCE, RAISED FROM NO ALARM. Not a different kind of entity —
+        // the same work order with `raisedFrom` empty, which is the point: a job does not
+        // need a threshold crossing to exist. DoD 4.
+        planned,
         status: WORK_ORDER_STATUS.OPEN,
         raisedBy: actor,
         raisedAt: at,

@@ -110,6 +110,31 @@ export function responseTargetMs(priorityId) {
 }
 
 /**
+ * How long one morning walk of one campus takes, in MINUTES.
+ *
+ * **AN ASSUMPTION, NOT A MEASUREMENT, AND EVERY SCREEN THAT USES IT SAYS SO.** This is the
+ * one figure in the product that is an argument rather than a reading, and the project's
+ * first rule applies to it hardest: it appears on screen with the sentence below beside it,
+ * so nobody can quote the saving back at us without also quoting what it rests on.
+ *
+ * Twenty-five minutes is a plausible round of a mid-sized campus — corridors, washrooms,
+ * plant, refuse — and it is deliberately a round number so that it reads as the estimate it
+ * is rather than as something we measured.
+ */
+export const WALK_MINUTES_PER_CAMPUS = 25;
+
+/** Said wherever the saving is shown. Bounded on purpose. */
+export const WALK_ASSUMPTION_NOTE = `An illustration using ${WALK_MINUTES_PER_CAMPUS} `
+  + 'minutes per campus — an assumption for this demonstration, not a measurement. '
+  + 'Replace it with your own figure and the arithmetic holds. This does not remove a '
+  + 'contractual inspection round; it removes the search.';
+
+/** The order in which a route's stops are chosen, stated wherever a route is drawn. */
+export const ROUTE_BASIS = 'Stops ordered by straight-line distance from the most urgent '
+  + 'campus. Not a road route — the delivered system would call a routing service, and '
+  + 'this build makes no network request.';
+
+/**
  * What a condition of each kind proposes.
  *
  * **A PROPOSAL, NOT A DISPATCH.** The rule engine does not send anybody anywhere. This

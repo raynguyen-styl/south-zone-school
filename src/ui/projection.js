@@ -12,16 +12,17 @@
  * sideways and the Ang Mo Kio cluster stops sitting where a Singaporean expects it.
  *
  * Pure. No DOM, no roster import, no clock — which is what lets the corner cases be
- * tested as arithmetic rather than by looking at a picture.
+ * tested as arithmetic rather than by looking at a picture. Distance on the ground is a
+ * different question and lives in `src/data/geo.js`.
  *
  * @module ui/projection
  */
 
-/** Metres per degree of latitude. Close enough at this latitude and this scale. */
-const M_PER_DEG_LAT = 110_574;
-
-/** Metres per degree of longitude at the equator, before the cosine. */
-const M_PER_DEG_LNG_EQUATOR = 111_320;
+// ONE DECLARATION, IN `src/data/geo.js`. These were duplicated between this file and the
+// distance function, and the two copies diverged: the projection scaled longitude by the
+// cosine alone while the distance scaled it by the cosine and the ellipsoidal ratio, so
+// the map's two axes disagreed by 0.68%. Importing is what stops that happening twice.
+import { M_PER_DEG_LAT, M_PER_DEG_LNG_EQUATOR } from '../data/geo.js';
 
 /**
  * @typedef {object} Bounds
@@ -147,21 +148,4 @@ export function scaleBar(projection, maxUnits) {
     units: metres / projection.metresPerUnit,
     label: metres >= 1000 ? `${metres / 1000} km` : `${metres} m`,
   };
-}
-
-/**
- * Metres between two positions.
- *
- * Equirectangular, matching the projection rather than being more accurate than it — a
- * distance that disagreed with the picture would be worse than one that did not.
- *
- * @param {{lat: number, lng: number}} a one position
- * @param {{lat: number, lng: number}} b the other
- * @returns {number} metres
- */
-export function metresBetween(a, b) {
-  const midLat = ((a.lat + b.lat) / 2) * (Math.PI / 180);
-  const dx = (b.lng - a.lng) * M_PER_DEG_LNG_EQUATOR * Math.cos(midLat);
-  const dy = (b.lat - a.lat) * M_PER_DEG_LAT;
-  return Math.sqrt(dx * dx + dy * dy);
 }

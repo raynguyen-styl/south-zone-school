@@ -6,9 +6,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  createProjection, metresBetween, padBounds, scaleBar,
-} from '../src/ui/projection.js';
+import { createProjection, padBounds, scaleBar } from '../src/ui/projection.js';
+import { metresBetween } from '../src/data/geo.js';
 import { CAMPUSES, campusById, rosterBounds } from '../src/data/roster.js';
 import { createEngine } from '../src/sim/engine.js';
 import { allDeviations } from '../src/sim/scenarios.js';

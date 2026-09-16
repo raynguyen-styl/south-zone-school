@@ -41,6 +41,23 @@ export function partsPhrase(parts) {
   return parts.map((p) => `${p.quantity} × ${p.label}`).join(' · ');
 }
 
+/** Weekday names, for a due time that is not today's. */
+const DAYS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+
+/**
+ * Whole calendar days from one instant to another.
+ * @param {number} from the earlier instant
+ * @param {number} to the later instant
+ * @returns {number} the difference in days
+ */
+function dayGap(from, to) {
+  const a = new Date(from);
+  const b = new Date(to);
+  a.setHours(0, 0, 0, 0);
+  b.setHours(0, 0, 0, 0);
+  return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+}
+
 /**
  * When a job is due, in demo time.
  *
@@ -48,14 +65,27 @@ export function partsPhrase(parts) {
  * time is a promise made to a client about a time of day, and it is the one figure on
  * these screens that genuinely belongs on a clock face.
  *
- * @param {number} dueAt the demo instant
- * @returns {string} the time
+ * **BUT A CLOCK FACE ALONE LIES ABOUT A SCHEDULED ROUND.** A scheduled job has a
+ * forty-eight hour target, so its due time lands back on the same hour two days later and
+ * "due 06:00" read at 07:00 looks an hour late when it has two days to run. Given `now`,
+ * this says which day as well — which is the only reason it takes one.
+ *
+ * @param {number} dueAt the demo instant the job is due
+ * @param {number|null} [now] the current demo instant, if the day should be stated
+ * @returns {string} the phrase
  */
-export function duePhrase(dueAt) {
+export function duePhrase(dueAt, now = null) {
   const d = new Date(dueAt);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  const clock = `${hh}:${mm}`;
+  if (now === null) return clock;
+
+  const gap = dayGap(now, dueAt);
+  if (gap === 0) return clock;
+  if (gap === 1) return `tomorrow ${clock}`;
+  if (gap === -1) return `yesterday ${clock}`;
+  return `${DAYS[d.getDay()]} ${clock}`;
 }
 
 /**
@@ -114,8 +144,8 @@ export function createWorkOrderPanel(mount, { onAdvance } = {}) {
     const due = document.createElement('p');
     due.className = 'work-order__due mono';
     due.textContent = wo.status === WORK_ORDER_STATUS.CLOSED
-      ? `Closed ${duePhrase(wo.closedAt ?? wo.dueAt)}`
-      : `${late ? 'Overdue — was due' : 'Due'} ${duePhrase(wo.dueAt)}`;
+      ? `Closed ${duePhrase(wo.closedAt ?? wo.dueAt, context.now)}`
+      : `${late ? 'Overdue — was due' : 'Due'} ${duePhrase(wo.dueAt, context.now)}`;
 
     item.append(head, summary, trade, parts, due);
 

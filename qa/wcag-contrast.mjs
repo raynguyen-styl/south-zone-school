@@ -188,7 +188,46 @@ const JOB_TEXT_PAIRS = [
   ['--accent-contrast', '--accent'],
 ];
 
-TEXT_PAIRS.push(...JOB_TEXT_PAIRS);
+/**
+ * The morning dispatch board.
+ *
+ * Two surfaces arrive with it that nothing above covers. A stop sits on the sunken
+ * surface and states its severity AS A WORD there, which is the first time a severity
+ * word appears anywhere other than on a card. And the selected trade is drawn on the
+ * accent wash — the only tinted control background in the product — with a count and an
+ * overdue warning inside it.
+ *
+ * **THIS IS THE SCREEN THE PITCH ENDS ON AND THE ONE MOST LIKELY TO BE PROJECTED.** An
+ * overdue count that disappears into the accent wash is the failure DoD 5 is named for,
+ * on the slide where it would cost the most.
+ */
+const DISPATCH_TEXT_PAIRS = [
+  // A stop's severity, stated as a word on the sunken surface.
+  ['--status-alarm', '--surface-sunken'],
+  // The selected trade, on the accent wash.
+  ['--text-primary', '--accent-bg'],
+  ['--text-secondary', '--accent-bg'],
+  ['--text-tertiary', '--accent-bg'],
+  ['--status-alarm', '--accent-bg'],
+  // An unselected trade under the pointer.
+  ['--text-primary', '--surface-hover'],
+  ['--text-secondary', '--surface-hover'],
+  ['--text-tertiary', '--surface-hover'],
+  ['--status-alarm', '--surface-hover'],
+];
+
+TEXT_PAIRS.push(...JOB_TEXT_PAIRS, ...DISPATCH_TEXT_PAIRS);
+
+/**
+ * The stop badges drawn on the map, which are non-text indicators carrying a number.
+ *
+ * The disc is stroked with the map's own surface so it stays legible where it overlaps a
+ * marker, and the route line is the only dashed path on the field.
+ */
+NON_TEXT_PAIRS.push(
+  ['--accent', '--surface-sunken'],
+  ['--accent-contrast', '--accent'],
+);
 
 /* ------------------------------------------------------------------- check */
 

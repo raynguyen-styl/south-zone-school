@@ -29,7 +29,9 @@ import { createEngine } from './sim/engine.js';
 import { allDeviations } from './sim/scenarios.js';
 import { createStore } from './state/store.js';
 import { DEMO_ACTOR, NIGHT_ACTOR, proposalFor } from './data/dispatch.js';
+import { plannedWorkFor } from './data/plannedWork.js';
 import { createCampusTwin } from './ui/campusTwin.js';
+import { createDispatch } from './ui/dispatch.js';
 import { createPortfolio } from './ui/portfolio.js';
 import { createShell } from './ui/shell.js';
 import { resolveSection, SECTIONS } from './ui/rail.js';
@@ -101,6 +103,9 @@ function boot() {
 
   /** @type {{update: () => void}|null} The view currently mounted, if it takes ticks. */
   let mounted = null;
+
+  /** Whether this morning's scheduled maintenance has been raised. Raised exactly once. */
+  let plannedRaised = false;
 
   /**
    * THE SELECTION LIVES HERE, WITH THE URL.
@@ -268,6 +273,18 @@ function boot() {
         });
         return;
       }
+      if (id === 'dispatch') {
+        shell.view.replaceChildren();
+        mounted = createDispatch(shell.view, {
+          store,
+          bounds: rosterBounds(),
+          now,
+          // A JOB IS AN ADDRESS TOO. The board lands on the same twin the alert band
+          // does, so the evidence behind a dispatched crew is one action away.
+          onOpenRoom: (campusId, roomId) => openCampus(campusId, roomId),
+        });
+        return;
+      }
       mounted = null;
       shell.showEmpty(
         `${meta ? meta.label : id} — not in this build.`,
@@ -330,6 +347,33 @@ function boot() {
   }
 
   /**
+   * Raises the morning's scheduled maintenance, before the first screen.
+   *
+   * **MOST OF A CONTRACTOR'S BOOK IS PLANNED WORK, AND A BOARD THAT SHOWED ONLY ALARMS
+   * WOULD DESCRIBE A PURELY REACTIVE OPERATION** — which is not the operation being
+   * bought, and would make the morning route look like three emergencies rather than
+   * like a working day.
+   *
+   * It is also the plainest statement of DoD 4 the product can make: these jobs have no
+   * alarm behind them at all, and they sit in the same list, with the same trade and crew
+   * and due time, behaving identically.
+   *
+   * RAISED THROUGH THE SAME `raise` THE BUTTON CALLS, like the overnight job.
+   *
+   * @returns {void}
+   */
+  function openPlannedWork() {
+    // `r` re-fires the scenarios mid-demo. The planned round is not a scenario and must
+    // not be raised twice, so this runs once and the flag says so.
+    if (plannedRaised) return;
+    plannedRaised = true;
+    const at = new Date(demoStartMs - PRE_TICKS * config.intervalMs);
+    for (const spec of plannedWorkFor(CAMPUSES.map((c) => c.id), config.seed)) {
+      store.raiseWorkOrder({ ...spec, at });
+    }
+  }
+
+  /**
    * Redraws the status bar and the alert band from the store.
    * @returns {void}
    */
@@ -378,6 +422,7 @@ function boot() {
     store.tick(new Date(demoStartMs - i * config.intervalMs));
   }
   openOvernightJob();
+  openPlannedWork();
   render();
 
   // Telemetry arrives on the reporting interval, compressed by the demo multiplier. The

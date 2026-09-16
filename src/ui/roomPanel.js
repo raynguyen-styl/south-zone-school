@@ -64,6 +64,17 @@ export function limitPhrase(d) {
  * @returns {{update: (room: object|null, context?: object) => void}} the panel
  */
 export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {}) {
+  /**
+   * The condition whose proposal form is open, if any.
+   *
+   * **TRANSIENT INTERFACE STATE, NOT DERIVED STATE**, which is exactly why it has to live
+   * here: the rows below are rebuilt from the store on every repaint, so anything a
+   * person has half-finished is lost unless the panel remembers it across the rebuild.
+   *
+   * @type {string|null}
+   */
+  let pending = null;
+
   mount.replaceChildren();
   mount.classList.add('room-panel');
 
@@ -237,6 +248,13 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
     }
 
     if (actions.children.length > 0) row.append(actions);
+
+    // **THE OPEN PROPOSAL SURVIVES A REPAINT.** The clock redraws this panel every
+    // second and the telemetry redraws it on every report, and both rebuild these rows.
+    // Without this, a presenter who pressed `Raise work order` and then started
+    // explaining the proposal watched it disappear mid-sentence — which was found by
+    // walking the demo, not by any gate, because every count on screen was correct.
+    if (pending === c.id && !c.hasWorkOrder) proposeFor(row, c);
     return row;
   }
 
@@ -255,6 +273,7 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
   function proposeFor(row, c) {
     const existing = row.querySelector?.('.proposal');
     if (existing) return;
+    pending = c.id;
 
     const box = document.createElement('div');
     box.className = 'proposal';
@@ -281,14 +300,22 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
     confirm.className = 'btn btn--primary';
     confirm.dataset.action = 'confirm-raise';
     confirm.textContent = 'Raise';
-    confirm.addEventListener('click', () => onRaise?.(c));
+    confirm.addEventListener('click', () => {
+      // Cleared BEFORE the handler, because raising redraws this panel synchronously and
+      // the row it rebuilds must show "Work order open" rather than the form again.
+      pending = null;
+      onRaise?.(c);
+    });
 
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'btn btn--quiet';
     cancel.dataset.action = 'cancel-raise';
     cancel.textContent = 'Cancel';
-    cancel.addEventListener('click', () => box.remove());
+    cancel.addEventListener('click', () => {
+      pending = null;
+      box.remove();
+    });
 
     bar.append(confirm, cancel);
     box.append(head, detail, note, bar);

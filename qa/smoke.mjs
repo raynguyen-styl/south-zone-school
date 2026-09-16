@@ -530,6 +530,21 @@ async function main() {
       `${proposal.jobs} work orders before confirming`,
     );
 
+    // **THE FORM SURVIVES THE INTERVAL.** The clock repaints this panel every second and
+    // the telemetry repaints it on every report, and both rebuild the condition rows. A
+    // presenter who pressed Raise and then started explaining the proposal used to watch
+    // it vanish mid-sentence — a defect no count on screen could reveal, found by walking
+    // the demo. Two and a half seconds is past several repaints.
+    await new Promise((r) => { setTimeout(r, 2500); });
+    const stillOpen = await page.evaluate(
+      () => document.querySelectorAll('.proposal').length,
+    );
+    check(
+      'an open proposal survives the repaint interval',
+      stillOpen === 1,
+      `${stillOpen} proposals after 2.5s of repaints`,
+    );
+
     await page.click('[data-action="confirm-raise"]');
     await page.waitForSelector('.work-order', { timeout: 3000 });
     const job = await page.evaluate(() => {
@@ -647,6 +662,140 @@ async function main() {
       `${second.name} — ${second.rooms} rooms on ${second.floors} floors`,
     );
 
+
+    // --- the morning dispatch board -----------------------------------------
+    //
+    // **THE SCREEN THE PITCH ENDS ON.** Everything before it shows the platform knows
+    // something; this one has to survive being questioned about what the knowing is
+    // worth. So the checks here are mostly about disclosure: the straight-line basis, the
+    // minutes-per-campus assumption, and the fact that most of this board was never an
+    // alarm.
+    await page.click('.rail__item[data-section="dispatch"]');
+    await page.waitForSelector('.dispatch-stop', { timeout: 5000 });
+
+    const board = await page.evaluate(() => ({
+      trades: document.querySelectorAll('.dispatch__trade').length,
+      selected: document.querySelector('.dispatch__trade[data-selected="true"]')
+        ?.dataset.trade ?? '',
+      // The numbers in the list and the numbers on the map, read separately and
+      // compared — a badge that does not match its row is a presenter pointing at the
+      // wrong school in front of the room.
+      listSeq: [...document.querySelectorAll('.dispatch-stop__seq')]
+        .map((s) => s.textContent?.trim() ?? '').join(','),
+      mapSeq: [...document.querySelectorAll('.campus-map__badge-text')]
+        .map((s) => s.textContent?.trim() ?? '').join(','),
+      legs: document.querySelectorAll('.campus-map__leg').length,
+      manifest: document.querySelectorAll('.dispatch__manifest-line').length,
+      basis: document.querySelector('.dispatch__basis')?.textContent ?? '',
+      assumption: document.querySelector('.dispatch__assumption')?.textContent ?? '',
+      figures: [...document.querySelectorAll('.dispatch__figure-value')]
+        .map((v) => v.textContent?.trim() ?? ''),
+      planned: document.querySelectorAll('.dispatch-job[data-planned="true"]').length,
+      origins: [...document.querySelectorAll('.dispatch-job__origin')]
+        .map((p) => p.textContent?.trim() ?? ''),
+      jobs: document.querySelectorAll('.dispatch-job').length,
+    }));
+
+    check(
+      'the dispatch board shows a route for more than one trade',
+      board.trades >= 2 && board.selected !== '',
+      `${board.trades} trades, showing ${board.selected}`,
+    );
+    check(
+      'the stop numbers on the map match the stop numbers in the list',
+      board.listSeq.length > 0 && board.listSeq === board.mapSeq,
+      `list ${board.listSeq} · map ${board.mapSeq}`,
+    );
+    check(
+      'the route is drawn between the stops',
+      board.legs === 1,
+      `${board.legs} route lines on the map`,
+    );
+    check(
+      'the van has a parts manifest',
+      board.manifest >= 1,
+      `${board.manifest} lines`,
+    );
+    // ---- THE TWO DISCLOSURES THIS SCREEN CANNOT SHIP WITHOUT ----------------
+    check(
+      'the screen says the order is straight-line and not a road route',
+      /straight-line/i.test(board.basis) && /not a road route/i.test(board.basis),
+      board.basis.slice(0, 60),
+    );
+    check(
+      'the counterfactual states its assumption beside the number',
+      /assumption for this demonstration, not a measurement/i.test(board.assumption)
+        && /minutes per campus/i.test(board.assumption),
+      board.assumption.slice(0, 60),
+    );
+    check(
+      'and says it does not remove a contractual inspection round',
+      /does not remove a\s+contractual inspection round/i.test(
+        board.assumption.replace(/\s+/g, ' '),
+      ),
+      board.assumption.slice(-70),
+    );
+    check(
+      'the counterfactual is stated as figures, not as money',
+      board.figures.length === 3 && board.figures.every((f) => !/[$€£]/.test(f)),
+      board.figures.join(' · '),
+    );
+    // ---- DoD 4, ON THE BOARD ------------------------------------------------
+    check(
+      'most of the board is planned work with no alarm behind it',
+      board.planned >= 2 && board.planned <= board.jobs,
+      `${board.planned} of ${board.jobs} jobs are planned`,
+    );
+    check(
+      'and every job says where it came from',
+      board.origins.length === board.jobs
+        && board.origins.every((o) => o.length > 0),
+      `${board.origins.length} of ${board.jobs} jobs labelled`,
+    );
+
+    // The map follows the selected trade, and the selection is a real switch rather than
+    // a tint on a list that never moves.
+    const switched = await page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('.dispatch__trade')];
+      const other = tabs.find((t) => t.dataset.selected !== 'true');
+      if (other instanceof HTMLElement) other.click();
+      return document.querySelector('.dispatch__trade[data-selected="true"]')
+        ?.dataset.trade ?? '';
+    });
+    const afterSwitch = await page.evaluate(() => ({
+      route: document.querySelector('.dispatch__route-head')?.textContent ?? '',
+      listSeq: [...document.querySelectorAll('.dispatch-stop__seq')]
+        .map((s) => s.textContent?.trim() ?? '').join(','),
+      mapSeq: [...document.querySelectorAll('.campus-map__badge-text')]
+        .map((s) => s.textContent?.trim() ?? '').join(','),
+      onRoute: document.querySelectorAll('.campus-map__marker[data-on-route="true"]').length,
+    }));
+    check(
+      'choosing another trade moves the map with it',
+      switched !== board.selected
+        && afterSwitch.listSeq === afterSwitch.mapSeq
+        && afterSwitch.onRoute === afterSwitch.listSeq.split(',').length,
+      `${board.selected} -> ${switched}: ${afterSwitch.route}`,
+    );
+
+    // A JOB ON THE BOARD IS AN ADDRESS. The last link in the spine: the supervisor who is
+    // challenged about a dispatched crew gets to the room in one action.
+    await page.evaluate(() => {
+      const open = document.querySelector('.dispatch-job__open');
+      if (open instanceof HTMLElement) open.click();
+    });
+    await page.waitForSelector('.room-panel__title', { timeout: 5000 });
+    const fromBoard = await page.evaluate(() => ({
+      section: new URL(window.location.href).searchParams.get('section') ?? '',
+      room: new URL(window.location.href).searchParams.get('room') ?? '',
+      name: document.querySelector('.room-panel__title')?.textContent?.trim() ?? '',
+    }));
+    check(
+      'a job on the board opens the campus twin at its room',
+      fromBoard.section === 'campus' && fromBoard.room !== '' && fromBoard.name !== '',
+      `${fromBoard.name} (${fromBoard.room})`,
+    );
+
     // 8 — NOTHING LEFT THE PAGE. Every request must be to the dev server itself.
     const outbound = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith('data:')
       && !u.startsWith('blob:'));
@@ -670,7 +819,12 @@ async function main() {
         if (el instanceof HTMLElement) el.blur();
         document.body.focus();
       });
-      for (let i = 0; i < 12; i += 1) {
+      // SEEKING FROM WHEREVER THE WALK LEFT THE FOCUS. The checks above now end deep
+      // inside the campus twin, which has far more tab stops than the rail does — a fixed
+      // dozen presses was enough until the dispatch board joined the walk, and then it
+      // silently stopped being enough. Sixty is past the whole document either way, and
+      // the loop stops the moment it lands.
+      for (let i = 0; i < 60; i += 1) {
         await page.keyboard.press('Tab');
         const onRail = await page.evaluate(
           () => document.activeElement?.classList.contains('rail__item') ?? false,

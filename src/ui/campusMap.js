@@ -137,11 +137,28 @@ export function createCampusMap(mount, { bounds, rows, onHighlight, onActivate }
   }
   svg.append(grid);
 
+  // THE ROUTE GOES UNDERNEATH. A morning's run is context for the pins, not a thing that
+  // should cover them: a leg drawn over a critical marker would hide the one mark the
+  // room is looking at. Appended before the markers, so painting order does the work and
+  // nothing has to restack on every tick.
+  const routeLayer = el('g', { class: 'campus-map__route', 'aria-hidden': 'true' });
+  svg.append(routeLayer);
+
   const markerLayer = el('g', { class: 'campus-map__markers' });
   svg.append(markerLayer);
 
+  // The stop numbers go ON TOP, because a number that is half-covered is worse than no
+  // number: the list beside the map says "3" and the presenter has to be able to point at
+  // the same 3 on the map without qualifying it.
+  const badgeLayer = el('g', { class: 'campus-map__badges', 'aria-hidden': 'true' });
+  svg.append(badgeLayer);
+
   /** @type {Map<string, {group: SVGElement, dot: SVGElement, ring: SVGElement}>} */
   const markers = new Map();
+
+  /** Where each campus sits in user space, kept so a route can be drawn without reprojecting. */
+  /** @type {Map<string, {x: number, y: number}>} */
+  const positions = new Map();
 
   for (const row of rows) {
     const { x, y } = projection.project(row.campus);
@@ -181,6 +198,7 @@ export function createCampusMap(mount, { bounds, rows, onHighlight, onActivate }
 
     markerLayer.append(group);
     markers.set(row.campus.id, { group, dot, ring });
+    positions.set(row.campus.id, { x, y });
   }
 
   // The scale bar, computed from the projection rather than drawn and captioned.
@@ -290,6 +308,66 @@ export function createCampusMap(mount, { bounds, rows, onHighlight, onActivate }
       // campuses in the same cluster sit close enough together to occlude one another.
       const marker = campusId ? markers.get(campusId) : null;
       if (marker) markerLayer.append(marker.group);
+    },
+
+    /**
+     * Draws one route over the map, in visiting order.
+     *
+     * **APPENDS, IT DOES NOT REBUILD.** The markers are untouched — they were built once
+     * and a presenter may have one of them focused. Switching trades replaces the contents
+     * of two small layers and nothing else, which is also why this can be called on every
+     * tick without the map flickering.
+     *
+     * An empty list clears the route. It does not draw an empty one.
+     *
+     * @param {ReadonlyArray<string>} campusIds the stops, in visiting order
+     * @returns {void}
+     */
+    showRoute(campusIds) {
+      routeLayer.replaceChildren();
+      badgeLayer.replaceChildren();
+      for (const [id, marker] of markers) {
+        if (campusIds.includes(id)) marker.group.dataset.onRoute = 'true';
+        else delete marker.group.dataset.onRoute;
+      }
+      if (!campusIds || campusIds.length === 0) return;
+
+      const points = campusIds
+        .map((id) => positions.get(id))
+        .filter((p) => p !== undefined);
+      if (points.length === 0) return;
+
+      if (points.length > 1) {
+        routeLayer.append(el('polyline', {
+          class: 'campus-map__leg',
+          points: points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),
+          fill: 'none',
+        }));
+      }
+
+      points.forEach((p, i) => {
+        // OFFSET UP AND RIGHT of the marker, clear of the critical ring at 19 units, so a
+        // badge never sits on top of the severity shape it is annotating.
+        const bx = p.x + 18;
+        const by = p.y - 18;
+        const badge = el('g', {
+          class: 'campus-map__badge',
+          transform: `translate(${bx.toFixed(1)} ${by.toFixed(1)})`,
+        });
+        // THIRTEEN UNITS, the same as a critical marker. A stop number is read from the
+        // back of a room across a projector, and the first draft at eleven was legible on
+        // a laptop and not much else.
+        badge.append(el('circle', { class: 'campus-map__badge-disc', r: 13 }));
+        const text = el('text', {
+          class: 'campus-map__badge-text',
+          x: 0,
+          y: 6,
+          'text-anchor': 'middle',
+        });
+        text.textContent = String(i + 1);
+        badge.append(text);
+        badgeLayer.append(badge);
+      });
     },
   };
 }

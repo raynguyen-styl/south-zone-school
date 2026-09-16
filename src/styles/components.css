@@ -1449,3 +1449,417 @@
   font-size: var(--text-xs);
   color: var(--text-secondary);
 }
+
+/* --- the route on the map -------------------------------------------------- */
+
+/* Beneath the markers, and deliberately quiet: the route is context for the pins, not a
+   competitor to them. Dashed, because a straight line between two schools is not a road
+   and a solid line would claim it was. */
+.campus-map__leg {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 10 7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.campus-map__badge-disc {
+  fill: var(--accent);
+  stroke: var(--surface-sunken);
+  stroke-width: 2;
+}
+
+.campus-map__badge-text {
+  fill: var(--accent-contrast);
+  font-family: var(--font-mono);
+  font-weight: var(--weight-semibold);
+  /* User units, like the scale bar: this is inside the viewBox, so it scales with it. */
+  font-size: var(--text-lg);
+}
+
+/* A campus on the selected route keeps its severity mark and gains an accent edge, so
+   the route reads without the severity being overwritten by it. */
+.campus-map__marker[data-on-route='true'] .campus-map__dot {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+/* --- the dispatch board ---------------------------------------------------- */
+
+.dispatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  height: 100%;
+}
+
+.dispatch__head {
+  flex: none;
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.dispatch__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dispatch__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dispatch__figure-value {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+}
+
+.dispatch__figure[data-figure='stops'] .dispatch__figure-value {
+  color: var(--status-ok);
+}
+
+.dispatch__figure[data-figure='avoided'] .dispatch__figure-value {
+  color: var(--accent);
+}
+
+.dispatch__figure-label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* THE ASSUMPTION SITS WITH THE NUMBER, not in a footnote. It is the one sentence on this
+   screen that keeps the counterfactual honest, so it is set at body size rather than
+   tucked away at the smallest step available. */
+.dispatch__assumption {
+  margin: var(--space-3) 0 0;
+  max-width: 78ch;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--space-3);
+}
+
+.dispatch__trades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.dispatch__trade {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.dispatch__trade:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-interactive);
+}
+
+.dispatch__trade:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* SELECTED IS A BORDER AND A WEIGHT, not only a tint — the same reason severity is a
+   shape before it is a colour. A projector flattens the tint; the edge survives. */
+.dispatch__trade[data-selected='true'] {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.dispatch__trade-count {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.dispatch__trade-overdue {
+  font-size: var(--text-2xs);
+  color: var(--status-alarm);
+}
+
+.dispatch__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 38%);
+  gap: var(--space-4);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* Below this the map stacks above the route. The ROUTE is the column that survives,
+   because the route is the one a supervisor would read out. */
+@media (max-width: 1100px) {
+  .dispatch__split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 38%) minmax(0, 1fr);
+  }
+}
+
+.dispatch__map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.dispatch__route-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow-y: auto;
+}
+
+.dispatch__route-head {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.dispatch__route-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.dispatch__basis {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-normal);
+  color: var(--text-tertiary);
+}
+
+.dispatch__stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dispatch-stop {
+  padding: var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.dispatch-stop[data-severity='CRITICAL'] {
+  border-left-color: var(--status-alarm);
+}
+
+.dispatch-stop[data-severity='WARNING'] {
+  border-left-color: var(--status-warn);
+}
+
+.dispatch-stop__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* The same number as the badge on the map, drawn the same way, so a presenter can point
+   at one and say the other. */
+.dispatch-stop__seq {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 var(--space-1);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.dispatch-stop__name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.dispatch-stop__state {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.dispatch-stop[data-severity='CRITICAL'] .dispatch-stop__state {
+  color: var(--status-alarm);
+}
+
+.dispatch-stop[data-severity='WARNING'] .dispatch-stop__state {
+  color: var(--status-warn);
+}
+
+.dispatch-stop__where {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.dispatch-stop__jobs {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dispatch-job {
+  padding: var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.dispatch-job[data-overdue='true'] {
+  border-color: var(--status-alarm);
+}
+
+.dispatch-job__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.dispatch-job__id {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.dispatch-job__due {
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.dispatch-job[data-overdue='true'] .dispatch-job__due {
+  color: var(--status-alarm);
+}
+
+.dispatch-job__summary {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-primary);
+}
+
+/* WHERE THE JOB CAME FROM, on every job. Most of this board was never an alarm, and the
+   screen has to say so rather than leaving a reader to assume it was. DoD 4. */
+.dispatch-job__origin {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.dispatch-job[data-planned='true'] .dispatch-job__origin {
+  color: var(--status-idle);
+}
+
+.dispatch-job__open {
+  margin-top: var(--space-2);
+}
+
+.dispatch__manifest-head {
+  margin: var(--space-4) 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.dispatch__manifest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dispatch__manifest-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.dispatch__manifest-qty {
+  min-width: 3ch;
+  text-align: right;
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.dispatch__manifest-label {
+  flex: 1 1 auto;
+}
+
+.dispatch__manifest-sku {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.dispatch__empty {
+  margin: var(--space-3) 0 0;
+  max-width: 62ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.dispatch__provenance {
+  flex: none;
+  margin: 0;
+  max-width: 96ch;
+  font-size: var(--text-2xs);
+  line-height: var(--leading-normal);
+  color: var(--text-tertiary);
+}

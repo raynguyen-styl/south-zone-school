@@ -24,7 +24,10 @@ import {
 import { orderConditions } from '../ui/alertBand.js';
 import { createAlarms } from './alarms.js';
 import { createWorkOrders, isOpen } from './workOrders.js';
-import { proposalFor } from '../data/dispatch.js';
+import {
+  proposalFor, WALK_MINUTES_PER_CAMPUS,
+} from '../data/dispatch.js';
+import { buildPlan } from './dispatchPlan.js';
 
 /**
  * The metric a device's reading is judged on.
@@ -226,6 +229,41 @@ export function createStore({ engine }) {
       hasWorkOrder: workOrders.hasOpenFor(c.id),
       proposal: proposalFor(c.kind),
     };
+  }
+
+  /**
+   * Every campus, ranked by what needs attention.
+   *
+   * A FUNCTION RATHER THAN A METHOD, so that the dispatch plan can read the SAME ordering
+   * without going through `this` — a view that destructures the store would otherwise get
+   * a `dispatchPlan` that throws. The route's first stop and the portfolio's top row are
+   * the same derivation, which is DoD 6 held by construction rather than by discipline.
+   *
+   * @returns {Array<object>} campuses, most urgent first
+   */
+  function rankedRows() {
+      const rows = CAMPUSES.map((campus) => {
+        const twin = campusStatus.get(campus.id);
+        const mine = conditions.filter((c) => c.campusId === campus.id);
+        return {
+          campus,
+          status: twin ? twin.features.status : 'NORMAL',
+          stale: twin ? (twin.features.devicesStale ?? 0) : 0,
+          devices: twin ? (twin.features.devicesTotal ?? 0) : 0,
+          critical: mine.filter((c) => c.severity === 'CRITICAL' && !c.stale).length,
+          warning: mine.filter((c) => c.severity === 'WARNING').length,
+          conditions: mine,
+        };
+      });
+
+      return rows.sort((a, b) => (
+        STATUS_ORDER.indexOf(b.status) - STATUS_ORDER.indexOf(a.status)
+        || b.critical - a.critical
+        || b.stale - a.stale
+        || b.warning - a.warning
+        // A total order, so the list cannot reshuffle between ticks under the reader.
+        || a.campus.name.localeCompare(b.campus.name)
+      ));
   }
 
   return {
@@ -527,7 +565,26 @@ export function createStore({ engine }) {
     workOrderCounts: (now) => workOrders.counts(now.getTime()),
 
     /**
-     * Every campus, ranked by what needs attention.
+     * This morning, laid out: routes by trade, stops in order, parts to load.
+     *
+     * Derived on every call from the ledger and the SAME ranking the portfolio draws, so
+     * the first stop of a route and the top row of the portfolio cannot disagree. DoD 6.
+     *
+     * @param {Date} now the demo instant
+     * @returns {object} the plan
+     */
+    dispatchPlan(now) {
+      return buildPlan({
+        workOrders: workOrders.all(),
+        ranked: rankedRows(),
+        now: now.getTime(),
+        campusesUnderContract: CAMPUSES.length,
+        walkMinutes: WALK_MINUTES_PER_CAMPUS,
+      });
+    },
+
+    /**
+     * Every campus, ranked by what needs attention. See `rankedRows`.
      *
      * **THE RANKING IS DERIVED, AND THIS IS DoD 6.** Worst status first, then the count
      * of critical conditions, then stale devices, then name. A campus with a silent
@@ -536,31 +593,7 @@ export function createStore({ engine }) {
      *
      * @returns {Array<object>} campuses, most urgent first
      */
-    ranked() {
-      const rows = CAMPUSES.map((campus) => {
-        const twin = campusStatus.get(campus.id);
-        const mine = conditions.filter((c) => c.campusId === campus.id);
-        return {
-          campus,
-          status: twin ? twin.features.status : 'NORMAL',
-          stale: twin ? (twin.features.devicesStale ?? 0) : 0,
-          devices: twin ? (twin.features.devicesTotal ?? 0) : 0,
-          critical: mine.filter((c) => c.severity === 'CRITICAL' && !c.stale).length,
-          warning: mine.filter((c) => c.severity === 'WARNING').length,
-          conditions: mine,
-        };
-      });
-
-      return rows.sort((a, b) => (
-        STATUS_ORDER.indexOf(b.status) - STATUS_ORDER.indexOf(a.status)
-        || b.critical - a.critical
-        || b.stale - a.stale
-        || b.warning - a.warning
-        // A total order, so the list cannot reshuffle between ticks under the reader.
-        || a.campus.name.localeCompare(b.campus.name)
-      ));
-    },
-
+    ranked: () => rankedRows(),
     /**
      * One campus's derived twin.
      * @param {string} campusId the campus
