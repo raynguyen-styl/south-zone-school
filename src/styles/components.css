@@ -1863,3 +1863,181 @@
   line-height: var(--leading-normal);
   color: var(--text-tertiary);
 }
+
+/* --- onboarding: adding a campus while the platform is running ------------- */
+/*
+ * Tokens only, and no new colour. That is not a style rule here, it is the change's
+ * argument: a campus onboarded on stage has to look like every other campus, and a new
+ * token would be a line of evidence that the platform treats it differently.
+ */
+
+.portfolio__add {
+  margin-left: auto;
+}
+
+.onboard {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  flex: none;
+}
+
+.onboard__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.onboard__lede {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  max-width: 62ch;
+}
+
+/*
+ * **`display` BEATS `[hidden]`, AND THAT COST A DEFECT.** The panel toggles the form and
+ * the evidence with the `hidden` attribute, which the user agent honours by setting
+ * `display: none` — at the very lowest specificity. Any rule here that sets `display` on
+ * the same element silently wins, and the result was the form and its evidence block both
+ * on screen at once, on the one screen built to be looked at while somebody types.
+ */
+.onboard__form[hidden],
+.onboard__evidence[hidden] {
+  display: none;
+}
+
+.onboard__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.onboard__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.onboard__label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.onboard__hint {
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+}
+
+.onboard__input {
+  font-family: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  min-width: 0;
+}
+
+.onboard__input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/*
+ * THE INVALID STATE IS A THICKER BORDER AND A SENTENCE, NEVER A COLOUR ALONE. DoD 5: the
+ * message below the field is the signal, and the border only draws the eye to it.
+ */
+.onboard__input[data-invalid='true'] {
+  border-color: var(--status-alarm);
+  border-width: 2px;
+}
+
+.onboard__error {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--status-alarm);
+  max-width: 34ch;
+}
+
+.onboard__note {
+  grid-column: 1 / -1;
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  max-width: 78ch;
+  line-height: var(--leading-normal);
+}
+
+.onboard__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.onboard__evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.onboard__evidence-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.onboard__line {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  flex-wrap: wrap;
+}
+
+.onboard__line-label {
+  color: var(--text-secondary);
+  min-width: 14rem;
+}
+
+.onboard__line-value {
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.onboard__evidence .button {
+  align-self: flex-start;
+  margin-top: var(--space-3);
+}
+
+/*
+ * A campus added in this session, marked in the ranking without being moved in it.
+ * An outline rather than a fill, so it cannot be mistaken for a severity.
+ */
+.portfolio__row-tag {
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+}
+
+.portfolio__row[data-onboarded='true'] .portfolio__row-name {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+}

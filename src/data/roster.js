@@ -305,11 +305,33 @@ export const COVERAGE = Object.freeze({
   basis: 'Awarded FM scope of 40–50 campuses; clusters per MOE School Clusters (SZ) 2026',
 });
 
+/* -------------------------------------------------- campuses added on stage */
+
+/**
+ * Campuses onboarded while the application is running — DoD 2, demonstrated.
+ *
+ * **A SECOND LIST, AND THAT IS THE WHOLE DESIGN.** `CAMPUSES` means *the campuses under
+ * this FM contract*, and `COVERAGE` derives its sentence from its length precisely so the
+ * header cannot drift from the data. Push a campus we added on stage into that array and
+ * the header immediately claims the buyer's contract covers 49 schools — a false statement
+ * about their own business, made in the header, in front of them.
+ *
+ * Holding the two apart costs one array and gives the header something true to say
+ * instead: 48 under contract, one onboarded in this session.
+ *
+ * Mutable, and the only mutable thing in this file. It is empty until somebody fills in a
+ * form, and it is empty again after a reload, because there is no backend here and the
+ * screen says so.
+ *
+ * @type {Array<Readonly<Campus>>}
+ */
+const ONBOARDED = [];
+
 /** @type {Map<string, Readonly<Campus>>} */
 const BY_ID = new Map(CAMPUSES.map((c) => [c.id, c]));
 
 /**
- * One campus by identifier.
+ * One campus by identifier, from either list.
  *
  * Throws rather than returning undefined. A view that renders an undefined campus shows
  * a blank panel that looks like a loading state, and the presenter finds out in the room.
@@ -324,12 +346,138 @@ export function campusById(id) {
 }
 
 /**
- * Every campus in a cluster, in roster order.
+ * Whether a campus identifier is already taken, by either list.
+ *
+ * Asked before a record is built rather than after, so a duplicate is refused at the form
+ * with the name of the campus that already exists.
+ *
+ * @param {string} id the candidate
+ * @returns {boolean} true if it names a campus
+ */
+export function campusExists(id) {
+  return BY_ID.has(id);
+}
+
+/**
+ * A campus's name reduced to something two spellings of it share.
+ *
+ * @param {string} name the name
+ * @returns {string} the key
+ */
+function nameKey(name) {
+  return String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** @type {Map<string, Readonly<Campus>>} */
+const BY_NAME = new Map(CAMPUSES.map((c) => [nameKey(c.name), c]));
+
+/**
+ * The campus already monitored under a name, if there is one.
+ *
+ * **AN IDENTIFIER CHECK IS NOT ENOUGH, AND THIS COST A DEFECT TO FIND OUT.** A campus's
+ * identifier is not the slug of its name — `ang-mo-kio-primary` against *Ang Mo Kio Primary
+ * School* — so a name typed into the onboarding form derives an identifier that does not
+ * collide, and the platform would cheerfully begin monitoring a second copy of a school it
+ * already has. That is not a hypothetical: the school a buyer names first is one they know,
+ * which means it is likely to be one already on the screen, and the failure would be two
+ * rows with the same name and different estates in front of them.
+ *
+ * Matched on letters and digits only, so punctuation and spacing cannot smuggle a duplicate
+ * past it.
+ *
+ * @param {string} name the candidate name
+ * @returns {Readonly<Campus>|null} the campus already monitored, or null
+ */
+export function campusByName(name) {
+  return BY_NAME.get(nameKey(name)) ?? null;
+}
+
+/**
+ * Every campus the platform is monitoring — contract roster first, then onboarded.
+ *
+ * **THIS IS WHAT WALKS THE ESTATE.** Anything that means "every school we are watching"
+ * reads this; anything that means "the contract" keeps reading `CAMPUSES`. The two
+ * questions have different answers the moment a campus is onboarded, and conflating them
+ * is how a header ends up lying.
+ *
+ * @returns {Array<Readonly<Campus>>} every campus
+ */
+export function allCampuses() {
+  return [...CAMPUSES, ...ONBOARDED];
+}
+
+/**
+ * The campuses onboarded in this session.
+ * @returns {Array<Readonly<Campus>>} the campuses
+ */
+export function onboardedCampuses() {
+  return [...ONBOARDED];
+}
+
+/**
+ * Adds a campus at runtime.
+ *
+ * Takes a record that has ALREADY been validated field by field — see
+ * `data/onboarding.js`. What is checked here is the one thing that must hold however the
+ * record arrived: the identifier is legal for a topic, and it is not already taken. A
+ * campus whose id cannot form a topic is a campus that silently never reports.
+ *
+ * @param {Readonly<Campus>} record the campus
+ * @returns {Readonly<Campus>} the frozen campus, as stored
+ * @throws {Error} on an illegal or duplicate identifier
+ */
+export function onboardCampus(record) {
+  assertIdentifier(record.id, 'campus id');
+  if (BY_ID.has(record.id)) {
+    throw new Error(`campus "${record.id}" already exists as "${campusById(record.id).name}"`);
+  }
+  const frozen = Object.freeze({ ...record, onboarded: true });
+  ONBOARDED.push(frozen);
+  BY_ID.set(frozen.id, frozen);
+  BY_NAME.set(nameKey(frozen.name), frozen);
+  return frozen;
+}
+
+/**
+ * Empties the onboarded list.
+ *
+ * **FOR TESTS, AND FOR NOTHING ELSE.** There is no operator action that removes a campus,
+ * because removing a site is not something this prototype claims to do; this exists so a
+ * test file does not leak a campus into the next test.
+ *
+ * @returns {void}
+ */
+export function resetOnboarded() {
+  for (const c of ONBOARDED) {
+    BY_ID.delete(c.id);
+    BY_NAME.delete(nameKey(c.name));
+  }
+  ONBOARDED.length = 0;
+}
+
+/**
+ * Every campus in a cluster, in roster order then onboarding order.
  * @param {string} clusterId the cluster
  * @returns {Array<Readonly<Campus>>} the campuses
  */
 export function campusesInCluster(clusterId) {
-  return CAMPUSES.filter((c) => c.cluster === clusterId);
+  return allCampuses().filter((c) => c.cluster === clusterId);
+}
+
+/**
+ * Whether a campus has a position on the map.
+ *
+ * **A CAMPUS WITHOUT COORDINATES IS NOT A BROKEN CAMPUS.** Everything the platform does —
+ * generate an estate, take readings, raise conditions, rank, dispatch — needs an
+ * identifier and nothing else. Only the pin needs a position, and most schools' coordinates
+ * are not known to anybody in the room. Rather than defaulting one, the map draws nothing
+ * and the portfolio lists the campus beside it saying so.
+ *
+ * @param {Readonly<Campus>} c the campus
+ * @returns {boolean} true if it can be drawn
+ */
+export function hasPosition(c) {
+  return Number.isFinite(c.lat) && Number.isFinite(c.lng);
 }
 
 /**
@@ -342,7 +490,11 @@ export function campusesInCluster(clusterId) {
  * @returns {{minLat: number, maxLat: number, minLng: number, maxLng: number}} the bounds
  */
 export function rosterBounds() {
-  return CAMPUSES.reduce((b, c) => ({
+  // ONBOARDED CAMPUSES EXTEND THE BOX, AND ONLY IF THEY HAVE A POSITION. A campus
+  // onboarded without coordinates is monitored exactly like any other and is simply not on
+  // the map; letting its absent position into this reduction would collapse the box to
+  // nothing and take all 48 pins with it.
+  return allCampuses().filter(hasPosition).reduce((b, c) => ({
     minLat: Math.min(b.minLat, c.lat),
     maxLat: Math.max(b.maxLat, c.lat),
     minLng: Math.min(b.minLng, c.lng),

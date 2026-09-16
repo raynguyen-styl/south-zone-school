@@ -23,8 +23,10 @@ import './styles/components.css';
 import { DISCLOSURE, queryParam, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
 import {
-  CAMPUSES, COVERAGE, PILOT_CAMPUS_ID, rosterBounds, SCENARIO_HOSTS,
+  CAMPUSES, CLUSTERS, COVERAGE, onboardedCampuses, PILOT_CAMPUS_ID, rosterBounds,
+  SCENARIO_HOSTS,
 } from './data/roster.js';
+import { parseCampusDraft } from './data/onboarding.js';
 import { createEngine } from './sim/engine.js';
 import { allDeviations } from './sim/scenarios.js';
 import { createStore } from './state/store.js';
@@ -49,8 +51,19 @@ import { createThemeControl, themeLabel } from './ui/theme.js';
  * It does not claim a relationship with MOE and does not describe the platform as
  * deployed anywhere.
  */
-const ZONE_LINE = `${COVERAGE.sentence} · clusters S1–S${COVERAGE.clusters} · `
-  + 'demonstration build';
+function zoneLine() {
+  const added = onboardedCampuses().length;
+  // TWO COUNTS, NEVER SUMMED. `COVERAGE.sentence` is a claim about the buyer's contract and
+  // it does not move because we added a school on stage; the campuses we added are stated
+  // separately, as what they are. Summing them into "49 campuses under this FM contract"
+  // would be a false statement about the buyer's own business, in the header, in front of
+  // them — and the header is the one line on screen they can check.
+  const tail = added === 0
+    ? ''
+    : ` · ${added} onboarded in this session`;
+  return `${COVERAGE.sentence}${tail} · clusters S1–S${COVERAGE.clusters} · `
+    + 'demonstration build';
+}
 
 /** Where the demo morning starts, in local hours. The walk happens before school opens. */
 const DEMO_START_HOUR = 7;
@@ -213,8 +226,41 @@ function boot() {
     syncUrl();
   }
 
+  /**
+   * Adds a campus while the demonstration is running — DoD 2.
+   *
+   * **THE ELAPSED TIME IS MEASURED HERE BECAUSE THIS IS THE ONLY MODULE THAT MAY READ A
+   * CLOCK.** It is wall-clock milliseconds on purpose and not demo time: the claim is about
+   * how long the person watching had to wait, which the demo multiplier must not be able to
+   * flatter.
+   *
+   * The rejection path returns rather than throws. Somebody typing a school with an
+   * apostrophe in it, on stage, is an ordinary event that has to arrive as text beside the
+   * field.
+   *
+   * @param {object} draft what was typed
+   * @param {object} view the portfolio, so the new row can be brought into view
+   * @returns {object} the evidence, or the reason it was refused
+   */
+  function onboard(draft, view) {
+    const parsed = parseCampusDraft(draft, CLUSTERS);
+    if (!parsed.ok || !parsed.campus) return parsed;
+
+    const startedMs = Date.now();
+    const evidence = store.onboard(parsed.campus);
+    const elapsedMs = Date.now() - startedMs;
+
+    render();
+    view.update();
+    view.reveal(evidence.campus.id);
+    // The scope line now has two counts to keep apart, and it is the one claim on screen an
+    // evaluator can check against their own contract.
+    shell.setZone(zoneLine());
+    return { ok: true, evidence, elapsedMs };
+  }
+
   const shell = createShell(root, {
-    zoneLine: ZONE_LINE,
+    zoneLine: zoneLine(),
     onSection: (id) => {
       section = id;
       shell.setSection(id);
@@ -247,11 +293,14 @@ function boot() {
     try {
       if (id === 'portfolio') {
         shell.view.replaceChildren();
-        mounted = createPortfolio(shell.view, {
+        const view = createPortfolio(shell.view, {
           store,
           bounds: rosterBounds(),
           onActivate: (campusId) => openCampus(campusId),
+          clusters: CLUSTERS,
+          onOnboard: (draft) => onboard(draft, view),
         });
+        mounted = view;
         mounted.update();
         return;
       }

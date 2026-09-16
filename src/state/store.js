@@ -14,10 +14,12 @@
  * @module state/store
  */
 
-import { CAMPUSES, campusById } from '../data/roster.js';
+import {
+  allCampuses, campusById, CAMPUSES, onboardCampus,
+} from '../data/roster.js';
 import { metricsFor, stateSeverity, thresholdsFor } from '../data/thresholds.js';
 import { stateOf } from '../sim/engine.js';
-import { sensorTypeById } from '../data/taxonomy.js';
+import { matchesRollup, ROLLUP_WILDCARD, sensorTypeById } from '../data/taxonomy.js';
 import {
   deviceThing, facilityThing, rollUpFacility, rollUpRoom, roomThing, STALE, STATUS_ORDER,
 } from '../data/twin.js';
@@ -242,7 +244,7 @@ export function createStore({ engine }) {
    * @returns {Array<object>} campuses, most urgent first
    */
   function rankedRows() {
-      const rows = CAMPUSES.map((campus) => {
+      const rows = allCampuses().map((campus) => {
         const twin = campusStatus.get(campus.id);
         const mine = conditions.filter((c) => c.campusId === campus.id);
         return {
@@ -578,6 +580,10 @@ export function createStore({ engine }) {
         workOrders: workOrders.all(),
         ranked: rankedRows(),
         now: now.getTime(),
+        // THE CONTRACT ROSTER, DELIBERATELY, NOT THE WHOLE ESTATE. The saving is stated
+        // against the campuses the contractor is obliged to walk. A campus onboarded on
+        // stage is not one of those, and counting it would inflate the figure the buyer is
+        // most likely to quote back.
         campusesUnderContract: CAMPUSES.length,
         walkMinutes: WALK_MINUTES_PER_CAMPUS,
       });
@@ -594,6 +600,47 @@ export function createStore({ engine }) {
      * @returns {Array<object>} campuses, most urgent first
      */
     ranked: () => rankedRows(),
+
+    /**
+     * Brings a campus into the estate while the application is running — DoD 2.
+     *
+     * **THE RECORD ARRIVES VALIDATED AND EVERYTHING AFTER IT IS THE ORDINARY PATH.** The
+     * registry generator, the topic builder, the ranking and the dispatch plan are the same
+     * ones the other campuses use; there is no onboarding-specific branch anywhere below
+     * this line, which is the entire claim being demonstrated.
+     *
+     * Returns the evidence the screen shows, COMPUTED RATHER THAN STATED. The counts come
+     * from the registry that was just built, the example topic from a real device on it,
+     * and the subscription figure from actually matching every generated topic against the
+     * one wildcard the portfolio consumes. If the topic contract were ever broken, that
+     * last number would come back short — on stage, in front of the person who asked.
+     *
+     * @param {Readonly<object>} record a validated campus record
+     * @returns {{campus: object, blocks: number, rooms: number, devices: number,
+     *   exampleTopic: string|null, matched: number, tested: number, subscription: string}}
+     *   the campus and its evidence
+     */
+    onboard(record) {
+      const campus = onboardCampus(record);
+      const registry = engine.onboard(campus.id);
+      const topics = registry.devices.map((d) => d.topic);
+      const matched = topics.filter((t) => matchesRollup(t)).length;
+      // Rederive now rather than at the next tick. Ten simulated minutes is a long time to
+      // stand in front of a room having added a school that has not appeared yet.
+      derive();
+      return {
+        campus,
+        blocks: registry.blocks.length,
+        rooms: registry.rooms.length,
+        devices: registry.devices.length,
+        exampleTopic: topics[0] ?? null,
+        matched,
+        tested: topics.length,
+        subscription: ROLLUP_WILDCARD,
+        provenance: registry.provenance,
+      };
+    },
+
     /**
      * One campus's derived twin.
      * @param {string} campusId the campus

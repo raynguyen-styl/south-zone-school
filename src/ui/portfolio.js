@@ -19,6 +19,7 @@
  */
 
 import { createCampusMap, markerState } from './campusMap.js';
+import { createOnboarding } from './onboarding.js';
 
 /**
  * The tally segments, in the order they are read out.
@@ -63,10 +64,12 @@ export function rowSummary(row) {
  * @param {object} options.store the application store
  * @param {object} options.bounds the roster's geographic bounds
  * @param {(campusId: string) => void} [options.onActivate] when a campus is opened
+ * @param {ReadonlyArray<{id: string, label: string}>} [options.clusters] selectable clusters
+ * @param {(draft: object) => object} [options.onOnboard] adds a campus at runtime
  * @returns {{update: () => void}} the view
  */
 export function createPortfolio(mount, {
-  store, bounds, onActivate,
+  store, bounds, onActivate, clusters, onOnboard,
 }) {
   let rows = store.ranked();
 
@@ -107,6 +110,25 @@ export function createPortfolio(mount, {
   }
 
   head.append(tally);
+
+  // --- adding a campus, live ------------------------------------------------
+  //
+  // **ON THE PORTFOLIO RATHER THAN IN THE RAIL.** The rail is the pitch order of Build
+  // Brief §5.2 and a sixth entry would break it — but the better reason is that onboarding
+  // is something you do TO the estate, and the estate is this screen. The new row appears
+  // in the same frame as the button that created it, with no navigation in between.
+  let onboarding = null;
+  if (onOnboard) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'button portfolio__add';
+    add.dataset.action = 'open-onboarding';
+    add.textContent = 'Add a campus';
+    add.title = 'Onboard a campus into the running platform — Definition of Done 2';
+    head.append(add);
+    add.addEventListener('click', () => onboarding?.open());
+  }
+
   root.append(head);
 
   // --- map and list ---------------------------------------------------------
@@ -129,6 +151,16 @@ export function createPortfolio(mount, {
 
   listWrap.append(listHead, list);
   split.append(mapMount, listWrap);
+
+  // Created after the head so it sits between the tally and the map: the form and the row
+  // it produces are on the same screen, a few centimetres apart.
+  if (onOnboard) {
+    onboarding = createOnboarding(root, {
+      clusters: clusters ?? [],
+      onSubmit: (draft) => onOnboard(draft),
+    });
+  }
+
   root.append(split);
   mount.append(root);
 
@@ -193,7 +225,11 @@ export function createPortfolio(mount, {
     const summary = document.createElement('span');
     summary.className = 'portfolio__row-summary';
 
-    button.append(severity, name, cluster, summary);
+    const tag = document.createElement('span');
+    tag.className = 'portfolio__row-tag';
+    tag.hidden = true;
+
+    button.append(severity, name, cluster, tag, summary);
     item.append(button);
 
     button.addEventListener('pointerenter', () => setHighlight(row.campus.id));
@@ -203,7 +239,7 @@ export function createPortfolio(mount, {
     button.addEventListener('click', () => onActivate?.(row.campus.id));
 
     return {
-      root: item, button, severity, name, cluster, summary,
+      root: item, button, severity, name, cluster, summary, tag,
     };
   }
 
@@ -221,6 +257,19 @@ export function createPortfolio(mount, {
 
     entry.severity.textContent = state;
     entry.name.textContent = row.campus.name;
+    // ONBOARDED IN THIS SESSION, SAID AS A WORD. The row is ranked exactly like every
+    // other — criterion 6 would be broken by floating it to the top — so the only thing
+    // that distinguishes it is this tag and the fact that it was not there a minute ago.
+    if (row.campus.onboarded) {
+      entry.root.dataset.onboarded = 'true';
+      entry.tag.hidden = false;
+      entry.tag.textContent = row.campus.lat === null
+        ? 'added this session · location not set'
+        : 'added this session';
+    } else {
+      delete entry.root.dataset.onboarded;
+      entry.tag.hidden = true;
+    }
     entry.cluster.textContent = row.campus.cluster;
     entry.summary.textContent = rowSummary(row);
     entry.button.setAttribute(
@@ -257,6 +306,25 @@ export function createPortfolio(mount, {
 
   return {
     /**
+     * Brings one campus's row into view and leaves it focused.
+     *
+     * **IT DOES NOT MOVE THE ROW.** A campus onboarded onto a healthy estate ranks at the
+     * bottom of forty-nine, and scrolling to it is a presentation problem; promoting it
+     * would make the ranking describe our demonstration rather than the estate, and
+     * criterion 6 is the one an evaluator checks by scrolling.
+     *
+     * @param {string} campusId the campus
+     * @returns {void}
+     */
+    reveal(campusId) {
+      const entry = rowEls.get(campusId);
+      if (!entry) return;
+      entry.root.scrollIntoView({ block: 'center' });
+      entry.button.focus();
+      setHighlight(campusId);
+    },
+
+    /**
      * Re-reads the store and updates map, list and tally in place.
      * @returns {void}
      */
@@ -269,8 +337,14 @@ export function createPortfolio(mount, {
       // element moves it, so the list reorders without anything being rebuilt and without
       // a focused row losing its focus ring.
       for (const row of rows) {
-        const entry = rowEls.get(row.campus.id);
-        if (!entry) continue;
+        // A CAMPUS THE LIST HAS NEVER SEEN GETS A ROW HERE. Before this, `update` skipped
+        // anything it had not built at boot, which is exactly the campus onboarded thirty
+        // seconds ago — it would have been ranked, monitored, dispatchable and invisible.
+        let entry = rowEls.get(row.campus.id);
+        if (!entry) {
+          entry = buildRow(row);
+          rowEls.set(row.campus.id, entry);
+        }
         paintRow(entry, row);
         list.append(entry.root);
       }

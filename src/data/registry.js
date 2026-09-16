@@ -385,8 +385,11 @@ export function registryFor(campusId, seed) {
      * happened, so the label travels with the data rather than being a view's
      * responsibility to remember.
      */
-    provenance: 'Synthetic layout — blocks, rooms and devices are generated. '
-      + 'Campus name, address and location are real.',
+    provenance: campus.onboarded
+      ? 'Synthetic layout — blocks, rooms and devices are generated. Campus name, address '
+        + 'and location are as entered when this campus was added.'
+      : 'Synthetic layout — blocks, rooms and devices are generated. '
+        + 'Campus name, address and location are real.',
   });
 }
 

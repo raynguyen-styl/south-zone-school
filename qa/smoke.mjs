@@ -943,6 +943,161 @@ async function main() {
     // 6 — the focus ring is visible in BOTH themes. The whole case for shipping two
     // palettes is a room we have not seen; an invisible ring in one of them is the
     // failure that case cannot survive.
+
+    // --- onboarding a campus, live -------------------------------------------
+    //
+    // **THE ONE DoD CRITERION THAT WAS ASSERTED RATHER THAN DEMONSTRATED.** These checks
+    // walk what happens on stage when the buyer names a school: the refusal path first,
+    // because that is the one that runs under pressure, then the campus itself.
+    //
+    // The fixture campus is deliberately not a real school. A test is not a screen, and
+    // inventing an address for a real school to drive a browser check would put an
+    // unverified fact into the repository in order to test a feature about honesty.
+    await page.goto(`${BASE}/?section=portfolio`);
+    await page.waitForSelector('.portfolio__row', { timeout: 5000 });
+
+    const beforeOnboard = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.portfolio__row').length,
+      zone: document.querySelector('.shell__zone')?.textContent ?? '',
+    }));
+
+    await page.click('[data-action="open-onboarding"]');
+    await page.waitForSelector('.onboard__form', { timeout: 3000 });
+
+    // A record that cannot be accepted, submitted the way a presenter would submit it.
+    const refusal = await page.evaluate(() => {
+      const set = (k, v) => {
+        const el = document.getElementById(`onboard-${k}`);
+        if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = v;
+      };
+      set('name', 'Smoke Fixture Campus');
+      set('level', 'Secondary');
+      set('cluster', 'S7');
+      set('street', '9 Fixture Walk');
+      set('postalCode', '12345');
+      const form = document.querySelector('.onboard__form');
+      if (form instanceof HTMLFormElement) form.requestSubmit();
+      const shown = [...document.querySelectorAll('.onboard__error')].filter((e) => !e.hidden);
+      return {
+        count: shown.length,
+        message: shown[0]?.textContent ?? '',
+        onWhichField: shown[0]?.id ?? '',
+        campusesUnchanged: document.querySelectorAll('.portfolio__row').length,
+      };
+    });
+    check(
+      'a refused campus says what is wrong, in words, against one field',
+      refusal.count === 1 && /six digits/i.test(refusal.message)
+        && refusal.onWhichField === 'onboard-postalCode-error',
+      refusal.message,
+    );
+    check(
+      'and nothing was created by the attempt',
+      refusal.campusesUnchanged === beforeOnboard.rows,
+      `${refusal.campusesUnchanged} rows`,
+    );
+
+    // Now the record that works.
+    const added = await page.evaluate(() => {
+      const el = document.getElementById('onboard-postalCode');
+      if (el instanceof HTMLInputElement) el.value = '570123';
+      const form = document.querySelector('.onboard__form');
+      if (form instanceof HTMLFormElement) form.requestSubmit();
+      return {
+        title: document.querySelector('.onboard__evidence-title')?.textContent ?? '',
+        lines: [...document.querySelectorAll('.onboard__line')]
+          .map((l) => l.textContent ?? '').join(' | '),
+        notes: [...document.querySelectorAll('.onboard__evidence .onboard__note')]
+          .map((n) => n.textContent ?? '').join(' | '),
+        formVisible: document.querySelector('.onboard__form')?.offsetParent !== null,
+        rows: document.querySelectorAll('.portfolio__row').length,
+        tagged: document.querySelector('.portfolio__row[data-onboarded="true"]')
+          ?.textContent ?? '',
+        zone: document.querySelector('.shell__zone')?.textContent ?? '',
+      };
+    });
+
+    check(
+      'a campus entered at runtime is monitored without a reload',
+      added.rows === beforeOnboard.rows + 1 && /is being monitored/i.test(added.title),
+      `${beforeOnboard.rows} → ${added.rows} campuses`,
+    );
+    check(
+      'the form gives way to the evidence rather than sitting behind it',
+      added.formVisible === false,
+      `form visible: ${added.formVisible}`,
+    );
+    check(
+      'the estate it generated is stated as counts, not as a claim',
+      /\d+ blocks/.test(added.lines) && /\d+ rooms/.test(added.lines)
+        && /\d+ instrumented devices/.test(added.lines),
+      added.lines.replace(/\s+/g, ' ').slice(0, 80),
+    );
+    // THE CHECK THAT COULD COME BACK SHORT. Every topic generated for the new campus is
+    // matched against the one subscription the portfolio consumes.
+    const subscription = added.lines.match(/(\d+) of (\d+) topics/);
+    check(
+      'every topic the new campus publishes is already reached by the estate subscription',
+      /styl\/fm\/\+\/#/.test(added.lines) && subscription !== null
+        && subscription[1] === subscription[2] && Number(subscription[2]) > 0,
+      subscription ? `${subscription[1]} of ${subscription[2]}` : 'no subscription check shown',
+    );
+    check(
+      'the example topic names the new campus and one of its rooms',
+      /styl\/fm\/smoke-fixture-campus\/block-[a-e]\/.+\/sensor\//.test(added.lines),
+      (added.lines.match(/styl\/fm\/\S+/) ?? ['—'])[0],
+    );
+    check(
+      'the campus is marked as added in this session, not promoted in the ranking',
+      /added this session/i.test(added.tagged),
+      added.tagged.replace(/\s+/g, ' ').slice(0, 70),
+    );
+    check(
+      'the header states the contract and the session separately, never summed',
+      /48 campuses under this FM contract/.test(added.zone)
+        && /1 onboarded in this session/.test(added.zone)
+        && !/49 campuses/.test(added.zone),
+      added.zone,
+    );
+    check(
+      'and it says plainly that nothing was persisted',
+      /session only/i.test(added.notes) && /entered/i.test(added.notes)
+        && /OneMap|not refitted/i.test(added.notes),
+      added.notes.replace(/\s+/g, ' ').slice(0, 90),
+    );
+
+    // The campus opens like any other, which is the half of the claim a slide cannot make.
+    const opened = await page.evaluate(() => {
+      const row = document.querySelector(
+        '.portfolio__row[data-onboarded="true"] .portfolio__row-button',
+      );
+      if (row instanceof HTMLElement) row.click();
+      return true;
+    });
+    await page.waitForSelector('.floor-plan__room', { timeout: 5000 });
+    const newTwin = await page.evaluate(() => ({
+      title: document.querySelector('.twin__name')?.textContent
+        ?? document.querySelector('h2')?.textContent ?? '',
+      rooms: document.querySelectorAll('.floor-plan__room').length,
+      provenance: [...document.querySelectorAll('p')]
+        .map((p) => p.textContent ?? '').find((t) => /Synthetic layout/.test(t)) ?? '',
+    }));
+    check(
+      'the new campus drills into a floor plan like any other',
+      opened && newTwin.rooms > 0,
+      `${newTwin.rooms} rooms drawn`,
+    );
+    // The roster's "name, address and location are real" is a claim about the 48 that were
+    // resolved against OneMap. It must not be repeated over a campus somebody typed.
+    check(
+      'and its floor plan does not claim the address is real',
+      /as entered/i.test(newTwin.provenance) && !/are real/i.test(newTwin.provenance),
+      newTwin.provenance.replace(/\s+/g, ' ').slice(0, 80),
+    );
+
+    // Back to the portfolio, so the theme walk below starts where it always did.
+    await page.goto(`${BASE}/?section=portfolio`);
+    await page.waitForSelector('.portfolio__row', { timeout: 5000 });
     for (const t of ['dark', 'light']) {
       await page.evaluate((v) => document.documentElement.setAttribute('data-theme', v), t);
       // FOCUSED BY KEYBOARD, NOT PROGRAMMATICALLY. `:focus-visible` does not match a

@@ -375,6 +375,36 @@ export const TOPIC_ROOT = 'styl/fm';
 export const ROLLUP_WILDCARD = `${TOPIC_ROOT}/+/#`;
 
 /**
+ * Whether a topic is reached by the estate subscription.
+ *
+ * **THE COMMERCIAL ARGUMENT, MADE CHECKABLE.** `ROLLUP_WILDCARD` has been a documented
+ * string since the taxonomy was written, and a documented string is something a reader has
+ * to take on trust. This makes it something the product can be held to: the onboarding
+ * screen runs every topic it generates for a new campus through here and reports how many
+ * matched, so a break in the topic contract would be visible on stage rather than in a
+ * comment.
+ *
+ * Implemented as MQTT wildcards are actually defined rather than as a `startsWith`:
+ * `+` matches exactly one level, `#` matches the remainder and must be last. A prefix
+ * check would happily accept `styl/fmx/...` and would reject nothing that matters.
+ *
+ * @param {string} topic the topic
+ * @param {string} [filter] the subscription filter
+ * @returns {boolean} true if a subscriber on the filter would receive it
+ */
+export function matchesRollup(topic, filter = ROLLUP_WILDCARD) {
+  if (typeof topic !== 'string' || topic === '') return false;
+  const t = topic.split('/');
+  const f = filter.split('/');
+  for (let i = 0; i < f.length; i += 1) {
+    if (f[i] === '#') return i === f.length - 1 && t.length >= i;
+    if (i >= t.length) return false;
+    if (f[i] !== '+' && f[i] !== t[i]) return false;
+  }
+  return t.length === f.length;
+}
+
+/**
  * Segments that may never be used as an identifier.
  *
  * Without this the patterns below are ALMOST disjoint, which is not the same as

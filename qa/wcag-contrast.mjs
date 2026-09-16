@@ -216,7 +216,23 @@ const DISPATCH_TEXT_PAIRS = [
   ['--status-alarm', '--surface-hover'],
 ];
 
-TEXT_PAIRS.push(...JOB_TEXT_PAIRS, ...DISPATCH_TEXT_PAIRS);
+/**
+ * The onboarding panel, which is the one screen a buyer may be looking at while typing.
+ *
+ * **ITS REFUSAL MESSAGE IS THE PAIRING THAT MATTERS.** A campus is refused on stage, the
+ * reason is a sentence under the field, and if that sentence is unreadable on a projector
+ * the presenter is left explaining a form instead of a platform. The field label and the
+ * notes sit on a raised surface rather than the card, which is a pairing nothing else on
+ * the product uses for small text.
+ */
+const ONBOARD_TEXT_PAIRS = [
+  // The refusal, and the input's own text, on the raised panel and its sunken field.
+  ['--status-alarm', '--surface-raised'],
+  ['--text-primary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+];
+
+TEXT_PAIRS.push(...JOB_TEXT_PAIRS, ...DISPATCH_TEXT_PAIRS, ...ONBOARD_TEXT_PAIRS);
 
 /**
  * The stop badges drawn on the map, which are non-text indicators carrying a number.

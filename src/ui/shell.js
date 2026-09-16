@@ -168,6 +168,19 @@ export function createShell(root, { zoneLine, onSection, onCondition }) {
     band,
 
     /**
+     * Restates the scope on screen.
+     *
+     * Needed because the scope can now change mid-session: a campus onboarded on stage is
+     * not under the contract, and the header states both counts rather than one wrong one.
+     *
+     * @param {string} line the scope sentence
+     * @returns {void}
+     */
+    setZone(line) {
+      zone.textContent = line;
+    },
+
+    /**
      * Marks a section active in the rail and on the view region.
      * @param {string} id the section
      * @returns {void}

@@ -499,11 +499,21 @@ export function createEngine({
   /** @type {Map<string, object>} */
   const streams = new Map();
 
-  for (const campusId of campusIds) {
+  /**
+   * Brings one campus into the simulation.
+   *
+   * **THE SAME FUNCTION FOR THE FIRST CAMPUS AND THE FORTY-NINTH.** There is deliberately
+   * no onboarding-specific path: a campus added at boot and a campus added on stage go
+   * through these lines, so a demonstration of the second is a demonstration of the first.
+   *
+   * @param {string} campusId the campus
+   * @returns {object} its registry
+   */
+  function admit(campusId) {
     const registry = registryFor(campusId, seed);
     registries.set(campusId, registry);
     // Each campus draws from its OWN stream, so the order campuses are ticked in cannot
-    // affect any campus's readings.
+    // affect any campus's readings — and so campus 49 cannot move campus 12's numbers.
     streams.set(campusId, streamFor(`${campusId}:telemetry`, seed));
     for (const device of registry.devices) {
       // KEYED BY TOPIC, NOT BY DEVICE ID. A device id is unique within its school by
@@ -521,7 +531,10 @@ export function createEngine({
         breaches: new Map(),
       });
     }
+    return registry;
   }
+
+  for (const campusId of campusIds) admit(campusId);
 
   /** @type {Map<string, object>} */
   const deviationByDevice = new Map(deviations.map((d) => [d.topic, d]));
@@ -536,6 +549,29 @@ export function createEngine({
 
     /** @returns {Map<string, object>} the device states */
     devices: () => byDevice,
+
+    /**
+     * Brings a campus into the simulation after it has started — DoD 2.
+     *
+     * **NOTHING IS TICKED HERE AND NO READING IS INVENTED.** The new campus's devices have
+     * not reported yet, so they hold no value at all — the same shape DoD 3 requires of a
+     * device that has gone quiet, arrived at from the other direction. They report on the
+     * next interval like everything else.
+     *
+     * Throws on a campus already present rather than replacing it: silently rebuilding an
+     * existing campus would discard its readings, its breach counts and its staleness, and
+     * the symptom would be a school that mysteriously recovered.
+     *
+     * @param {string} campusId the campus, already in the roster
+     * @returns {object} its generated registry
+     * @throws {Error} if the engine already holds that campus
+     */
+    onboard(campusId) {
+      if (registries.has(campusId)) {
+        throw new Error(`campus "${campusId}" is already being simulated`);
+      }
+      return admit(campusId);
+    },
 
     /**
      * Applies a scenario's deviations mid-run, so a presenter can re-fire one.
