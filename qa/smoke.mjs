@@ -319,6 +319,135 @@ async function main() {
     check('the map says it has no basemap', /no network request/i.test(portfolio.note), portfolio.note);
     check('the scale bar is drawn and labelled', /\d/.test(portfolio.scale), portfolio.scale);
 
+    // 8 — THE SPINE OF THE DEMONSTRATION. A chip in the band is an address: activating it
+    // must land on that school's floor plan with that room selected and its devices on
+    // screen. If this check goes red the demo has no middle.
+    //
+    // THE STALE CHIP IS CHOSEN DELIBERATELY. It is the one that has to survive the walk:
+    // the room panel must show the word where the number would be, and no number at all.
+    await page.click('.alert-chip[data-stale="true"]');
+    await page.waitForSelector('.floor-plan__room', { timeout: 5000 });
+    const twin = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.device-row')];
+      const stale = rows.filter((r) => r.dataset.stale === 'true');
+      const selected = document.querySelector('.floor-plan__room[data-selected="true"]');
+      return {
+        section: document.querySelector('.rail__item[aria-current="page"]')
+          ?.getAttribute('data-section') ?? '',
+        name: document.querySelector('.twin__name')?.textContent?.trim() ?? '',
+        address: document.querySelector('.twin__address')?.textContent?.trim() ?? '',
+        rooms: document.querySelectorAll('.floor-plan__room').length,
+        uninstrumented: document.querySelectorAll(
+          '.floor-plan__room[data-state="NONE"]',
+        ).length,
+        selectedRoom: selected?.getAttribute('data-room') ?? '',
+        selectedLabelled: (selected?.getAttribute('aria-label') ?? '').length > 10,
+        panelTitle: document.querySelector('.room-panel__title')?.textContent?.trim() ?? '',
+        devices: rows.length,
+        staleValues: stale.map(
+          (r) => r.querySelector('.device-row__value')?.textContent?.trim() ?? '',
+        ),
+        staleReporting: stale.map(
+          (r) => r.querySelector('.device-row__reporting')?.textContent?.trim() ?? '',
+        ),
+        staleSparks: stale.filter((r) => r.querySelector('.sparkline')).length,
+        provenance: document.querySelector('.floor-plan__note')?.textContent?.trim() ?? '',
+        url: location.search,
+        severityWords: [...document.querySelectorAll('.room-panel .severity__word')]
+          .map((w) => w.textContent?.trim() ?? '').filter(Boolean).length,
+      };
+    });
+
+    check('an alert chip opens the campus twin', twin.section === 'campus', twin.section);
+    check(
+      'the twin names the real school and its real address',
+      twin.name.length > 3 && /Singapore\s+\d{6}/.test(twin.address),
+      `${twin.name} — ${twin.address}`,
+    );
+    check(
+      'the plan draws the whole floor, phase-one or not',
+      twin.rooms >= 4 && twin.uninstrumented >= 1,
+      `${twin.rooms} rooms, ${twin.uninstrumented} not instrumented`,
+    );
+    check(
+      'the chip’s own room is the one selected',
+      twin.selectedRoom.length > 0 && twin.panelTitle.length > 0,
+      `${twin.selectedRoom} — ${twin.panelTitle}`,
+    );
+    check(
+      'the selected room is spoken, not only outlined',
+      twin.selectedLabelled,
+      twin.selectedRoom,
+    );
+    check('the room panel lists its devices', twin.devices >= 1, `${twin.devices} devices`);
+    // ---- DoD 3, on screen, in front of a buyer ------------------------------
+    check(
+      'a silent device shows the word STALE where its number would be',
+      twin.staleValues.length >= 1 && twin.staleValues.every((v) => v === 'STALE'),
+      twin.staleValues.join(' | ') || 'no stale device on this room',
+    );
+    check(
+      'and shows no number at all',
+      twin.staleValues.every((v) => !/\d/.test(v)) && twin.staleSparks === 0,
+      `${twin.staleSparks} sparklines on stale rows`,
+    );
+    check(
+      'staleness is stated in reports, never in elapsed time',
+      twin.staleReporting.length >= 1
+        && twin.staleReporting.every((t) => /reports? missed/.test(t)),
+      twin.staleReporting.join(' | '),
+    );
+    check(
+      'the room states its severity as a word',
+      twin.severityWords >= 1,
+      `${twin.severityWords} severity words`,
+    );
+    check(
+      'the plan says it is a representative layout, not a drawing of record',
+      /synthetic/i.test(twin.provenance) && /not a drawing of record/i.test(twin.provenance),
+      twin.provenance.slice(0, 80),
+    );
+    check(
+      'the address bar carries the campus and the room',
+      /campus=/.test(twin.url) && /room=/.test(twin.url),
+      twin.url,
+    );
+
+    // A tick must not move the selection out from under a presenter mid-sentence.
+    const held = await page.evaluate(async () => {
+      const before = document.querySelector('.floor-plan__room[data-selected="true"]')
+        ?.getAttribute('data-room') ?? '';
+      await new Promise((r) => setTimeout(r, 1200));
+      const after = document.querySelector('.floor-plan__room[data-selected="true"]')
+        ?.getAttribute('data-room') ?? '';
+      return { before, after };
+    });
+    check(
+      'a tick repaints the twin without losing the selection',
+      held.before.length > 0 && held.before === held.after,
+      `${held.before} -> ${held.after}`,
+    );
+
+    // A second campus, opened from the portfolio, on the SAME code. DoD 2.
+    await page.click('.rail__item[data-section="portfolio"]');
+    await page.waitForSelector('.portfolio__row', { timeout: 5000 });
+    await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll('.portfolio__row-button')];
+      const last = buttons[buttons.length - 1];
+      if (last instanceof HTMLElement) last.click();
+    });
+    await page.waitForSelector('.floor-plan__room', { timeout: 5000 });
+    const second = await page.evaluate(() => ({
+      name: document.querySelector('.twin__name')?.textContent?.trim() ?? '',
+      rooms: document.querySelectorAll('.floor-plan__room').length,
+      floors: document.querySelectorAll('.twin__floor').length,
+    }));
+    check(
+      'a second campus opens on the same code with no new configuration',
+      second.name !== twin.name && second.rooms >= 4 && second.floors >= 2,
+      `${second.name} — ${second.rooms} rooms on ${second.floors} floors`,
+    );
+
     // 8 — NOTHING LEFT THE PAGE. Every request must be to the dev server itself.
     const outbound = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith('data:')
       && !u.startsWith('blob:'));

@@ -257,6 +257,32 @@ export function readingFor(device, at, rng, deviation) {
 }
 
 /**
+ * The declared state a discrete device's reading represents.
+ *
+ * A discrete sensor does not report a number, it reports a STATE — and the state names
+ * are in the taxonomy, so the mapping from what the reading model emits to what the
+ * taxonomy declares belongs here, beside the reading model, rather than in whichever view
+ * happens to draw the device first.
+ *
+ * Returns null for a continuous type, which is how a caller tells the two apart without
+ * having to know the list.
+ *
+ * @param {object} device the device
+ * @param {Record<string, number>} reading its latest reading
+ * @returns {string|null} the state, or null for a continuous type
+ */
+export function stateOf(device, reading) {
+  const type = sensorTypeById(device.type);
+  if (type.kind !== 'discrete') return null;
+  if (device.type === 'cubicle-occupancy') return reading.occupied ? 'engaged' : 'vacant';
+  if (device.type === 'door-contact') return reading.open ? 'open' : 'closed';
+  // A discrete type the reading model does not name a state for would render as a blank
+  // cell, and a blank cell beside eleven siblings showing values reads exactly like the
+  // failure DoD 3 exists to prevent.
+  throw new Error(`no state mapping for discrete sensor type "${device.type}"`);
+}
+
+/**
  * Turns one reading into zero or more conditions.
  *
  * **EVERY SEVERITY COMES FROM `thresholds.js`.** Nothing is judged here.

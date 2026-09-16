@@ -1,0 +1,232 @@
+/**
+ * campusTwin.js — one campus: its building, its rooms, its devices.
+ *
+ * The screen the whole demonstration walks to. An alert on the zone map leads here, to
+ * this block, this floor, this room, and the reading that crossed a limit — which is the
+ * argument that the morning walk can stop.
+ *
+ * **THE VIEW DERIVES NOTHING.** Room status, device readings and reporting state all come
+ * from the store. The only decisions made here are which floor is on screen and which
+ * room is selected.
+ *
+ * @module ui/campusTwin
+ */
+
+import { DOMAINS } from '../data/taxonomy.js';
+import { createFloorPlan } from './floorPlan.js';
+import { createRoomPanel } from './roomPanel.js';
+
+/**
+ * Creates the campus twin.
+ *
+ * @param {HTMLElement} mount where to render
+ * @param {object} options options
+ * @param {object} options.store the application store
+ * @param {string} options.campusId which campus
+ * @param {number} options.seed the run seed
+ * @param {string|null} [options.roomId] a room to open on
+ * @param {(selection: object) => void} [options.onSelect] when the selection changes
+ * @returns {{update: () => void, select: (roomId: string) => void}} the view
+ */
+export function createCampusTwin(mount, {
+  store, campusId, seed, roomId = null, onSelect,
+}) {
+  mount.replaceChildren();
+
+  const root = document.createElement('div');
+  root.className = 'twin';
+
+  // --- header ---------------------------------------------------------------
+  const head = document.createElement('div');
+  head.className = 'twin__head';
+
+  const identity = document.createElement('div');
+  identity.className = 'twin__identity';
+
+  const name = document.createElement('h1');
+  name.className = 'twin__name';
+
+  const address = document.createElement('p');
+  address.className = 'twin__address';
+
+  identity.append(name, address);
+
+  const status = document.createElement('div');
+  status.className = 'twin__status';
+
+  const statusWord = document.createElement('span');
+  statusWord.className = 'severity__word';
+
+  const statusCount = document.createElement('span');
+  statusCount.className = 'twin__status-count mono';
+
+  status.append(statusWord, statusCount);
+  head.append(identity, status);
+  root.append(head);
+
+  // --- body: selector, plan, room -------------------------------------------
+  const split = document.createElement('div');
+  split.className = 'twin__split';
+
+  const aside = document.createElement('div');
+  aside.className = 'twin__aside';
+
+  const floorsHead = document.createElement('p');
+  floorsHead.className = 'twin__aside-head';
+  floorsHead.textContent = 'Blocks and floors';
+
+  const floorList = document.createElement('ul');
+  floorList.className = 'twin__floors';
+
+  const domainHead = document.createElement('p');
+  domainHead.className = 'twin__aside-head';
+  domainHead.textContent = 'Domain';
+
+  const domainList = document.createElement('ul');
+  domainList.className = 'twin__domains';
+
+  aside.append(floorsHead, floorList, domainHead, domainList);
+
+  const planMount = document.createElement('div');
+  planMount.className = 'twin__plan';
+
+  const panelMount = document.createElement('div');
+  panelMount.className = 'twin__room';
+
+  split.append(aside, planMount, panelMount);
+  root.append(split);
+  mount.append(root);
+
+  const plan = createFloorPlan(planMount, {
+    campusId,
+    seed,
+    onSelect: (id) => select(id),
+  });
+  const panel = createRoomPanel(panelMount);
+
+  const floors = plan.floors();
+  let floorId = floors.length > 0 ? floors[0].id : null;
+  /** @type {string|null} */
+  let selected = roomId;
+  /** @type {string|null} */
+  let domain = null;
+
+  // If a room was asked for, open the floor it is actually on rather than the first.
+  if (selected) {
+    const where = store.locate(campusId, selected);
+    if (where) floorId = `${where.blockId}-l${where.level}`;
+  }
+
+  // --- the floor selector ----------------------------------------------------
+  /** @type {Map<string, HTMLElement>} */
+  const floorButtons = new Map();
+  for (const floor of floors) {
+    const item = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'twin__floor';
+    b.textContent = floor.label;
+    b.addEventListener('click', () => {
+      floorId = floor.id;
+      // Changing floor DOES NOT clear the selection. A presenter who has walked to a
+      // room and then looked at the floor above should come back to the same room, not
+      // to an empty panel.
+      update();
+    });
+    item.append(b);
+    floorList.append(item);
+    floorButtons.set(floor.id, b);
+  }
+
+  // --- the domain filter -----------------------------------------------------
+  /** @type {Map<string, HTMLElement>} */
+  const domainButtons = new Map();
+  /** @type {Array<{id: string|null, label: string}>} */
+  const domainChoices = [
+    { id: null, label: 'All domains' },
+    ...DOMAINS.map((d) => ({ id: d.id, label: d.label })),
+  ];
+  for (const choice of domainChoices) {
+    const item = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'twin__domain';
+    b.textContent = choice.label;
+    b.addEventListener('click', () => {
+      domain = choice.id;
+      update();
+    });
+    item.append(b);
+    domainList.append(item);
+    domainButtons.set(choice.id ?? 'all', b);
+  }
+
+  /**
+   * Selects a room.
+   * @param {string} id the room
+   * @returns {void}
+   */
+  function select(id) {
+    selected = id;
+    const where = store.locate(campusId, id);
+    if (where) floorId = `${where.blockId}-l${where.level}`;
+    onSelect?.({ campusId, roomId: id });
+    update();
+  }
+
+  /**
+   * Re-reads the store and repaints.
+   * @returns {void}
+   */
+  function update() {
+    const rows = store.rooms(campusId);
+    const twin = store.campus(campusId);
+    const room = selected ? store.room(campusId, selected) : null;
+
+    // THE REAL IDENTITY, READ FROM THE TWIN'S OWN ATTRIBUTES. Name, address, postal code
+    // and cluster are the only things about a campus that are not synthetic, and they
+    // travel on the facility thing rather than being looked up by a view — which is also
+    // what keeps every school name out of this file. DoD 2.
+    if (twin) {
+      const a = twin.attributes;
+      name.textContent = a.name;
+      address.textContent = `${a.address} · cluster ${a.cluster} · ${a.level}`;
+    }
+
+    const state = twin ? twin.features.status : 'NORMAL';
+    statusWord.textContent = state;
+    statusWord.dataset.severity = state;
+    if (twin && (twin.features.devicesStale ?? 0) > 0) statusWord.dataset.stale = 'true';
+    else statusWord.removeAttribute('data-stale');
+
+    if (twin) {
+      const total = twin.features.devicesTotal ?? 0;
+      const stale = twin.features.devicesStale ?? 0;
+      statusCount.textContent = stale > 0
+        ? `${total - stale} of ${total} devices reporting`
+        : `${total} devices reporting`;
+    }
+
+    for (const [id, b] of floorButtons) {
+      const active = id === floorId;
+      b.dataset.active = String(active);
+      if (active) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    }
+    for (const [id, b] of domainButtons) {
+      const active = (domain ?? 'all') === id;
+      b.dataset.active = String(active);
+      if (active) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    }
+
+    plan.show({
+      floorId, rows, selectedRoom: selected, domain,
+    });
+    panel.update(room);
+  }
+
+  update();
+
+  return { update, select };
+}

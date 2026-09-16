@@ -20,12 +20,15 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
 
-import { DISCLOSURE, readConfig } from './config/env.js';
+import { DISCLOSURE, queryParam, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
-import { CAMPUSES, campusById, COVERAGE, rosterBounds } from './data/roster.js';
+import {
+  CAMPUSES, COVERAGE, PILOT_CAMPUS_ID, rosterBounds,
+} from './data/roster.js';
 import { createEngine } from './sim/engine.js';
 import { allDeviations } from './sim/scenarios.js';
 import { createStore } from './state/store.js';
+import { createCampusTwin } from './ui/campusTwin.js';
 import { createPortfolio } from './ui/portfolio.js';
 import { createShell } from './ui/shell.js';
 import { resolveSection, SECTIONS } from './ui/rail.js';
@@ -77,35 +80,63 @@ function boot() {
 
   let section = resolveSection(config.section);
 
-  /** @type {{update: () => void}|null} The portfolio, when it is the mounted section. */
-  let portfolio = null;
+  /** @type {{update: () => void}|null} The view currently mounted, if it takes ticks. */
+  let mounted = null;
 
   /**
-   * Opens a campus.
+   * THE SELECTION LIVES HERE, WITH THE URL.
    *
-   * The campus twin is the next change. Until it exists this NAMES WHAT WOULD OPEN rather
-   * than doing nothing: a control that appears to navigate and does not is read as a
-   * broken product, where an honest placeholder is read as an early build.
+   * `main.js` is already the only module that reads the URL, so it is the only module
+   * that can keep the address bar and the screen in step. A presenter who copies the
+   * address mid-rehearsal gets back the same campus, the same room and the same section.
    *
-   * @param {string} campusId the campus
+   * The campus defaults to the pilot rather than to nothing: opening the campus twin from
+   * the rail with no campus chosen must show a building, not an empty frame.
+   */
+  const selection = {
+    campusId: queryParam('campus') || PILOT_CAMPUS_ID,
+    roomId: queryParam('room'),
+  };
+
+  /**
+   * Writes the current selection into the address bar.
+   *
+   * replaceState, not pushState: a back button that walks backwards through a demo is a
+   * worse experience than not having one.
+   *
    * @returns {void}
    */
-  function openCampus(campusId) {
-    const campus = campusById(campusId);
-    const row = store.ranked().find((r) => r.campus.id === campusId);
-    const state = row && row.status !== 'NORMAL' ? row.status
-      : (row && row.stale > 0 ? 'STALE' : 'within thresholds');
-    portfolio = null;
-    shell.showEmpty(
-      `${campus.name} — ${state}`,
-      // `address` ALREADY CARRIES THE POSTAL CODE. Appending it produced "1 Henderson
-      // Road, Singapore 159561, Singapore 159561" on screen, which is the kind of detail
-      // an evaluator reads as carelessness about the one part of this data that is real.
-      `${campus.address} · cluster ${campus.cluster}. `
-      + 'The campus twin — floor plans, rooms and every device at this school — arrives '
-      + 'in the next change. The conditions above are live and are counted in the band. '
-      + 'Portfolio in the rail returns to the map.',
-    );
+  function syncUrl() {
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', section);
+    if (section === 'campus') {
+      url.searchParams.set('campus', selection.campusId);
+      if (selection.roomId) url.searchParams.set('room', selection.roomId);
+      else url.searchParams.delete('room');
+    } else {
+      url.searchParams.delete('room');
+    }
+    window.history.replaceState(null, '', url);
+  }
+
+  /**
+   * Opens the campus twin, optionally at one room.
+   *
+   * **THE PATH THE DEMONSTRATION IS BUILT ON.** A chip in the alert band and a row in the
+   * portfolio both land here, which is how "something is wrong somewhere in the zone"
+   * becomes "this tap, in this washroom, in this block" without anybody leaving the desk.
+   *
+   * @param {string} campusId the campus
+   * @param {string|null} [roomId] a room to select
+   * @returns {void}
+   */
+  function openCampus(campusId, roomId = null) {
+    selection.campusId = campusId;
+    selection.roomId = roomId;
+    section = 'campus';
+    shell.setSection(section);
+    mountSection(section);
+    syncUrl();
   }
 
   const shell = createShell(root, {
@@ -114,23 +145,12 @@ function boot() {
       section = id;
       shell.setSection(id);
       mountSection(id);
-      // The URL follows the view, so a presenter can copy the address bar mid-rehearsal
-      // and come back to the same screen. replaceState, not pushState: the back button
-      // walking through a demo is a worse experience than not having it.
-      const url = new URL(window.location.href);
-      url.searchParams.set('section', id);
-      window.history.replaceState(null, '', url);
+      syncUrl();
     },
-    onCondition: (condition) => {
-      // Wired when the campus twin lands. Until then, activating a chip must not appear
-      // to work — a no-op that looks like navigation is worse than an honest placeholder,
-      // so this names exactly what it would have opened.
-      shell.showEmpty(
-        `${condition.schoolName} — ${condition.location}`,
-        `${condition.summary}. The campus twin that this condition opens arrives in the `
-        + 'next change; the condition itself is live and is counted in the band above.',
-      );
-    },
+    // AN ALERT IS NAVIGATION. A condition carries a campus and a room and nothing about
+    // layout — which is correct, it is a threshold crossing — and the store turns those
+    // two facts into the block and floor the plan needs.
+    onCondition: (condition) => openCampus(condition.campusId, condition.roomId),
   });
 
   const theme = createThemeControl({
@@ -153,15 +173,29 @@ function boot() {
     try {
       if (id === 'portfolio') {
         shell.view.replaceChildren();
-        portfolio = createPortfolio(shell.view, {
+        mounted = createPortfolio(shell.view, {
           store,
           bounds: rosterBounds(),
-          onActivate: openCampus,
+          onActivate: (campusId) => openCampus(campusId),
         });
-        portfolio.update();
+        mounted.update();
         return;
       }
-      portfolio = null;
+      if (id === 'campus') {
+        shell.view.replaceChildren();
+        mounted = createCampusTwin(shell.view, {
+          store,
+          campusId: selection.campusId,
+          seed: config.seed,
+          roomId: selection.roomId,
+          onSelect: ({ roomId }) => {
+            selection.roomId = roomId;
+            syncUrl();
+          },
+        });
+        return;
+      }
+      mounted = null;
       shell.showEmpty(
         `${meta ? meta.label : id} — not in this build.`,
         meta ? meta.hint : '',
@@ -212,9 +246,10 @@ function boot() {
       theme: themeLabel(theme.choice()),
     });
     shell.band.update(counts);
-    // The portfolio re-reads the SAME derivation the band just rendered, in the same
-    // frame, so the two can never be a tick apart on screen.
-    portfolio?.update();
+    // The mounted view re-reads the SAME derivation the band just rendered, in the
+    // same frame, so the two can never be a tick apart on screen. Views update in
+    // place, so a tick never moves the selection or takes a focus ring.
+    mounted?.update();
   }
 
   // THE HOUR BEFORE THE DEMO OPENS IS SIMULATED BACKWARDS FROM 07:00.

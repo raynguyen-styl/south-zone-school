@@ -129,6 +129,8 @@ export function createAlertBand(mount, { onActivate } = {}) {
   let expanded = false;
   /** @type {Condition[]} */
   let current = [];
+  /** What is currently painted. Empty means nothing has been painted yet. */
+  let painted = '';
 
   /** Renders the quiet state — positively, in words. */
   function renderQuiet() {
@@ -244,7 +246,26 @@ export function createAlertBand(mount, { onActivate } = {}) {
     mount.append(head, list);
   }
 
+  /**
+   * Everything the band puts on screen, as one string.
+   *
+   * **THE BAND IS REDRAWN EVERY SECOND AND ITS CHIPS ARE NAVIGATION.** Rebuilding an
+   * unchanged band tears the chip a presenter has tabbed to out of the document once a
+   * second, which takes the focus ring with it and makes the keyboard path unusable. So
+   * the band repaints only when what it would paint has actually changed.
+   *
+   * @returns {string} the signature
+   */
+  function signature() {
+    return `${expanded}|${current.map(
+      (c) => `${c.id}:${c.severity}:${c.stale}:${c.acknowledged}:${c.summary}`,
+    ).join('~')}`;
+  }
+
   function render() {
+    const next = signature();
+    if (next === painted && mount.children.length > 0) return;
+    painted = next;
     if (current.length === 0) renderQuiet();
     else renderActive();
   }

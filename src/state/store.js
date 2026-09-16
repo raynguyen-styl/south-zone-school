@@ -15,10 +15,86 @@
  */
 
 import { CAMPUSES, campusById } from '../data/roster.js';
+import { metricsFor, stateSeverity, thresholdsFor } from '../data/thresholds.js';
+import { stateOf } from '../sim/engine.js';
+import { sensorTypeById } from '../data/taxonomy.js';
 import {
   deviceThing, facilityThing, rollUpFacility, rollUpRoom, roomThing, STALE, STATUS_ORDER,
 } from '../data/twin.js';
 import { orderConditions } from '../ui/alertBand.js';
+
+/**
+ * The metric a device's reading is judged on.
+ *
+ * A multi-metric type reports several values and only some of them have a limit — a
+ * `temp-humidity` sensor reports both, and only the humidity has an operational
+ * threshold. The row shows the metric that can actually be argued with.
+ *
+ * @param {object} device the registry device
+ * @param {Record<string, number>} reading its latest reading
+ * @returns {{metric: string, value: number, thresholds: object|null}|null} the headline
+ */
+function headlineOf(device, reading) {
+  const metrics = metricsFor(device.type).filter((m) => reading[m] !== undefined);
+  if (metrics.length === 0) return null;
+
+  for (const metric of metrics) {
+    // `expected_lux` is context for the lighting rule rather than a measurement anyone
+    // reads, so it is never the headline.
+    if (metric === 'expected_lux') continue;
+    try {
+      const t = thresholdsFor(device.type, {
+        metric,
+        ratedW: device.ratedW,
+        capacity: device.capacity ?? 30,
+      });
+      return { metric, value: reading[metric], thresholds: t };
+    } catch {
+      // No threshold for this metric. Keep looking; fall back below.
+    }
+  }
+  const metric = metrics.find((m) => m !== 'expected_lux') ?? metrics[0];
+  return { metric, value: reading[metric], thresholds: null };
+}
+
+/**
+ * The worst severity among a device's own conditions.
+ *
+ * **DERIVED FROM THE CONDITIONS, NOT RE-CLASSIFIED.** Running the reading back through
+ * `classify` here would be a second opinion about the same number, and it would disagree
+ * with the first: the condition engine holds a breach for its sustain period before
+ * raising anything, so a freshly-crossed reading would be red in the device table and
+ * absent from the condition list in the same panel.
+ *
+ * @param {ReadonlyArray<object>} conditions the device's conditions
+ * @returns {'NORMAL'|'WARNING'|'CRITICAL'} the severity
+ */
+function worstOf(conditions) {
+  return conditions
+    .filter((c) => !c.stale)
+    .reduce(
+      (acc, c) => (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(acc)
+        ? c.severity : acc),
+      'NORMAL',
+    );
+}
+
+/**
+ * The rolling window as plain numbers, for a sparkline.
+ *
+ * **NOT A STORED SERIES.** This is the engine's in-memory window and nothing more; a view
+ * drawing it must not imply a database exists behind it.
+ *
+ * @param {Array<Record<string, number>>} history the device's window
+ * @param {string|null} metric which metric
+ * @returns {number[]} the values
+ */
+function windowOf(history, metric) {
+  if (!metric) return [];
+  return history
+    .map((r) => r[metric])
+    .filter((v) => typeof v === 'number' && Number.isFinite(v));
+}
 
 /**
  * Creates the application state.
@@ -117,6 +193,177 @@ export function createStore({ engine }) {
     tick(at) {
       conditions = orderConditions(engine.tick(at));
       derive();
+    },
+
+    /**
+     * Every room at a campus, with its derived status.
+     *
+     * INCLUDING THE UNINSTRUMENTED ONES. A phase-one deployment instruments about a fifth
+     * of the rooms, and a floor plan that silently omits the rest is a plan that lies
+     * about the building. The view draws them differently; it does not get to drop them.
+     *
+     * @param {string} campusId the campus
+     * @returns {Array<object>} the rooms
+     */
+    rooms(campusId) {
+      const registry = engine.registries.get(campusId);
+      if (!registry) return [];
+      const states = engine.devices();
+
+      return registry.rooms.map((room) => {
+        const devices = registry.devices.filter((d) => d.roomId === room.id);
+        const mine = conditions.filter((c) => c.roomId === room.id && c.campusId === campusId);
+        const stale = devices.filter((d) => {
+          const state = states.get(d.topic);
+          if (!state) return false;
+          return state.missedReports >= sensorTypeById(d.type).staleAfterMissed;
+        }).length;
+
+        const worst = mine
+          .filter((c) => !c.stale)
+          .reduce(
+            (acc, c) => (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(acc)
+              ? c.severity : acc),
+            'NORMAL',
+          );
+
+        return {
+          room,
+          instrumented: room.instrumented,
+          devices: devices.length,
+          // Which of the eight domains this room can answer a question about. The campus
+          // twin's filter dims by this, so "show me lighting" is a property of what is
+          // INSTALLED rather than of what happens to be wrong at the moment.
+          domains: [...new Set(devices.map((d) => sensorTypeById(d.type).domain))],
+          status: worst,
+          // A room whose every device has gone quiet is NOT within thresholds; it is a
+          // room the platform has stopped knowing anything about.
+          stale,
+          silent: devices.length > 0 && stale === devices.length,
+          conditions: mine,
+        };
+      });
+    },
+
+    /**
+     * One room, with every device in it.
+     *
+     * @param {string} campusId the campus
+     * @param {string} roomId the room
+     * @returns {object|null} the room, or null
+     */
+    room(campusId, roomId) {
+      const registry = engine.registries.get(campusId);
+      if (!registry) return null;
+      const room = registry.rooms.find((r) => r.id === roomId);
+      if (!room) return null;
+      const states = engine.devices();
+
+      const devices = registry.devices
+        .filter((d) => d.roomId === roomId)
+        .map((d) => {
+          const state = states.get(d.topic);
+          const type = sensorTypeById(d.type);
+          const missed = state ? state.missedReports : 0;
+          const stale = missed >= type.staleAfterMissed;
+          const mine = conditions.filter((c) => c.id.startsWith(`${d.topic}:`));
+
+          // ---- DoD 3 --------------------------------------------------------
+          // A STALE DEVICE CARRIES NO READING. Not the last value with a flag beside
+          // it, not a zero, not a null that a view will render as "0". The keys are
+          // absent, so there is nothing for a template to accidentally print.
+          if (stale || !state || !state.last) {
+            return {
+              device: d,
+              type,
+              topic: d.topic,
+              reporting: false,
+              missed,
+              conditions: mine,
+              window: [],
+            };
+          }
+
+          // A DISCRETE DEVICE REPORTS A STATE, NOT A NUMBER. "engaged" is the reading;
+          // rendering it as 1 would be technically true and useless to a caretaker.
+          const discrete = type.kind === 'discrete' ? stateOf(d, state.last) : null;
+          if (discrete) {
+            return {
+              device: d,
+              type,
+              topic: d.topic,
+              reporting: true,
+              missed,
+              state: discrete,
+              severity: stateSeverity(d.type, discrete),
+              conditions: mine,
+              window: [],
+            };
+          }
+
+          const headline = headlineOf(d, state.last);
+          return {
+            device: d,
+            type,
+            topic: d.topic,
+            reporting: true,
+            missed,
+            metric: headline ? headline.metric : null,
+            value: headline ? headline.value : null,
+            unit: headline && headline.thresholds ? headline.thresholds.unit : type.unit,
+            dp: headline && headline.thresholds ? headline.thresholds.dp : type.dp,
+            thresholds: headline ? headline.thresholds : null,
+            // So the number that crossed the limit is the number that is coloured. A
+            // panel whose condition list says CRITICAL while every reading below it is
+            // rendered plain makes the reader hunt for the offending device.
+            severity: worstOf(mine),
+            conditions: mine,
+            window: windowOf(state.history, headline ? headline.metric : null),
+          };
+        });
+
+      const worst = conditions
+        .filter((c) => c.roomId === roomId && c.campusId === campusId && !c.stale)
+        .reduce(
+          (acc, c) => (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(acc)
+            ? c.severity : acc),
+          'NORMAL',
+        );
+
+      return {
+        room,
+        campus: campusById(campusId),
+        // WHERE IT IS, IN THE BUILDING'S OWN WORDS. The floor selector and the panel can
+        // disagree on purpose — a presenter may look at the floor above without losing
+        // the room they were discussing — so the panel has to say which floor it is
+        // describing rather than leaving the reader to decode the room's name.
+        where: registry.blocks.find((b) => b.id === room.blockId)?.label ?? room.blockId,
+        level: room.level,
+        devices,
+        status: worst,
+        stale: devices.filter((d) => !d.reporting).length,
+        conditions: conditions.filter(
+          (c) => c.roomId === roomId && c.campusId === campusId,
+        ),
+      };
+    },
+
+    /**
+     * Where a room is.
+     *
+     * A condition carries a campus and a room and nothing else, which is correct — it is
+     * a threshold crossing, not a navigation instruction. This turns those two facts into
+     * the block and floor a plan needs, so the alert band can open the right drawing
+     * without carrying layout around with every alarm.
+     *
+     * @param {string} campusId the campus
+     * @param {string} roomId the room
+     * @returns {{blockId: string, level: number}|null} where it is
+     */
+    locate(campusId, roomId) {
+      const registry = engine.registries.get(campusId);
+      const room = registry?.rooms.find((r) => r.id === roomId);
+      return room ? { blockId: room.blockId, level: room.level } : null;
     },
 
     /** @returns {Array<object>} the ordered conditions */
