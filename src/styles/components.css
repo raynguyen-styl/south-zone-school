@@ -423,3 +423,320 @@
   font-family: var(--font-mono);
   color: var(--text-secondary);
 }
+
+/* --- the portfolio ---------------------------------------------------------
+ *
+ * The first screen the room sees: a map answering "where" beside a list answering "in
+ * what order". Both read one derivation, so they cannot disagree.
+ */
+
+.portfolio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+.portfolio__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.portfolio__tally {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portfolio__tally-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.portfolio__tally-count {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.portfolio__tally-item[data-severity='CRITICAL'] .portfolio__tally-count {
+  color: var(--status-alarm);
+}
+
+.portfolio__tally-item[data-severity='WARNING'] .portfolio__tally-count {
+  color: var(--status-warn);
+}
+
+.portfolio__tally-item[data-severity='NORMAL'] .portfolio__tally-count {
+  color: var(--status-ok);
+}
+
+.portfolio__tally-item[data-stale='true'] .portfolio__tally-count {
+  color: var(--status-stale);
+}
+
+.portfolio__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 34%);
+  gap: var(--space-4);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* Below this the map stacks above the list. The LIST is the column that survives a
+   narrow viewport, because the list is the one that can be read out loud. */
+@media (max-width: 1100px) {
+  .portfolio__split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 40%) minmax(0, 1fr);
+  }
+}
+
+/* --- the map --------------------------------------------------------------- */
+
+.campus-map,
+.portfolio__map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.campus-map__svg {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.campus-map__note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.campus-map__grid line {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+
+.campus-map__scale line {
+  stroke: var(--text-tertiary);
+  stroke-width: 1.5;
+}
+
+.campus-map__scale text {
+  fill: var(--text-tertiary);
+  font-family: var(--font-mono);
+  /* In user units, not CSS pixels: a length inside an SVG is in the viewBox's own space,
+     so this scales with the map instead of shrinking as the pane grows. */
+  font-size: var(--text-lg);
+}
+
+.campus-map__marker {
+  cursor: pointer;
+}
+
+.campus-map__marker:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+
+/* SHAPE FIRST. A hollow dot for normal, a filled dot for warning, a filled dot inside a
+   ring for critical, and a dashed ring for a campus that has stopped reporting. Hue is
+   applied on top of a difference that already exists without it. */
+.campus-map__dot {
+  fill: var(--surface-card);
+  stroke: var(--border-interactive);
+  stroke-width: 2;
+  transition: r 120ms ease-out;
+}
+
+.campus-map__ring {
+  fill: none;
+  stroke: none;
+  stroke-width: 2;
+}
+
+/* Invisible, and the only part of the marker that takes the pointer. `fill: none` would
+   NOT be hittable — SVG hit-testing follows the paint — so it is transparent instead. */
+.campus-map__hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.campus-map__marker[data-state='WARNING'] .campus-map__dot {
+  fill: var(--status-warn);
+  stroke: var(--status-warn);
+}
+
+.campus-map__marker[data-state='CRITICAL'] .campus-map__dot {
+  fill: var(--status-alarm);
+  stroke: var(--status-alarm);
+}
+
+.campus-map__marker[data-state='CRITICAL'] .campus-map__ring {
+  stroke: var(--status-alarm);
+}
+
+.campus-map__marker[data-state='STALE'] .campus-map__dot {
+  fill: var(--surface-page);
+  stroke: var(--status-stale);
+  stroke-dasharray: 3 3;
+}
+
+/* A campus can be BOTH — a threshold crossing and a silent sensor. The dashed ring is a
+   second mark rather than a replacement, because absence is not a severity. */
+.campus-map__marker[data-stale='true'] .campus-map__ring {
+  stroke: var(--status-stale);
+  stroke-dasharray: 4 4;
+}
+
+.campus-map__marker[data-highlight='true'] .campus-map__dot {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+/* --- the ranked list ------------------------------------------------------- */
+
+.portfolio__list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.portfolio__list-head {
+  flex: none;
+  margin: 0;
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.portfolio__rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portfolio__row {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.portfolio__row:last-child {
+  border-bottom: none;
+}
+
+.portfolio__row-button {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 2.5rem;
+  grid-template-areas:
+    'severity name    cluster'
+    'severity summary summary';
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: none;
+  text-align: start;
+  cursor: pointer;
+  color: inherit;
+}
+
+.portfolio__row[data-highlight='true'] .portfolio__row-button,
+.portfolio__row-button:hover {
+  background: var(--surface-hover);
+}
+
+.portfolio__row .severity__word {
+  grid-area: severity;
+}
+
+.portfolio__row-name {
+  grid-area: name;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio__row-cluster {
+  grid-area: cluster;
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  text-align: end;
+}
+
+.portfolio__row-summary {
+  grid-area: summary;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A left edge in the severity colour, so the list is scannable at a glance without the
+   colour being the only carrier — the word is already in the first column. */
+.portfolio__row[data-severity='CRITICAL'] {
+  box-shadow: inset 3px 0 0 var(--status-alarm);
+}
+
+.portfolio__row[data-severity='WARNING'] {
+  box-shadow: inset 3px 0 0 var(--status-warn);
+}
+
+.portfolio__row[data-stale='true'][data-severity='NORMAL'] {
+  box-shadow: inset 3px 0 0 var(--status-stale);
+}
+
+.portfolio__row[data-severity='CRITICAL'] .severity__word {
+  color: var(--status-alarm);
+}
+
+.portfolio__row[data-severity='WARNING'] .severity__word {
+  color: var(--status-warn);
+}
+
+/* MUTED, NOT ABSENT. The word is still there for DoD 5, and it is still the first thing
+   in the row — but 45 campuses within thresholds painting themselves green would
+   out-shout the one campus that is not, and the whole job of this list is the opposite. */
+.portfolio__row[data-severity='NORMAL'] .severity__word {
+  color: var(--status-idle);
+}
+
+.portfolio__row[data-stale='true'][data-severity='NORMAL'] .severity__word {
+  color: var(--status-stale);
+}

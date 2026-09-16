@@ -22,10 +22,11 @@ import './styles/components.css';
 
 import { DISCLOSURE, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
-import { CAMPUSES, COVERAGE } from './data/roster.js';
+import { CAMPUSES, campusById, COVERAGE, rosterBounds } from './data/roster.js';
 import { createEngine } from './sim/engine.js';
 import { allDeviations } from './sim/scenarios.js';
 import { createStore } from './state/store.js';
+import { createPortfolio } from './ui/portfolio.js';
 import { createShell } from './ui/shell.js';
 import { resolveSection, SECTIONS } from './ui/rail.js';
 import { createThemeControl, themeLabel } from './ui/theme.js';
@@ -76,6 +77,37 @@ function boot() {
 
   let section = resolveSection(config.section);
 
+  /** @type {{update: () => void}|null} The portfolio, when it is the mounted section. */
+  let portfolio = null;
+
+  /**
+   * Opens a campus.
+   *
+   * The campus twin is the next change. Until it exists this NAMES WHAT WOULD OPEN rather
+   * than doing nothing: a control that appears to navigate and does not is read as a
+   * broken product, where an honest placeholder is read as an early build.
+   *
+   * @param {string} campusId the campus
+   * @returns {void}
+   */
+  function openCampus(campusId) {
+    const campus = campusById(campusId);
+    const row = store.ranked().find((r) => r.campus.id === campusId);
+    const state = row && row.status !== 'NORMAL' ? row.status
+      : (row && row.stale > 0 ? 'STALE' : 'within thresholds');
+    portfolio = null;
+    shell.showEmpty(
+      `${campus.name} — ${state}`,
+      // `address` ALREADY CARRIES THE POSTAL CODE. Appending it produced "1 Henderson
+      // Road, Singapore 159561, Singapore 159561" on screen, which is the kind of detail
+      // an evaluator reads as carelessness about the one part of this data that is real.
+      `${campus.address} · cluster ${campus.cluster}. `
+      + 'The campus twin — floor plans, rooms and every device at this school — arrives '
+      + 'in the next change. The conditions above are live and are counted in the band. '
+      + 'Portfolio in the rail returns to the map.',
+    );
+  }
+
   const shell = createShell(root, {
     zoneLine: ZONE_LINE,
     onSection: (id) => {
@@ -119,6 +151,17 @@ function boot() {
   function mountSection(id) {
     const meta = SECTIONS.find((s) => s.id === id);
     try {
+      if (id === 'portfolio') {
+        shell.view.replaceChildren();
+        portfolio = createPortfolio(shell.view, {
+          store,
+          bounds: rosterBounds(),
+          onActivate: openCampus,
+        });
+        portfolio.update();
+        return;
+      }
+      portfolio = null;
       shell.showEmpty(
         `${meta ? meta.label : id} — not in this build.`,
         meta ? meta.hint : '',
@@ -169,6 +212,9 @@ function boot() {
       theme: themeLabel(theme.choice()),
     });
     shell.band.update(counts);
+    // The portfolio re-reads the SAME derivation the band just rendered, in the same
+    // frame, so the two can never be a tick apart on screen.
+    portfolio?.update();
   }
 
   // THE HOUR BEFORE THE DEMO OPENS IS SIMULATED BACKWARDS FROM 07:00.

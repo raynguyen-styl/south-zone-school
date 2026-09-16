@@ -154,6 +154,17 @@ const NON_TEXT_PAIRS = [
   ['--border-interactive', '--surface-page'],
   ['--border-interactive', '--surface-card'],
   ['--border-interactive', '--surface-raised'],
+
+  // The portfolio's map markers. A campus marker is a NON-TEXT INDICATOR drawn on the
+  // sunken surface, and it is the only place in the product where a status is carried by
+  // a shape on a field rather than by a word on a chip. If one of these falls below the
+  // non-text floor, the pin for a school in trouble is a pin nobody sees on a projector.
+  ['--status-alarm', '--surface-sunken'],
+  ['--status-warn', '--surface-sunken'],
+  ['--status-stale', '--surface-sunken'],
+  ['--status-idle', '--surface-sunken'],
+  ['--border-interactive', '--surface-sunken'],
+  ['--accent', '--surface-sunken'],
 ];
 
 /* ------------------------------------------------------------------- check */

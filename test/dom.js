@@ -155,7 +155,14 @@ export function installDom({
     },
   };
 
-  globalThis.document = { documentElement: root, createElement };
+  globalThis.document = {
+    documentElement: root,
+    createElement,
+    // The campus map builds SVG. The stub does not distinguish namespaces — it has no
+    // rendering to get wrong — but it must accept the call, because a stub that rejects
+    // something the real DOM accepts sends you looking for a bug that is not there.
+    createElementNS: (_ns, tag) => createElement(tag),
+  };
   globalThis.window = win;
   globalThis.HTMLElement = function HTMLElement() {};
 

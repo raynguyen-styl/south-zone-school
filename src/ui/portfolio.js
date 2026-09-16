@@ -1,0 +1,279 @@
+/**
+ * portfolio.js — the first screen the room sees.
+ *
+ * **THIS VIEW DERIVES NOTHING.** Every status, every count and the order of the list come
+ * from `store.ranked()` and `store.tally()`. A view that sorted or classified on its own
+ * would be a second opinion about urgency, and the moment it disagreed with the alert
+ * band — which it eventually would — the disagreement would be on screen in front of the
+ * buyer. DoD 6 is a claim about one derivation, not about two that usually match.
+ *
+ * **NO SCHOOL IS NAMED HERE.** Every label arrives through the store from `roster.js`.
+ * `qa/no-campus-literals.mjs` fails the build otherwise, which is the mechanical form of
+ * the promise that onboarding campus 49 costs no new code.
+ *
+ * Rows and markers are built once and updated in place. At the demo multiplier a tick
+ * arrives every ten seconds, and rebuilding the list would throw a presenter tabbing
+ * through it back to the top six times a minute.
+ *
+ * @module ui/portfolio
+ */
+
+import { createCampusMap, markerState } from './campusMap.js';
+
+/**
+ * The tally segments, in the order they are read out.
+ *
+ * STALE LAST AND SEPARATE, because it is not a fourth severity — a campus counted as
+ * stale is also counted in whichever severity it holds. The label says "not reporting"
+ * rather than "stale" for the same reason.
+ *
+ * @type {ReadonlyArray<{key: string, label: string}>}
+ */
+const SEGMENTS = Object.freeze([
+  Object.freeze({ key: 'CRITICAL', label: 'critical' }),
+  Object.freeze({ key: 'WARNING', label: 'warning' }),
+  Object.freeze({ key: 'NORMAL', label: 'within thresholds' }),
+  Object.freeze({ key: 'STALE', label: 'not reporting' }),
+]);
+
+/**
+ * A row's conditions, in the shortest honest form.
+ *
+ * Not a device count. "48 devices" is a figure about us; "ammonia above the short-term
+ * limit" is a figure about them, and only one of those gets a crew out of a van.
+ *
+ * @param {object} row a ranked row
+ * @returns {string} the summary
+ */
+export function rowSummary(row) {
+  if (row.conditions.length === 0) {
+    return row.devices > 0 ? 'All sensors reporting, nothing above threshold' : 'Not yet instrumented';
+  }
+  const worst = row.conditions.find((c) => !c.stale) ?? row.conditions[0];
+  const rest = row.conditions.length - 1;
+  const tail = rest > 0 ? ` · ${rest} more` : '';
+  return `${worst.location} — ${worst.summary}${tail}`;
+}
+
+/**
+ * Creates the portfolio.
+ *
+ * @param {HTMLElement} mount where to render
+ * @param {object} options options
+ * @param {object} options.store the application store
+ * @param {object} options.bounds the roster's geographic bounds
+ * @param {(campusId: string) => void} [options.onActivate] when a campus is opened
+ * @returns {{update: () => void}} the view
+ */
+export function createPortfolio(mount, {
+  store, bounds, onActivate,
+}) {
+  let rows = store.ranked();
+
+  mount.replaceChildren();
+  const root = document.createElement('div');
+  root.className = 'portfolio';
+
+  // --- the header band ------------------------------------------------------
+  const head = document.createElement('div');
+  head.className = 'portfolio__head';
+
+  // THE SCOPE SENTENCE IS NOT REPEATED HERE. It is already in the header, a centimetre
+  // above, and a figure stated twice on one screen is a figure that will eventually be
+  // stated two different ways — in the one place an evaluator can check it against their
+  // own contract.
+  const tally = document.createElement('ul');
+  tally.className = 'portfolio__tally';
+  tally.setAttribute('aria-label', 'Campuses by state');
+
+  /** @type {Map<string, {item: HTMLElement, count: HTMLElement}>} */
+  const segments = new Map();
+  for (const segment of SEGMENTS) {
+    const item = document.createElement('li');
+    item.className = 'portfolio__tally-item';
+    item.dataset.severity = segment.key;
+    if (segment.key === 'STALE') item.dataset.stale = 'true';
+
+    const count = document.createElement('span');
+    count.className = 'portfolio__tally-count mono';
+
+    const label = document.createElement('span');
+    label.className = 'portfolio__tally-label';
+    label.textContent = segment.label;
+
+    item.append(count, label);
+    tally.append(item);
+    segments.set(segment.key, { item, count });
+  }
+
+  head.append(tally);
+  root.append(head);
+
+  // --- map and list ---------------------------------------------------------
+  const split = document.createElement('div');
+  split.className = 'portfolio__split';
+
+  const mapMount = document.createElement('div');
+  mapMount.className = 'portfolio__map';
+
+  const listWrap = document.createElement('div');
+  listWrap.className = 'portfolio__list';
+
+  const listHead = document.createElement('p');
+  listHead.className = 'portfolio__list-head';
+  listHead.textContent = 'Ranked by what needs attention';
+
+  const list = document.createElement('ol');
+  list.className = 'portfolio__rows';
+  list.setAttribute('aria-label', 'Campuses ranked by what needs attention');
+
+  listWrap.append(listHead, list);
+  split.append(mapMount, listWrap);
+  root.append(split);
+  mount.append(root);
+
+  /** @type {string|null} */
+  let highlighted = null;
+
+  /** @type {Map<string, object>} */
+  const rowEls = new Map();
+
+  const map = createCampusMap(mapMount, {
+    bounds,
+    rows,
+    onHighlight: (id) => setHighlight(id),
+    onActivate: (id) => onActivate?.(id),
+  });
+
+  /**
+   * One place decides what is highlighted.
+   *
+   * Hover on a row, hover on a marker, and keyboard focus on either all arrive here. Two
+   * independent highlight states produce the bug where the map shows one campus and the
+   * list another, which in a bid meeting reads as the two views not being connected —
+   * precisely the claim this screen exists to make.
+   *
+   * @param {string|null} campusId the campus, or null
+   * @returns {void}
+   */
+  function setHighlight(campusId) {
+    if (highlighted === campusId) return;
+    highlighted = campusId;
+    map.highlight(campusId);
+    for (const [id, entry] of rowEls) {
+      if (id === campusId) entry.root.dataset.highlight = 'true';
+      else delete entry.root.dataset.highlight;
+    }
+  }
+
+  /**
+   * Builds one row, once.
+   * @param {object} row a ranked row
+   * @returns {object} the row's elements
+   */
+  function buildRow(row) {
+    const item = document.createElement('li');
+    item.className = 'portfolio__row';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'portfolio__row-button';
+
+    // THE WORD, ALWAYS. DoD 5 — colour is decoration on top of the word, never instead
+    // of it, because a projector and a colour-blind reader both need the text.
+    const severity = document.createElement('span');
+    severity.className = 'severity__word';
+
+    const name = document.createElement('span');
+    name.className = 'portfolio__row-name';
+
+    const cluster = document.createElement('span');
+    cluster.className = 'portfolio__row-cluster mono';
+
+    const summary = document.createElement('span');
+    summary.className = 'portfolio__row-summary';
+
+    button.append(severity, name, cluster, summary);
+    item.append(button);
+
+    button.addEventListener('pointerenter', () => setHighlight(row.campus.id));
+    button.addEventListener('pointerleave', () => setHighlight(null));
+    button.addEventListener('focus', () => setHighlight(row.campus.id));
+    button.addEventListener('blur', () => setHighlight(null));
+    button.addEventListener('click', () => onActivate?.(row.campus.id));
+
+    return {
+      root: item, button, severity, name, cluster, summary,
+    };
+  }
+
+  /**
+   * Writes a row's current state into its elements.
+   * @param {object} entry the row's elements
+   * @param {object} row the ranked row
+   * @returns {void}
+   */
+  function paintRow(entry, row) {
+    const state = markerState(row);
+    entry.root.dataset.severity = row.status;
+    if (row.stale > 0) entry.root.dataset.stale = 'true';
+    else delete entry.root.dataset.stale;
+
+    entry.severity.textContent = state;
+    entry.name.textContent = row.campus.name;
+    entry.cluster.textContent = row.campus.cluster;
+    entry.summary.textContent = rowSummary(row);
+    entry.button.setAttribute(
+      'aria-label',
+      `${state}. ${row.campus.name}, cluster ${row.campus.cluster}. ${rowSummary(row)}.`,
+    );
+  }
+
+  for (const row of rows) {
+    const entry = buildRow(row);
+    rowEls.set(row.campus.id, entry);
+    list.append(entry.root);
+    paintRow(entry, row);
+  }
+
+  /**
+   * Repaints the tally, suppressing zeroes.
+   * @returns {void}
+   */
+  function paintTally() {
+    const counts = store.tally();
+    for (const segment of SEGMENTS) {
+      const entry = segments.get(segment.key);
+      if (!entry) continue;
+      const n = counts[segment.key] ?? 0;
+      // ZERO IS SUPPRESSED, NOT PRINTED. "0 critical" on a mission-control surface reads
+      // as a value that has not loaded; absence reads as nothing to report.
+      entry.item.hidden = n === 0;
+      entry.count.textContent = String(n);
+    }
+  }
+
+  paintTally();
+
+  return {
+    /**
+     * Re-reads the store and updates map, list and tally in place.
+     * @returns {void}
+     */
+    update() {
+      rows = store.ranked();
+      paintTally();
+      map.update(rows);
+
+      // The ORDER changes between ticks; the elements do not. Re-appending an existing
+      // element moves it, so the list reorders without anything being rebuilt and without
+      // a focused row losing its focus ring.
+      for (const row of rows) {
+        const entry = rowEls.get(row.campus.id);
+        if (!entry) continue;
+        paintRow(entry, row);
+        list.append(entry.root);
+      }
+    },
+  };
+}

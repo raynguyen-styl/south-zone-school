@@ -1,0 +1,208 @@
+/**
+ * portfolio.test.js — the projection is arithmetic, and the view derives nothing.
+ * Tasks 6.1 and 6.2.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  createProjection, metresBetween, padBounds, scaleBar,
+} from '../src/ui/projection.js';
+import { CAMPUSES, campusById, rosterBounds } from '../src/data/roster.js';
+import { createEngine } from '../src/sim/engine.js';
+import { allDeviations } from '../src/sim/scenarios.js';
+import { createStore } from '../src/state/store.js';
+import { markerLabel, markerState } from '../src/ui/campusMap.js';
+import { rowSummary } from '../src/ui/portfolio.js';
+
+const BOX = { width: 1000, height: 660, padding: 30 };
+const SEED = 7;
+const MORNING = new Date(2026, 8, 21, 7, 0, 0);
+
+// --- the projection ---------------------------------------------------------
+
+test('the corners of the bounds land inside the box', () => {
+  const bounds = padBounds(rosterBounds());
+  const p = createProjection(bounds, BOX);
+  const corners = [
+    { lat: bounds.minLat, lng: bounds.minLng },
+    { lat: bounds.maxLat, lng: bounds.maxLng },
+    { lat: bounds.minLat, lng: bounds.maxLng },
+    { lat: bounds.maxLat, lng: bounds.minLng },
+  ];
+  for (const corner of corners) {
+    const { x, y } = p.project(corner);
+    assert.ok(x >= 0 && x <= BOX.width, `x ${x} outside the box`);
+    assert.ok(y >= 0 && y <= BOX.height, `y ${y} outside the box`);
+  }
+});
+
+test('north is up and east is right', () => {
+  const p = createProjection(padBounds(rosterBounds()), BOX);
+  const south = p.project({ lat: 1.28, lng: 103.83 });
+  const north = p.project({ lat: 1.38, lng: 103.83 });
+  const west = p.project({ lat: 1.33, lng: 103.78 });
+  const east = p.project({ lat: 1.33, lng: 103.88 });
+  // SVG counts downwards; latitude counts north. Getting this the wrong way round puts
+  // Ang Mo Kio in the sea and is the kind of thing nobody in the room fails to notice.
+  assert.ok(north.y < south.y, 'a northerly campus is higher on the screen');
+  assert.ok(east.x > west.x, 'an easterly campus is further right');
+});
+
+test('the scale is uniform, so the map does not lie about distance', () => {
+  const p = createProjection(padBounds(rosterBounds()), BOX);
+  const a = { lat: 1.30, lng: 103.80 };
+  const b = { lat: 1.32, lng: 103.80 };
+  const c = { lat: 1.30, lng: 103.82 };
+
+  const pa = p.project(a);
+  const pb = p.project(b);
+  const pc = p.project(c);
+
+  const drawnNS = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+  const drawnEW = Math.hypot(pc.x - pa.x, pc.y - pa.y);
+  const realNS = metresBetween(a, b);
+  const realEW = metresBetween(a, c);
+
+  // Same metres per user unit in both directions, within a fraction of a per cent.
+  const ratio = (drawnNS / realNS) / (drawnEW / realEW);
+  assert.ok(Math.abs(ratio - 1) < 0.005, `axes differ in scale by ${((ratio - 1) * 100).toFixed(2)}%`);
+});
+
+test('a campus outside the current span rescales the map rather than escaping it', () => {
+  const base = rosterBounds();
+  // A campus well north of anything in the roster today.
+  const widened = padBounds({
+    ...base,
+    maxLat: base.maxLat + 0.08,
+  });
+  const p = createProjection(widened, BOX);
+  const { x, y } = p.project({ lat: base.maxLat + 0.08, lng: base.minLng });
+  assert.ok(x >= 0 && x <= BOX.width);
+  assert.ok(y >= 0 && y <= BOX.height);
+});
+
+test('every campus in the roster is inside the box', () => {
+  const p = createProjection(padBounds(rosterBounds()), BOX);
+  for (const campus of CAMPUSES) {
+    const { x, y } = p.project(campus);
+    assert.ok(x > 0 && x < BOX.width, `${campus.id} x=${x}`);
+    assert.ok(y > 0 && y < BOX.height, `${campus.id} y=${y}`);
+  }
+});
+
+test('the scale bar is a round distance that fits', () => {
+  const p = createProjection(padBounds(rosterBounds()), BOX);
+  const bar = scaleBar(p, 220);
+  assert.ok(bar.units <= 220, `${bar.units} user units is wider than allowed`);
+  assert.ok(bar.metres > 0);
+  assert.match(bar.label, /^\d+(\.\d+)? (m|km)$/);
+  // Computed, not stated: the label and the drawn length agree.
+  assert.ok(Math.abs(bar.units * p.metresPerUnit - bar.metres) < 1);
+});
+
+test('the projection measures a real distance plausibly', () => {
+  // Two campuses that are genuinely at opposite ends of the zone. The figure is not
+  // asserted precisely — the claim is that the zone is tens of kilometres across, which
+  // is the claim the map is making visually.
+  const bounds = rosterBounds();
+  const km = metresBetween(
+    { lat: bounds.minLat, lng: bounds.minLng },
+    { lat: bounds.maxLat, lng: bounds.maxLng },
+  ) / 1000;
+  assert.ok(km > 5 && km < 40, `${km.toFixed(1)} km across the zone`);
+});
+
+// --- the view derives nothing ------------------------------------------------
+
+/**
+ * A store with the estate running.
+ * @param {number} ticks how many intervals
+ * @returns {object} the store
+ */
+function estate(ticks = 6) {
+  const engine = createEngine({
+    campusIds: CAMPUSES.map((c) => c.id),
+    seed: SEED,
+    deviations: allDeviations(SEED),
+  });
+  const store = createStore({ engine });
+  for (let i = 0; i < ticks; i += 1) {
+    store.tick(new Date(MORNING.getTime() + i * 600_000));
+  }
+  return store;
+}
+
+test('the marker state is read from the row, and stale is not a severity', () => {
+  assert.equal(markerState({ status: 'CRITICAL', stale: 0 }), 'CRITICAL');
+  assert.equal(markerState({ status: 'WARNING', stale: 0 }), 'WARNING');
+  assert.equal(markerState({ status: 'NORMAL', stale: 0 }), 'NORMAL');
+  // Silence on an otherwise quiet campus is its own mark.
+  assert.equal(markerState({ status: 'NORMAL', stale: 2 }), 'STALE');
+  // Silence does NOT downgrade a threshold crossing that has actually happened.
+  assert.equal(markerState({ status: 'CRITICAL', stale: 2 }), 'CRITICAL');
+});
+
+test('a marker label states the severity as a word', () => {
+  const store = estate();
+  for (const row of store.ranked()) {
+    const label = markerLabel(row);
+    assert.match(label, /(CRITICAL|WARNING|NORMAL|STALE)\./, label);
+    assert.ok(label.includes(row.campus.name));
+    assert.ok(label.includes(row.campus.cluster));
+  }
+});
+
+test('a row summary names a place and a reading, never a device count', () => {
+  const store = estate();
+  const rows = store.ranked();
+  const worst = rows[0];
+  const summary = rowSummary(worst);
+  assert.ok(worst.conditions.length > 0, 'the first row has something wrong');
+  assert.ok(summary.includes(worst.conditions[0].location), summary);
+  assert.doesNotMatch(summary, /\d+ devices/);
+
+  const quiet = rows.find((r) => r.conditions.length === 0);
+  assert.ok(quiet, 'some campus is quiet');
+  assert.match(rowSummary(quiet), /reporting|instrumented/);
+});
+
+test('the ranking the view renders is the store\'s, in the store\'s order', () => {
+  const store = estate();
+  const ranked = store.ranked();
+  assert.equal(ranked.length, CAMPUSES.length, 'one row per campus, no filtering');
+
+  // The view must be able to render this list as it arrives. If it had to sort, the
+  // sort would be a second opinion about urgency.
+  const order = ['CRITICAL', 'WARNING', 'NORMAL'];
+  for (let i = 1; i < ranked.length; i += 1) {
+    assert.ok(
+      order.indexOf(ranked[i - 1].status) <= order.indexOf(ranked[i].status),
+      `row ${i} (${ranked[i].status}) outranks row ${i - 1} (${ranked[i - 1].status})`,
+    );
+  }
+});
+
+test('every row carries a campus the roster knows, with its real identity', () => {
+  const store = estate();
+  for (const row of store.ranked()) {
+    const campus = campusById(row.campus.id);
+    assert.equal(row.campus.name, campus.name);
+    assert.equal(row.campus.postalCode, campus.postalCode);
+    assert.equal(typeof row.campus.lat, 'number');
+    assert.equal(typeof row.campus.lng, 'number');
+  }
+});
+
+test('the tally counts every campus, and stale is counted alongside not instead', () => {
+  const store = estate(8);
+  const tally = store.tally();
+  assert.equal(
+    tally.CRITICAL + tally.WARNING + tally.NORMAL,
+    CAMPUSES.length,
+    'every campus is in exactly one severity bucket',
+  );
+  assert.ok(tally.STALE >= 1, 'the silent sensor is counted');
+  assert.ok(tally.STALE <= CAMPUSES.length);
+});

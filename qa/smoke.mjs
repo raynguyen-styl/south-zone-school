@@ -11,6 +11,8 @@
  *   3. `T` cycles dark to light to system, and system resolves rather than going white
  *   4. every rail section is reachable from the keyboard
  *   5. the focus ring is actually visible, in both themes
+ *   6. the portfolio is on screen with every campus on it, ranked, and NOTHING leaves
+ *      the page over the network
  *
  * Check 2 used to assert the opposite — that the band was QUIET — because at the time
  * nothing simulated anything. The quiet state is still covered, in `test/shell.test.js`
@@ -103,6 +105,14 @@ async function main() {
 
     /** @type {string[]} */
     const consoleErrors = [];
+    // EVERY REQUEST THE PAGE MAKES, recorded from before the first navigation. The
+    // portfolio's map is the component that would normally reach for a tile service, and
+    // a demo that depends on somebody else's uptime is a demo that can show a grey
+    // rectangle at the moment of highest attention.
+    /** @type {string[]} */
+    const requests = [];
+    page.on('request', (r) => requests.push(r.url()));
+
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
     page.on('console', (m) => {
       if (m.type() === 'error') consoleErrors.push(m.text());
@@ -244,15 +254,104 @@ async function main() {
     );
     check('Enter activates the focused section', active.length > 0, active);
 
+    // 7 — THE PORTFOLIO. This is the first screen the room sees.
+    //
+    // Check 5 left the rail on another section, so navigate back the way a presenter
+    // would rather than reloading: a section that only renders on a fresh page load is a
+    // section that will be blank the first time somebody clicks back to it.
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.click('.rail__item[data-section="portfolio"]');
+    await page.waitForSelector('.campus-map__marker', { timeout: 5000 });
+    const portfolio = await page.evaluate(() => {
+      const markers = [...document.querySelectorAll('.campus-map__marker')];
+      const rows = [...document.querySelectorAll('.portfolio__row')];
+      const tally = [...document.querySelectorAll('.portfolio__tally-item')]
+        .filter((el) => !el.hidden)
+        .map((el) => el.textContent?.trim() ?? '');
+      return {
+        markers: markers.length,
+        markerStates: markers.map((m) => m.getAttribute('data-state') ?? ''),
+        markerLabelled: markers.every((m) => (m.getAttribute('aria-label') ?? '').length > 10),
+        rows: rows.length,
+        firstRow: rows[0]?.textContent?.trim() ?? '',
+        firstSeverity: rows[0]?.getAttribute('data-severity') ?? '',
+        severityWords: rows
+          .map((r) => r.querySelector('.severity__word')?.textContent?.trim() ?? '')
+          .filter(Boolean).length,
+        tally,
+        note: document.querySelector('.campus-map__note')?.textContent?.trim() ?? '',
+        scale: document.querySelector('.campus-map__scale text')?.textContent?.trim() ?? '',
+      };
+    });
+
+    check('the portfolio draws a marker per campus', portfolio.markers >= 48, `${portfolio.markers}`);
+    check(
+      'and a row per campus',
+      portfolio.rows > 0 && portfolio.rows === portfolio.markers,
+      `${portfolio.rows} rows`,
+    );
+    check(
+      'every row states its severity as a word',
+      portfolio.rows > 0 && portfolio.severityWords === portfolio.rows,
+      `${portfolio.severityWords} of ${portfolio.rows}`,
+    );
+    check(
+      'every marker carries a spoken label',
+      portfolio.markers > 0 && portfolio.markerLabelled,
+      `aria-label on ${portfolio.markers} markers`,
+    );
+    check(
+      'the worst campus is at the top of the list',
+      portfolio.firstSeverity === 'CRITICAL',
+      `${portfolio.firstSeverity} — ${portfolio.firstRow.slice(0, 70)}`,
+    );
+    check(
+      'markers carry a state, not just a position',
+      portfolio.markerStates.filter((x) => x === 'CRITICAL').length >= 1
+        && portfolio.markerStates.filter((x) => x === 'NORMAL').length >= 20,
+      portfolio.markerStates.filter((x) => x !== 'NORMAL').join(', '),
+    );
+    check(
+      'the tally suppresses zeroes rather than printing them',
+      portfolio.tally.length > 0 && portfolio.tally.every((t) => !/^0\D/.test(t)),
+      portfolio.tally.join(' | '),
+    );
+    check('the map says it has no basemap', /no network request/i.test(portfolio.note), portfolio.note);
+    check('the scale bar is drawn and labelled', /\d/.test(portfolio.scale), portfolio.scale);
+
+    // 8 — NOTHING LEFT THE PAGE. Every request must be to the dev server itself.
+    const outbound = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith('data:')
+      && !u.startsWith('blob:'));
+    check(
+      'no request leaves the page',
+      outbound.length === 0,
+      outbound.slice(0, 3).join(' | '),
+    );
+
     // 6 — the focus ring is visible in BOTH themes. The whole case for shipping two
     // palettes is a room we have not seen; an invisible ring in one of them is the
     // failure that case cannot survive.
     for (const t of ['dark', 'light']) {
       await page.evaluate((v) => document.documentElement.setAttribute('data-theme', v), t);
-      await page.focus('.rail__item');
-      const ring = await page.evaluate(() => {
+      // FOCUSED BY KEYBOARD, NOT PROGRAMMATICALLY. `:focus-visible` does not match a
+      // programmatic or pointer focus, so calling focus() directly measures the browser's
+      // own default outline and this check silently stops testing our ring. It passed
+      // that way for one run — 3px of near-white, which is the UA default, not the token.
+      await page.evaluate(() => {
         const el = document.querySelector('.rail__item');
-        if (!el) return { width: '0px', color: '' };
+        if (el instanceof HTMLElement) el.blur();
+        document.body.focus();
+      });
+      for (let i = 0; i < 12; i += 1) {
+        await page.keyboard.press('Tab');
+        const onRail = await page.evaluate(
+          () => document.activeElement?.classList.contains('rail__item') ?? false,
+        );
+        if (onRail) break;
+      }
+      const ring = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || !el.classList.contains('rail__item')) return { width: '0px', color: '' };
         const s = getComputedStyle(el);
         return { width: s.outlineWidth, color: s.outlineColor };
       });
