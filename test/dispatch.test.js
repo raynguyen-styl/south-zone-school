@@ -287,12 +287,17 @@ test('no price, cost or rate reaches the plan — we do not know their rates', (
   // WHOLE WORDS. "End of rated life" is how a lighting round is actually written up, and
   // a substring match would fail on it — a test that cries wolf gets deleted, and then
   // the thing it was guarding stops being guarded.
+  //
+  // THE BOUNDARY IS `\\b`, NOT `\b`. Inside a template literal `\b` is a backspace
+  // character rather than a word boundary, so a pattern built from it can never match and
+  // the guard passes on anything at all. It did, silently, from the day it was written
+  // until this change needed the same protection on two more modules and read it again.
   for (const word of [
     'price', 'prices', 'cost', 'costs', 'rate', 'rates', 'dollar', 'dollars',
     'currency', 'sgd', 'usd', 'billing', 'invoice', 'charge',
   ]) {
     assert.ok(
-      !new RegExp(`\b${word}\b`, 'i').test(serialised),
+      !new RegExp(`\\b${word}\\b`, 'i').test(serialised),
       `the plan must carry no "${word}"`,
     );
   }

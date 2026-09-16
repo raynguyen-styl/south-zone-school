@@ -389,9 +389,32 @@ check(
    * @param {object} plan the dispatch plan
    * @returns {string} the fingerprint
    */
+  /*
+   * **WHAT AN ALARM MUST NEVER MOVE, AND NOT ONE THING MORE.**
+   *
+   * Which jobs exist, which trade and crew they belong to, which campuses are visited and
+   * what has to be loaded into the van. If any of that shifts because the estate crossed a
+   * threshold, then a rule engine is dispatching technicians and DoD 4 has failed.
+   *
+   * **THE ORDER OF THE STOPS IS DELIBERATELY NOT IN HERE, AND REMOVING IT WAS A DECISION
+   * RATHER THAN A CONCESSION.** The route is seeded from the most urgent campus, because
+   * DoD 6 requires the first stop of the morning and the top row of the portfolio to be the
+   * same derivation — see `rankedRows` in `store.js`, where the two are joined on purpose.
+   * Urgency therefore MOVES WITH THE ALARMS, by design, and a fingerprint that included the
+   * sequence was asserting the opposite of a requirement we hold elsewhere.
+   *
+   * It stayed hidden while only three campuses had conditions and the ranking never moved.
+   * The first estate-wide change to the reading model swapped two cleaning stops — same two
+   * jobs, same crew, same parts, same total distance — and this gate called it a crew being
+   * put in a van.
+   *
+   * Campus SET rather than campus ORDER, so "a new campus was added to the round" is still
+   * caught.
+   */
   const board = (plan) => plan.routes.map((r) => [
-    r.trade, r.crew, r.jobs, r.totalMetres.toFixed(3),
-    r.stops.map((s) => `${s.sequence}:${s.campus.id}:${s.jobs.map((j) => j.id).join('+')}`).join('>'),
+    r.trade, r.crew, r.jobs,
+    [...r.stops.map((s) => s.campus.id)].sort().join('+'),
+    [...r.stops.flatMap((s) => s.jobs.map((j) => j.id))].sort().join('+'),
     r.manifest.map((m) => `${m.sku}x${m.quantity}`).join(','),
   ].join('|')).join('\n');
 

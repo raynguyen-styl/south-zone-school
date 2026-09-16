@@ -17,7 +17,9 @@
 import {
   allCampuses, campusById, CAMPUSES, onboardCampus,
 } from '../data/roster.js';
-import { metricsFor, stateSeverity, thresholdsFor } from '../data/thresholds.js';
+import {
+  metricsFor, ROOM_QUIET_W, stateSeverity, thresholdsFor,
+} from '../data/thresholds.js';
 import { stateOf } from '../sim/engine.js';
 import { matchesRollup, ROLLUP_WILDCARD, sensorTypeById } from '../data/taxonomy.js';
 import {
@@ -30,6 +32,17 @@ import {
   proposalFor, WALK_MINUTES_PER_CAMPUS,
 } from '../data/dispatch.js';
 import { buildPlan } from './dispatchPlan.js';
+
+/**
+ * The two sensor types a cleaning round is routed by.
+ *
+ * Declared here rather than derived from the domain, because `washroom-hygiene` also holds
+ * `cubicle-occupancy` and `washroom-air`, and a cleaning supervisor's round is about
+ * consumables and waste rather than about everything a washroom reports.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const HOUSEKEEPING_TYPES = Object.freeze(new Set(['consumable-level', 'bin-level']));
 
 /**
  * The metric a device's reading is judged on.
@@ -258,9 +271,34 @@ export function createStore({ engine }) {
         };
       });
 
+      /**
+       * How urgent a campus is, before the tie-breaks.
+       *
+       * **A CAMPUS THE PLATFORM HAS STOPPED KNOWING ABOUT IS AT LEAST AS URGENT AS ONE
+       * WITH A WARNING.** A silent device crosses no threshold, so the status roll-up
+       * correctly calls the campus NORMAL — and ranking on status alone then sorted the
+       * one campus nobody can see into the same band as forty quiet ones.
+       *
+       * That was invisible while three campuses had conditions. The moment the estate
+       * grew a dozen ordinary warnings, the DoD 3 campus fell from fourth to sixteenth,
+       * below twelve campuses whose worst problem is a soap dispenser — and the question
+       * an evaluator would have asked is why a dead sensor ranks below a dispenser.
+       * It should not, and the answer cannot be that the model was tuned to hide it.
+       *
+       * @param {object} row a ranked row
+       * @returns {number} its rank in STATUS_ORDER terms
+       */
+      const urgency = (row) => Math.max(
+        STATUS_ORDER.indexOf(row.status),
+        row.stale > 0 ? STATUS_ORDER.indexOf('WARNING') : 0,
+      );
+
       return rows.sort((a, b) => (
-        STATUS_ORDER.indexOf(b.status) - STATUS_ORDER.indexOf(a.status)
+        urgency(b) - urgency(a)
         || b.critical - a.critical
+        // AHEAD OF THE WARNING COUNT, DELIBERATELY. Among equally urgent campuses, the one
+        // that has gone quiet is the one to walk to first: a warning is a measurement, and
+        // silence is the absence of one.
         || b.stale - a.stale
         || b.warning - a.warning
         // A total order, so the list cannot reshuffle between ticks under the reader.
@@ -600,6 +638,171 @@ export function createStore({ engine }) {
      * @returns {Array<object>} campuses, most urgent first
      */
     ranked: () => rankedRows(),
+
+    /**
+     * Every dispenser and bin under the estate, worst first — the cleaning round.
+     *
+     * **DEVICES, NOT CAMPUSES.** The portfolio ranks campuses because an estates manager
+     * thinks in sites; a cleaning supervisor works a round, which is a flat list of things
+     * to do with the address beside each. Ranking campuses here would hide a single empty
+     * dispenser at an otherwise healthy school — which is exactly what the fixed round
+     * misses today, and the reason this screen exists.
+     *
+     * A stale device carries NO level. Not the last one, not a zero. DoD 3.
+     *
+     * @returns {Array<object>} the rows
+     */
+    housekeeping() {
+      /** @type {Array<object>} */
+      const rows = [];
+      const states = engine.devices();
+      for (const [campusId, registry] of engine.registries) {
+        const campus = campusById(campusId);
+        for (const d of registry.devices) {
+          if (!HOUSEKEEPING_TYPES.has(d.type)) continue;
+          const state = states.get(d.topic);
+          const type = sensorTypeById(d.type);
+          const missed = state ? state.missedReports : 0;
+          const stale = missed >= type.staleAfterMissed;
+          const mine = conditions.filter((c) => c.id.startsWith(`${d.topic}:`) && !c.stale);
+          const room = registry.rooms.find((r) => r.id === d.roomId);
+          const level = stale || !state?.last ? null : state.last.level_pct;
+
+          rows.push({
+            topic: d.topic,
+            campusId,
+            campusName: campus.name,
+            cluster: campus.cluster,
+            roomId: d.roomId,
+            location: room ? room.label : d.roomId,
+            type: d.type,
+            what: d.type === 'bin-level' ? 'Bin' : 'Dispenser',
+            // A BIN AND A DISPENSER FAIL IN OPPOSITE DIRECTIONS. One is bad when it is
+            // full and the other when it is empty, so the ranking cannot compare their
+            // levels directly — it compares how close each is to failing its purpose.
+            fullness: level === null ? null : (d.type === 'bin-level' ? level : 100 - level),
+            level,
+            reporting: !stale && Boolean(state?.last),
+            missed,
+            severity: stale ? 'STALE' : worstOf(mine),
+            hasWorkOrder: workOrders.forRoom(campusId, d.roomId)
+              .some((w) => isOpen(w) && w.trade === 'cleaning'),
+            basis: mine[0]?.basis ?? null,
+            // THE JOB RAISED FROM THIS ROW POINTS BACK AT THE READING THAT JUSTIFIED IT.
+            // A stale device has no condition to point at — it has an absence — so the
+            // job carries null and says why in its own summary instead.
+            conditionId: mine[0]?.id ?? null,
+            summary: mine[0]?.summary
+              ?? (stale ? `${d.type === 'bin-level' ? 'Bin' : 'Dispenser'} not reporting`
+                : null),
+          });
+        }
+      }
+
+      const rank = { STALE: 3, CRITICAL: 3, WARNING: 2, NORMAL: 1 };
+      return rows.sort((a, b) => (
+        (rank[b.severity] ?? 0) - (rank[a.severity] ?? 0)
+        // A device that has gone quiet sorts with the worst of them and above a reading,
+        // because a bin nobody can see is not a bin nobody needs to visit.
+        || (b.reporting === a.reporting ? 0 : (a.reporting ? 1 : -1))
+        || (b.fullness ?? 0) - (a.fullness ?? 0)
+        || a.campusName.localeCompare(b.campusName)
+        || a.topic.localeCompare(b.topic)
+      ));
+    },
+
+    /**
+     * What the estate is drawing, and the part of it nobody is in the room for.
+     *
+     * **THE FINDING IS AN INTERSECTION OF TWO DOMAINS, AND THAT IS THE POINT.** A circuit
+     * drawing tells you nothing; a room being empty tells you nothing; the two together
+     * name a fitting to switch off. It is the clearest argument the product has for a
+     * taxonomy grouped by operational decision rather than by wiring.
+     *
+     * **A ROOM WITH NO PEOPLE COUNTER IS NOT EMPTY, AND A STALE COUNTER IS NOT EMPTY.**
+     * Absence of a report is not a report of absence — the same sentence as DoD 3, applied
+     * to a conclusion rather than to a value.
+     *
+     * @returns {object} the estate's energy picture
+     */
+    energy() {
+      let drawW = 0;
+      let wastedW = 0;
+      /** @type {Array<object>} */
+      const wasted = [];
+      let seats = 0;
+      let occupied = 0;
+      let roomsCounted = 0;
+      /** @type {number[]} */
+      const window = [];
+
+      const states = engine.devices();
+
+      for (const [campusId, registry] of engine.registries) {
+        const campus = campusById(campusId);
+        /** @type {Map<string, {watts: number, head: number|null, counted: boolean}>} */
+        const byRoom = new Map();
+
+        for (const d of registry.devices) {
+          const state = states.get(d.topic);
+          const type = sensorTypeById(d.type);
+          if (!state?.last || state.missedReports >= type.staleAfterMissed) continue;
+
+          if (d.type === 'circuit-energy' || d.type === 'light-presence') {
+            const watts = state.last.watts ?? 0;
+            drawW += watts;
+            const entry = byRoom.get(d.roomId)
+              ?? { watts: 0, head: null, counted: false };
+            entry.watts += watts;
+            byRoom.set(d.roomId, entry);
+            // The rolling window of the estate's draw, summed per report across devices.
+            for (let i = 0; i < state.history.length; i += 1) {
+              window[i] = (window[i] ?? 0) + (state.history[i].watts ?? 0);
+            }
+          }
+
+          if (d.type === 'people-count') {
+            const entry = byRoom.get(d.roomId)
+              ?? { watts: 0, head: null, counted: false };
+            entry.head = state.last.headcount ?? 0;
+            entry.counted = true;
+            byRoom.set(d.roomId, entry);
+            if (d.capacity) {
+              seats += d.capacity;
+              occupied += state.last.headcount ?? 0;
+              roomsCounted += 1;
+            }
+          }
+        }
+
+        for (const [roomId, entry] of byRoom) {
+          // `counted` is the whole guard: a room with no people-counting sensor, or one
+          // whose counter has gone quiet, never reaches here with `counted` true.
+          if (!entry.counted || entry.head !== 0) continue;
+          if (entry.watts <= ROOM_QUIET_W) continue;
+          const room = registry.rooms.find((r) => r.id === roomId);
+          wastedW += entry.watts;
+          wasted.push({
+            campusId,
+            campusName: campus.name,
+            roomId,
+            location: room ? room.label : roomId,
+            watts: entry.watts,
+          });
+        }
+      }
+
+      wasted.sort((a, b) => b.watts - a.watts || a.campusName.localeCompare(b.campusName));
+      return {
+        drawW,
+        wastedW,
+        wasted,
+        // REPORTS, NOT MINUTES. The demo clock moves; a label in minutes would be wrong at
+        // any other speed, for the same reason staleness is counted in reports.
+        window: window.filter((v) => Number.isFinite(v)),
+        utilisation: roomsCounted === 0 ? null : { seats, occupied, rooms: roomsCounted },
+      };
+    },
 
     /**
      * Brings a campus into the estate while the application is running — DoD 2.

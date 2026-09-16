@@ -205,6 +205,23 @@ export const LUX_FAULT_FRACTION = 0.2;
 export const DRAW_DEAD_FRACTION = 0.1;
 
 /**
+ * Draw below which a room is treated as electrically quiet, in watts.
+ *
+ * **NOT `DRAW_DEAD_FRACTION`, WHICH ANSWERS A DIFFERENT QUESTION.** That fraction compares
+ * a CIRCUIT against its own rating and exists to tell a failed driver from a lit one. This
+ * figure compares a ROOM against nothing at all: is anything on in here?
+ *
+ * Using the fraction for both put the bar at a tenth of the room's circuit rating — 240 W
+ * in an ordinary classroom — while a lit classroom's luminaires draw under a hundred. Every
+ * lit and empty room in the estate therefore read as quiet, and the energy finding came back
+ * empty at every hour of the day.
+ *
+ * Operational rule. Twenty watts is standby: a clock, a projector asleep, a socket with a
+ * charger in it. Anything above it is something switched on.
+ */
+export const ROOM_QUIET_W = 20;
+
+/**
  * Thresholds for a sensor type and metric.
  *
  * @param {string} typeId a sensor type id

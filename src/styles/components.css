@@ -2041,3 +2041,382 @@
   text-decoration-style: dotted;
   text-underline-offset: 3px;
 }
+
+/* --- housekeeping: the cleaning contractor's round --------------------------
+ *
+ * A FLAT LIST, NOT A GRID OF CAMPUSES. Every other surface in this product is arranged
+ * by site because an estates manager thinks in sites; a cleaning supervisor thinks in a
+ * route, so this is one column, worst first, with the address on each line.
+ */
+
+.hk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  height: 100%;
+}
+
+.hk__head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.hk__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.hk__figure-value {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text-primary);
+}
+
+.hk__figure-label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.hk__raise {
+  margin-left: auto;
+}
+
+/* [hidden] LOSES TO display:flex WITHOUT THIS, and it has cost this codebase a defect
+   once already — a form and its result were on screen together and every gate passed. */
+.hk__figure[hidden],
+.hk__raise[hidden],
+.hk__rows[hidden],
+.hk__empty[hidden] {
+  display: none;
+}
+
+.hk__note {
+  flex: none;
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--space-3);
+}
+
+.hk__rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.hk__row {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+/* Hue is the second signal; the severity word beside it is the first. DoD 5. */
+.hk__row[data-severity='CRITICAL'] {
+  border-left: 3px solid var(--status-alarm);
+}
+
+.hk__row[data-severity='WARNING'] {
+  border-left: 3px solid var(--status-warn);
+}
+
+/* A DASHED EDGE FOR A DEVICE THAT HAS GONE QUIET. Shape, not hue, so the distinction
+   survives a projector that renders amber and grey alike. */
+.hk__row[data-severity='STALE'] {
+  border-left: 3px dashed var(--status-stale);
+}
+
+.hk__row[data-severity='CRITICAL'] .severity__word {
+  color: var(--status-alarm);
+}
+
+.hk__row[data-severity='WARNING'] .severity__word {
+  color: var(--status-warn);
+}
+
+.hk__row[data-severity='STALE'] .severity__word {
+  color: var(--status-stale);
+}
+
+.hk__row-button {
+  display: grid;
+  /* 11ch for the level, because "no report" is what a silent device prints there and a
+     wrapped severity word is a row that looks like two rows. */
+  grid-template-columns: 8ch 9ch 11ch 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.hk__row-button:hover {
+  background: var(--surface-hover);
+}
+
+.hk__row-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.hk__row-what {
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+}
+
+.hk__row-level {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.hk__row-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hk__row-state {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.hk__empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+/* --- savings: waste, in kilowatts, with the buyer's own rate ----------------
+ *
+ * NO MONEY IS STYLED HERE BECAUSE NO MONEY IS PRINTED UNTIL SOMEBODY TYPES A RATE.
+ * The result line is a sentence at body size rather than a headline figure, because the
+ * argument is the arithmetic and its inputs, not the total.
+ */
+
+.savings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding-right: var(--space-2);
+}
+
+.savings__head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-6);
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.savings__figure {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+
+.savings__figure[hidden],
+.savings__rooms[hidden],
+.savings__empty[hidden],
+.savings__rate-result[hidden] {
+  display: none;
+}
+
+.savings__figure-value {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* The wasted figure is the finding, so it carries the warning hue — beside a label that
+   says what it is in words. */
+.savings__figure:nth-child(2) .savings__figure-value {
+  color: var(--status-warn);
+}
+
+.savings__figure-unit {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.savings__figure-label {
+  grid-column: 1 / -1;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.savings__panel {
+  flex: none;
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.savings__panel-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.savings__note {
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--space-3);
+}
+
+/* The estate trend reuses the sparkline component at a size somebody can read from the
+   back of a room. Nothing about the component changes; only the box it sits in. */
+.savings__trend {
+  min-height: var(--space-8);
+}
+
+.savings__trend .sparkline {
+  width: 100%;
+  height: 96px;
+}
+
+.savings__rooms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.savings__room-button {
+  display: grid;
+  grid-template-columns: 8ch 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.savings__room-button:hover {
+  background: var(--surface-hover);
+}
+
+.savings__room-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.savings__room-watts {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--status-warn);
+}
+
+.savings__room-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.savings__empty,
+.savings__util {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.savings__util {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.savings__rate-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.savings__rate-label {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.savings__rate-input {
+  width: 12ch;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.savings__rate-input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.savings__rate-result {
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-primary);
+}

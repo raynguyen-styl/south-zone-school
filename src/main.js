@@ -34,6 +34,8 @@ import { DEMO_ACTOR, NIGHT_ACTOR, proposalFor } from './data/dispatch.js';
 import { plannedWorkFor } from './data/plannedWork.js';
 import { createCampusTwin } from './ui/campusTwin.js';
 import { createDispatch } from './ui/dispatch.js';
+import { createHousekeeping } from './ui/housekeeping.js';
+import { createSavings } from './ui/savings.js';
 import { createPortfolio } from './ui/portfolio.js';
 import { createShell } from './ui/shell.js';
 import { resolveSection, SECTIONS } from './ui/rail.js';
@@ -196,6 +198,47 @@ function boot() {
   }
 
   /**
+   * Raises one cleaning job for every stop on the round.
+   *
+   * **ONE JOB PER STOP, NOT ONE JOB FOR THE ROUND.** A single "do the round" task is the
+   * fixed schedule the platform exists to replace: it cannot be assigned per site, it
+   * cannot be closed in parts, and it tells the supervisor nothing about which stop was
+   * actually made. Each stop is a job with a room and a parts list, which is also what
+   * lets the dispatch board route them — the board already groups by campus and trade.
+   *
+   * **A ROOM GETS ONE JOB, NOT ONE PER DEVICE.** A washroom with an empty dispenser and a
+   * full bin is one visit by one cleaner. Raising two jobs against the same room would put
+   * the same person on the board twice and inflate the stop count the button advertises.
+   *
+   * @param {ReadonlyArray<object>} rows the stops that have no open cleaning job
+   * @returns {void}
+   */
+  function raiseRound(rows) {
+    const proposal = proposalFor('waste-housekeeping');
+    /** @type {Set<string>} */
+    const seen = new Set();
+    for (const row of rows) {
+      const key = `${row.campusId}/${row.roomId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      store.raiseWorkOrder({
+        campusId: row.campusId,
+        roomId: row.roomId,
+        // Null where the device has gone quiet: there is no reading to point back at, and
+        // inventing one would be the conflation DoD 4 forbids in the other direction.
+        raisedFrom: row.conditionId,
+        trade: proposal.trade,
+        priority: proposal.priority,
+        parts: proposal.parts,
+        summary: `${row.location} — ${row.summary ?? `${row.what} needs attention`}`,
+        actor: DEMO_ACTOR,
+        at: now(),
+      });
+    }
+    render();
+  }
+
+  /**
    * Moves a job along its own lifecycle.
    * @param {string} id the job
    * @param {string} status the next status
@@ -330,6 +373,23 @@ function boot() {
           now,
           // A JOB IS AN ADDRESS TOO. The board lands on the same twin the alert band
           // does, so the evidence behind a dispatched crew is one action away.
+          onOpenRoom: (campusId, roomId) => openCampus(campusId, roomId),
+        });
+        return;
+      }
+      if (id === 'housekeeping') {
+        shell.view.replaceChildren();
+        mounted = createHousekeeping(shell.view, {
+          store,
+          onOpenRoom: (campusId, roomId) => openCampus(campusId, roomId),
+          onRaiseRound: raiseRound,
+        });
+        return;
+      }
+      if (id === 'savings') {
+        shell.view.replaceChildren();
+        mounted = createSavings(shell.view, {
+          store,
           onOpenRoom: (campusId, roomId) => openCampus(campusId, roomId),
         });
         return;

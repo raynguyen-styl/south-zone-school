@@ -174,13 +174,44 @@ test('the ranking the view renders is the store\'s, in the store\'s order', () =
 
   // The view must be able to render this list as it arrives. If it had to sort, the
   // sort would be a second opinion about urgency.
+  //
+  // **A CAMPUS WITH A SILENT DEVICE RANKS AT LEAST AS HIGH AS ONE WITH A WARNING**, even
+  // though its status is NORMAL, because a silent device crosses no threshold and the
+  // roll-up is right to say so. This test used to read the status word alone, which was
+  // indistinguishable from the correct rule while only three campuses had anything wrong —
+  // and hid the DoD 3 campus in sixteenth place the moment the estate grew a dozen
+  // ordinary warnings.
   const order = ['CRITICAL', 'WARNING', 'NORMAL'];
+  const urgency = (row) => Math.min(
+    order.indexOf(row.status),
+    row.stale > 0 ? order.indexOf('WARNING') : order.length,
+  );
   for (let i = 1; i < ranked.length; i += 1) {
     assert.ok(
-      order.indexOf(ranked[i - 1].status) <= order.indexOf(ranked[i].status),
-      `row ${i} (${ranked[i].status}) outranks row ${i - 1} (${ranked[i - 1].status})`,
+      urgency(ranked[i - 1]) <= urgency(ranked[i]),
+      `row ${i} (${ranked[i].status}, stale ${ranked[i].stale}) outranks row ${i - 1} `
+      + `(${ranked[i - 1].status}, stale ${ranked[i - 1].stale})`,
     );
   }
+});
+
+test('a campus that has gone quiet is not ranked below a low soap dispenser', () => {
+  // DoD 3 and DoD 6 together: the platform has stopped knowing anything about that room,
+  // and that is a reason to walk there — ahead of a campus whose worst reading is a
+  // measurement that is merely off.
+  const store = estate();
+  const ranked = store.ranked();
+  const silent = ranked.findIndex((r) => r.stale > 0 && r.critical === 0);
+  if (silent === -1) return;
+  const firstWarningOnly = ranked.findIndex(
+    (r) => r.status === 'WARNING' && r.stale === 0 && r.critical === 0,
+  );
+  if (firstWarningOnly === -1) return;
+  assert.ok(
+    silent < firstWarningOnly,
+    `a campus with ${ranked[silent].stale} silent devices ranked below one with `
+    + `${ranked[firstWarningOnly].warning} warnings`,
+  );
 });
 
 test('every row carries a campus the roster knows, with its real identity', () => {

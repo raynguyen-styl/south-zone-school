@@ -232,7 +232,41 @@ const ONBOARD_TEXT_PAIRS = [
   ['--text-secondary', '--surface-sunken'],
 ];
 
-TEXT_PAIRS.push(...JOB_TEXT_PAIRS, ...DISPATCH_TEXT_PAIRS, ...ONBOARD_TEXT_PAIRS);
+/**
+ * The two screens that carry a severity word or a measurement on a card.
+ *
+ * **THE ROUND IS READ STANDING UP.** A cleaning supervisor reads this on a phone or a
+ * wall screen in a plant room, not at a desk — the level beside each stop is the whole
+ * point of the line, and a stale row is distinguished by a word rather than a hue, so
+ * that word has to clear AA on the card it sits on.
+ *
+ * The wasted-energy figure and the per-room watts are the only places the warning hue
+ * carries a number rather than a state, which is a pairing worth measuring rather than
+ * assuming from the alert band.
+ */
+const ROUND_TEXT_PAIRS = [
+  // The severity word on a housekeeping row, all three values it takes.
+  ['--status-alarm', '--surface-card'],
+  ['--status-warn', '--surface-card'],
+  ['--status-stale', '--surface-card'],
+  // The level, the address and the "on the round" marker on the same row.
+  ['--text-primary', '--surface-card'],
+  ['--text-secondary', '--surface-card'],
+  ['--text-tertiary', '--surface-card'],
+  // The row under the cursor, where the card lightens and the text must hold.
+  ['--text-primary', '--surface-hover'],
+  ['--status-warn', '--surface-hover'],
+  // The buyer's own rate, typed into a sunken field on a card.
+  ['--text-primary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+];
+
+TEXT_PAIRS.push(
+  ...JOB_TEXT_PAIRS,
+  ...DISPATCH_TEXT_PAIRS,
+  ...ONBOARD_TEXT_PAIRS,
+  ...ROUND_TEXT_PAIRS,
+);
 
 /**
  * The stop badges drawn on the map, which are non-text indicators carrying a number.

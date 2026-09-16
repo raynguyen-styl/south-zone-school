@@ -24,7 +24,7 @@ import {
 import { campusById } from '../data/roster.js';
 import { registryFor } from '../data/registry.js';
 import { sensorTypeById } from '../data/taxonomy.js';
-import { streamFor } from './random.js';
+import { hash32, streamFor } from './random.js';
 
 /**
  * Which alert-band kind a condition belongs to.
@@ -48,6 +48,52 @@ const CONDITION_KIND = Object.freeze({
   'consumable-level': 'waste-housekeeping',
   'bin-level': 'waste-housekeeping',
 });
+
+/**
+ * How long ago a dispenser was refilled or a bin emptied, in whole days.
+ *
+ * **THE MODEL USED TO ASSUME A PERFECT ROUND, WHICH IS THE PRACTICE WE ARE SELLING
+ * AGAINST.** Both levels were computed from the time of day alone, so at the 07:00 start of
+ * every demonstration every dispenser in the zone was full and every bin was empty — a
+ * world in which a fixed overnight walk reaches all 48 campuses and never misses one.
+ * `waste-housekeeping` was consequently a declared domain that never raised anything, and
+ * the Housekeeping screen would have opened on 48 campuses with nothing to do.
+ *
+ * So a device carries a service history. It is derived from the device's own topic, which
+ * makes it stable for that device, independent between devices, and — because the topic
+ * contains the campus id — untouched by onboarding a campus.
+ *
+ * **THE DISTRIBUTION IS SKEWED, AND THE SKEW IS A MODELLING CHOICE RATHER THAN A
+ * CONVENIENCE.** Most were done yesterday; a few were missed; very few were missed twice. A
+ * uniform draw would put a quarter of the estate past its alarm level and produce something
+ * like thirty critical conditions, burying the four scripted faults the meeting is about.
+ * That failure has happened twice in this repository already — the CO2 rise at full
+ * occupancy and the instantaneous-versus-mean water flow — and the comments left by both say
+ * the same thing.
+ *
+ * @param {string} topic the device's topic
+ * @returns {number} whole days since it was last serviced
+ */
+export function daysSinceService(topic) {
+  const r = hash32(`service:${topic}`) / 4294967296;
+  if (r < 0.58) return 0;
+  if (r < 0.84) return 1;
+  if (r < 0.95) return 2;
+  if (r < 0.99) return 3;
+  return 4;
+}
+
+/**
+ * How much of a dispenser one school day consumes, as a percentage of its capacity.
+ *
+ * About four school days to empty, which is what a high-traffic block's soap or paper
+ * dispenser is specified for. The old figure was 70 per cent a day — a dispenser that
+ * MUST be refilled nightly, which is the assumption rather than the finding.
+ */
+const CONSUMABLE_PER_DAY_PCT = 26;
+
+/** How much of a bin one school day fills, as a percentage. About four days to overflow. */
+const BIN_PER_DAY_PCT = 27;
 
 /** Ambient outdoor CO2, ppm. Nothing indoors reads below it. */
 const OUTDOOR_CO2_PPM = 420;
@@ -126,6 +172,34 @@ function occupancyFactor(at, kind) {
 }
 
 /**
+ * Whether this particular room is in use at this hour.
+ *
+ * **EVERY ROOM FOLLOWED THE SAME CURVE, AND THAT MADE THE ESTATE UNIFORM IN A WAY NO
+ * ESTATE IS.** `occupancyFactor` is a campus-wide shape — fills by 08:00, dips at lunch,
+ * empties after 15:00 — and applying it to every room meant that whenever the average was
+ * non-zero, NO room was empty. At 07:00, the hour the demonstration opens, every classroom
+ * in the zone reported eight or nine early arrivals, so "lit and nobody in it" was
+ * structurally impossible to observe and the energy finding came back empty at exactly the
+ * moment the screen is looked at.
+ *
+ * Inside the timetabled day, a room genuinely is booked. Outside it — before assembly and
+ * after the last period — only some rooms are, and which ones is what the platform is for.
+ * The subset is deterministic per room and per hour, so a rehearsal is reproducible.
+ *
+ * @param {string} topic the device's topic
+ * @param {Date} at the instant
+ * @returns {boolean} true if anybody is timetabled to be in it
+ */
+function roomInUse(topic, at) {
+  const h = at.getHours();
+  if (h < OPEN_HOUR || h >= CLOSE_HOUR) return false;
+  // The core of the timetable: the room is booked, whoever is in it.
+  if (h >= 8 && h < 15) return true;
+  const r = hash32(`in-use:${topic}:${h}`) / 4294967296;
+  return r < (h < 8 ? 0.32 : 0.24);
+}
+
+/**
  * Produces one device's reading.
  *
  * Plausible rather than elaborate — a sparkline's worth of shape. Each value jitters
@@ -140,7 +214,14 @@ function occupancyFactor(at, kind) {
  */
 export function readingFor(device, at, rng, deviation) {
   const lit = scheduledLit(at, device.kind);
-  const busy = occupancyFactor(at, device.kind);
+  // **THE SCHEDULE LIGHTS THE ROOM; THE TIMETABLE FILLS IT, AND THE TWO DISAGREE.** That
+  // disagreement is the entire energy argument — a circuit drawing in a room nobody is
+  // in — so `lit` deliberately does not consult `roomInUse`.
+  //
+  // A washroom is not timetabled: people pass through it all day, and gating it would
+  // report an empty washroom as a saving opportunity rather than as a quiet minute.
+  const inUse = device.kind === 'washroom' || roomInUse(device.topic, at);
+  const busy = inUse ? occupancyFactor(at, device.kind) : 0;
 
   switch (device.type) {
     case 'light-presence': {
@@ -192,10 +273,17 @@ export function readingFor(device, at, rng, deviation) {
       return { occupied: deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0) };
 
     case 'consumable-level': {
-      // Falls through the day and is refilled overnight. A monotone decline reads as a
-      // real consumable; a random walk reads as a broken gauge.
+      // Falls monotonically from the last refill — through today, and through however many
+      // days ago that refill was. A monotone decline reads as a real consumable; a random
+      // walk reads as a broken gauge.
       const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
-      return { level_pct: Math.max(2, rng.gaussian(95 - through * 70, 4)) };
+      const elapsed = daysSinceService(device.topic) + through;
+      const level = 95 - elapsed * CONSUMABLE_PER_DAY_PCT;
+      // NEVER EXACTLY EMPTY. A gauge reading zero is indistinguishable from a gauge that
+      // has failed, and DoD 3 says the platform must not render those the same way.
+      // AND NEVER OVER FULL: the noise on a freshly serviced dispenser can otherwise put
+      // it above 100 per cent, which is a gauge fault rather than a level.
+      return { level_pct: Math.min(100, Math.max(2, rng.gaussian(level, 3))) };
     }
 
     case 'washroom-air': {
@@ -262,8 +350,13 @@ export function readingFor(device, at, rng, deviation) {
     }
 
     case 'bin-level': {
+      // Fills from the last collection, across days. A refuse point is not emptied nightly
+      // at every campus, and the whole argument for routing collection by fill level is
+      // that some of them are not emptied for three days while others are collected empty.
       const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
-      return { level_pct: Math.max(0, rng.gaussian(10 + through * 70, 6)) };
+      const elapsed = daysSinceService(device.topic) + through;
+      const level = 8 + elapsed * BIN_PER_DAY_PCT;
+      return { level_pct: Math.min(99, Math.max(0, rng.gaussian(level, 4))) };
     }
 
     case 'asset-vibration':

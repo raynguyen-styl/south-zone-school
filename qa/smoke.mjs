@@ -931,6 +931,174 @@ async function main() {
       `${onRoute.route} — ${onRoute.manifest.replace(/\s+/g, ' ')}`,
     );
 
+    // 10 — THE LAST TWO RAILS, WHICH ARE THE TWO OTHER PARTIES' SCREENS.
+    //
+    // The cleaning contractor and the estates leadership are separate audiences with
+    // separate contracts, and each has been sold a view of the same platform rather than a
+    // report somebody emails them. Both are checked here for the property that would
+    // embarrass the demonstration: a round with nothing on it, and a figure in money.
+    await page.click('.rail__item[data-section="housekeeping"]');
+    await page.waitForSelector('.hk__row', { timeout: 5000 });
+
+    const round = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.hk__row').length,
+      words: [...document.querySelectorAll('.hk__row .severity__word')]
+        .map((w) => w.textContent?.trim() ?? ''),
+      levels: [...document.querySelectorAll('.hk__row-level')]
+        .map((l) => l.textContent?.trim() ?? ''),
+      // A campus name on more than one row is the whole argument for this screen: a
+      // supervisor walks a route, not an estate.
+      wheres: [...document.querySelectorAll('.hk__row-where')]
+        .map((w) => w.textContent?.trim() ?? ''),
+      raise: document.querySelector('.hk__raise')?.textContent?.trim() ?? '',
+      assumption: [...document.querySelectorAll('.hk__note')]
+        .map((n) => n.textContent ?? '').join(' '),
+      zeroFigure: [...document.querySelectorAll('.hk__figure')]
+        .some((f) => !(f instanceof HTMLElement && f.hidden)
+          && f.querySelector('.hk__figure-value')?.textContent?.trim() === '0'),
+    }));
+
+    check('the round has stops on it', round.rows > 0, `${round.rows} rows`);
+    check(
+      'every stop carries its severity as a word',
+      round.words.length === round.rows
+        && round.words.every((w) => ['CRITICAL', 'WARNING', 'STALE'].includes(w)),
+      round.words.slice(0, 5).join(', '),
+    );
+    check(
+      'a stop that is not reporting shows no level, not a zero',
+      round.levels.every((l) => l === 'no report' || /^\d+%$/.test(l)),
+      round.levels.slice(0, 6).join(' · '),
+    );
+    check(
+      'no figure on the round is printed as a zero',
+      !round.zeroFigure,
+      round.zeroFigure ? 'a zero is on screen' : 'zeros suppressed',
+    );
+    check(
+      'the service-history assumption is on the screen the numbers are on',
+      /modelled from a service history/i.test(round.assumption),
+      round.assumption.replace(/\s+/g, ' ').slice(0, 70),
+    );
+    check(
+      'the round offers to be raised, and says how many stops',
+      /Raise the round — \d+ stops?/.test(round.raise),
+      round.raise,
+    );
+
+    // THE ROUND REACHES THE BOARD. This is DoD 2 and DoD 4 in one click: a screen written
+    // for a different contractor raises jobs into the same dispatch ledger, and the
+    // readings behind them are untouched by it.
+    const stopsOffered = Number.parseInt(round.raise.replace(/\D+/g, ''), 10);
+    await page.click('.hk__raise');
+    const afterRound = await page.evaluate(() => ({
+      raiseGone: document.querySelector('.hk__raise')?.hidden ?? true,
+      onRound: document.querySelectorAll('.hk__row-state').length > 0
+        && [...document.querySelectorAll('.hk__row-state')]
+          .filter((s) => (s.textContent ?? '').trim() === 'on the round').length,
+      rows: document.querySelectorAll('.hk__row').length,
+      words: [...document.querySelectorAll('.hk__row .severity__word')]
+        .map((w) => w.textContent?.trim() ?? ''),
+    }));
+    check(
+      'raising the round marks every stop and offers nothing a second time',
+      afterRound.raiseGone && afterRound.onRound === afterRound.rows,
+      `${afterRound.onRound} of ${afterRound.rows} marked, offered ${stopsOffered}`,
+    );
+    check(
+      'and the readings behind them are exactly where they were — DoD 4',
+      afterRound.rows === round.rows
+        && afterRound.words.join(',') === round.words.join(','),
+      `${afterRound.rows} rows, unchanged`,
+    );
+
+    await page.click('.rail__item[data-section="dispatch"]');
+    await page.waitForSelector('.dispatch-stop', { timeout: 5000 });
+    const cleaning = await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('.dispatch__trade')]
+        .find((t) => t.dataset.trade === 'cleaning');
+      if (tab instanceof HTMLElement) tab.click();
+      return {
+        route: document.querySelector('.dispatch__route-head')?.textContent?.trim() ?? '',
+        stops: document.querySelectorAll('.dispatch-stop').length,
+        manifest: [...document.querySelectorAll('.dispatch__manifest-line')]
+          .map((l) => l.textContent ?? '').join(' | '),
+      };
+    });
+    check(
+      'the round lands on the cleaning route with its refill pack on the manifest',
+      /cleaning/i.test(cleaning.route) && cleaning.stops > 0
+        && /Consumable refill pack/i.test(cleaning.manifest),
+      `${cleaning.route} — ${cleaning.stops} stops`,
+    );
+
+    // 11 — THE ESTATES SCREEN, WHERE THE NUMBER MUST NOT BE MONEY.
+    await page.click('.rail__item[data-section="savings"]');
+    await page.waitForSelector('.savings__head', { timeout: 5000 });
+
+    const estate = await page.evaluate(() => ({
+      figures: [...document.querySelectorAll('.savings__figure')]
+        .filter((f) => !(f instanceof HTMLElement && f.hidden))
+        .map((f) => f.textContent?.trim() ?? ''),
+      rooms: document.querySelectorAll('.savings__room').length,
+      trend: document.querySelectorAll('.savings__trend .sparkline').length,
+      notes: [...document.querySelectorAll('.savings__note')]
+        .map((n) => n.textContent ?? '').join(' '),
+      util: document.querySelector('.savings__util')?.textContent?.trim() ?? '',
+      rateShown: !(document.querySelector('.savings__rate-result')?.hasAttribute('hidden')
+        ?? true),
+      body: document.querySelector('.savings')?.textContent ?? '',
+    }));
+
+    check(
+      'the estate screen states its draw and its finding in kilowatts',
+      estate.figures.length >= 2 && /kW/.test(estate.figures.join(' ')),
+      estate.figures.join(' · ').replace(/\s+/g, ' ').slice(0, 80),
+    );
+    check(
+      'it names the rooms drawing power with nobody in them',
+      estate.rooms > 0,
+      `${estate.rooms} rooms`,
+    );
+    check(
+      'the trend is drawn from the reports collected and labelled in reports',
+      estate.trend === 1 && /\d+ reports of history/.test(estate.notes),
+      `${estate.trend} trend`,
+    );
+    check(
+      'the no-camera basis is on the screen the headcount is on',
+      /No camera, no image, no recording/i.test(estate.notes),
+      'stated',
+    );
+    check(
+      'utilisation carries its denominator',
+      /of \d+ places in use across \d+ counted rooms/.test(estate.util),
+      estate.util,
+    );
+    // NO MONEY UNTIL SOMEBODY TYPES A RATE. A presales figure in a currency we chose is
+    // the most challengeable number on the bid, and this is the check that keeps it off
+    // the screen.
+    check(
+      'no money is on screen before a rate is entered',
+      !estate.rateShown && !/[$€£¥]/.test(estate.body),
+      estate.rateShown ? 'a result is showing' : 'nothing shown',
+    );
+
+    await page.click('#savings-rate');
+    await page.keyboard.type('0.28');
+    const priced = await page.evaluate(() => ({
+      result: document.querySelector('.savings__rate-result')?.textContent?.trim() ?? '',
+      hidden: document.querySelector('.savings__rate-result')?.hasAttribute('hidden')
+        ?? true,
+    }));
+    check(
+      'and once a rate is entered the arithmetic appears beside its own inputs',
+      !priced.hidden && /kW over 12 hours is \d+ kWh/.test(priced.result)
+        && /the rate you entered \(0\.28 per kWh\)/.test(priced.result)
+        && /in your own currency/.test(priced.result),
+      priced.result.replace(/\s+/g, ' ').slice(0, 90),
+    );
+
     // 8 — NOTHING LEFT THE PAGE. Every request must be to the dev server itself.
     const outbound = requests.filter((u) => !u.startsWith(BASE) && !u.startsWith('data:')
       && !u.startsWith('blob:'));
