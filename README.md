@@ -1,0 +1,79 @@
+# south-zone-schools
+
+A **pre-award demonstration prototype** of a smart facilities management platform for the
+Ministry of Education's South Zone school cluster in Singapore.
+
+WI-037 / ENG-020.
+
+---
+
+## What this is, and what it is not
+
+**It is not a deployment.** No sensor is installed anywhere. Every reading on every screen
+is generated in the browser, on a seeded simulation, and the interface says so on the
+screen where the number appears.
+
+**It is an argument about a design.** An FM contractor has won the contract to manage
+40–50 MOE South Zone campuses. Today their crews walk every school every morning to find
+burnt lamps and choked toilets. This prototype exists to show that the walk can stop: that
+overnight faults can be detected, converted into assignable work orders, and handed to a
+technician at 06:00 as a van manifest and a route.
+
+**What is real, and what is not.** School names, addresses, postal codes, coordinates,
+education levels and MOE cluster assignments are real and public. Everything else about a
+campus — its blocks, rooms, devices, readings, alarms and work orders — is synthetic.
+
+## The three levels
+
+1. **Portfolio** — every campus on one map of Singapore, ranked by what needs attention.
+2. **Campus twin** — a live floor plan of one school, coloured by operational domain.
+3. **Morning dispatch** — the overnight faults across the whole zone, resolved into the
+   parts to pack and the route to drive.
+
+## Running it
+
+```bash
+npm install
+npm run dev
+```
+
+No broker, no database, no credentials, no login. It runs offline by construction.
+
+Useful query parameters:
+
+| Parameter | Effect |
+| --- | --- |
+| `?mode=sim` | Force simulation. The presenter's escape hatch; it is also the default. |
+| `?seed=<int>` | Reproducible run, so a rehearsal matches the pitch. |
+| `?interval=1\|5\|10` | Sensor reporting interval, in **minutes** — the real one. |
+| `?speed=<int>` | Demo clock multiplier. The interface states it. |
+| `?section=<id>` | Open a section directly, for a screenshot or a check. |
+| `?paused=1` | Start paused. |
+
+## Verifying it
+
+```bash
+npm run verify     # undefined refs, topic contract, grep gates, unit tests
+npm run qa         # browser smoke check
+```
+
+A green build is not a working system. Boot it and walk the whole demo before calling a
+change done.
+
+## How the work is organised
+
+`openspec/specs/` is the source of truth for behaviour; `openspec/changes/` holds work in
+flight. Read [`CLAUDE.md`](CLAUDE.md) for the working agreement and
+[`openspec/config.yaml`](openspec/config.yaml) for the domain constraints.
+
+```bash
+openspec list
+openspec show <change>
+openspec validate --strict
+```
+
+## The one rule worth reading before anything else
+
+**Build one platform, not one dashboard per school.** The taxonomy is the product; a
+school is configuration. If a school identifier appears outside `src/data/`, the change is
+wrong — a screen that knows a school's name is a screen the next school needs code for.

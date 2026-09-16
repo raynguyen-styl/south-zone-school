@@ -1,0 +1,29 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!env.example
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
+# ---------------------------------------------------------------------------
+# Source material that must NOT enter this repository.
+#
+# The Facilities Build Brief and the meeting notes live in the bid workspace.
+# Citing a section in a spec is fine; copying the instrument in is not. These
+# entries exist to catch an accidental drag-and-drop rather than to express a
+# preference.
+*.pptx
+*.ppt
+*.docx
+*.doc
+*Build Brief*
+*Vincent Directives*

@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.github
+.vite
+test-results
+playwright-report
+blob-report
+openspec
+qa
+test
+*.log
+.DS_Store

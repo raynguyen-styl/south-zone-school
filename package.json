@@ -1,0 +1,23 @@
+{
+  "name": "south-zone-schools",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pre-award demonstration prototype: smart facilities management across the MOE South Zone school cluster, Singapore",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node --test test/*.test.js",
+    "lint:undef": "npx --yes eslint@8.57.0 --no-eslintrc --env browser,es2022 --parser-options=ecmaVersion:2022,sourceType:module --rule \"{\\\"no-undef\\\":\\\"error\\\"}\" \"src/**/*.js\"",
+    "lint:topics": "node qa/topic-contract.mjs",
+    "lint:topic-literals": "node qa/no-topic-literals.mjs",
+    "lint:cameras": "node qa/no-camera-types.mjs",
+    "verify": "npm run lint:undef && npm run lint:topics && npm run lint:topic-literals && npm run lint:cameras && npm run test",
+    "docs:cp1": "node scripts/cp1-taxonomy-sheet.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "vite": "^7.1.5"
+  }
+}

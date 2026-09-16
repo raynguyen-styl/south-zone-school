@@ -1,0 +1,107 @@
+schema: spec-driven
+
+# Project context — shown to AI when creating artifacts.
+context: |
+  south-zone-schools — pre-award demonstration prototype for a smart Facilities
+  Management platform covering the Ministry of Education (MOE) South Zone school
+  cluster in Singapore. WI-037 / ENG-020.
+
+  The buyer is an FM contractor, introduced by Terry, who has won the contract to
+  manage 40-50 MOE South Zone campuses. Today that contractor sends maintenance crews
+  on foot through every school every morning to find burnt lamps and choked toilets.
+  The prototype exists to argue that the walk can stop.
+
+  This is a PROTOTYPE, not the delivered system. Every reading is generated in the
+  browser. Its job is to show the shape of the platform convincingly enough to win the
+  work, before any sensor exists.
+
+  Stack: vanilla JS + ESM + JSDoc, Vite, SVG for maps and floor plans, Canvas 2D for
+  charts. No framework, no TypeScript, no state library, no backend. Node test runner
+  plus Playwright checks under qa/.
+
+  Architecture rules a change must respect:
+  - SIM-FIRST. The demo MUST run fully offline: no broker, no ThingsBoard, no
+    ClickHouse, no credentials, no login. `?mode=sim` is the default and the
+    presenter's escape hatch. A demo that depends on a reachable platform is a demo
+    that can fail in front of the buyer.
+  - Anything simulated MUST say so on screen, on the screen where the number appears.
+    A dashboard that reads as live telemetry and is not is a misrepresentation to a
+    buyer, not a rounding error.
+  - BUILD ONE PLATFORM, NOT ONE DASHBOARD PER SCHOOL. The taxonomy is the product; a
+    school is configuration. Only the floor plan and the device registry change
+    between campuses. A change that special-cases a named school in a UI module is
+    wrong by construction.
+  - A WORK ORDER IS NOT AN ALARM, and the two are never conflated. An alarm is a
+    threshold crossing owned by the rule engine, for engineers. A work order is an
+    assignable human task owned by dispatch, with a trade, a parts list and a due
+    time. They have separate lifecycles and either can outlive the other.
+  - A SILENT SENSOR IS NEVER A ZERO. A dead battery or a lost RF link raises an
+    explicit STALE / no-report condition. Rendering absence as nominal is the one
+    failure that would discredit the whole platform.
+  - Topic order is load-bearing: a topic names its school and building BEFORE it names
+    its sensor type, so the portfolio rolls up through `styl/fm/+/#` rather than
+    through 48 point-to-point integrations.
+  - Neutral branding. The prototype MUST NOT carry the MOE crest, the Singapore state
+    crest, a school crest, or any of those names used as a product name. It is STYL's
+    prototype about the buyer's problem.
+  - Seed data carries no value shaped like a real NRIC, a real person's name, a
+    vehicle plate or a real staff identity. School names, addresses and coordinates
+    ARE real and public, and must stay accurate — see below.
+
+  Domain constraints that came from the Build Brief and must not be quietly simplified
+  away:
+  - 8 sensor domains and 12 pilot sensor types, grouped by the operational decision
+    they enable rather than by their physical wiring.
+  - People counting is doorway thermal or mmWave. NO CAMERAS anywhere in the model:
+    this is a school, and student privacy is not a tradeoff.
+  - MOE's South Zone is an ADMINISTRATIVE zone, not a compass direction. It has 7
+    clusters (Supt/S1 .. Supt/S7) and 83 schools, and it reaches from Telok Blangah up
+    to Ang Mo Kio, Serangoon and Punggol. A roster that is merely "schools in the south
+    of Singapore" is wrong and will be recognised as wrong in the room.
+  - The demo covers 48 of those 83 campuses. That subset is stated, not implied.
+  - Pilot campus is Gan Eng Seng School (cluster S4, 1 Henderson Road). Its sibling Gan
+    Eng Seng Primary, same cluster, is the zero-new-code onboarding target.
+  - Threshold figures are anchored to published standards, not invented. Ammonia: 25
+    ppm long-term and 35 ppm short-term exposure levels, per the ACGIH values Singapore
+    WSH permissible exposure levels follow. A figure that cannot be sourced is a figure
+    that gets challenged.
+
+  Definition of Done — six criteria, all quantitative, all verified on screen:
+  1. Sensor-to-dashboard latency <= 30 seconds.
+  2. Second-school onboarding with ZERO NEW CODE.
+  3. A silent sensor always raises a no-report alarm and never renders as a flat zero.
+  4. Work order and alarm never conflated.
+  5. WCAG AA, and severity always stated as a word alongside colour.
+  6. Portfolio urgency ranking matches a physical walk-through exactly.
+
+  Design: mission-control dark theme by default, with a one-key toggle to a light
+  theme for projector rooms. Both themes are AA-audited; neither is an afterthought.
+  Monospace with tabular figures for all numerics so digits do not jitter as values
+  update. Traffic-light colour is never the only signal. Zero values are suppressed
+  rather than printed.
+
+  Verification: every change ships checks under qa/. A green build is not a working
+  system — boot it and walk the whole demo before calling a change done.
+
+  Language: chat may be Vietnamese, but every repository artifact — code, comments,
+  specs, docs, commit messages, UI copy — is written in English.
+
+# Per-artifact rules
+rules:
+  proposal:
+    - State what is out of scope, not only what is in scope.
+    - Name explicitly which parts are simulated and which are real.
+    - Say what the buyer would conclude from the change, not just what it does.
+    - Where a requirement comes from the Build Brief or a Vincent directive, cite the
+      section rather than paraphrasing it as if it were our own idea.
+  design:
+    - Include an "Alternatives rejected" note for any decision that had a cheaper
+      obvious option.
+    - Call out anything simulated or stubbed, so a later change knows what is still
+      fake.
+    - Name which of the six DoD criteria the design serves, and how it would be
+      demonstrated on screen rather than asserted.
+  tasks:
+    - Keep verification as its own numbered section, with concrete check counts.
+    - Carry unfinished items forward explicitly instead of silently dropping them.
+    - Mark anything blocked on an answer we do not have, and say on whom.
