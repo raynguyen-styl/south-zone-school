@@ -22,11 +22,13 @@ import './styles/components.css';
 
 import { DISCLOSURE, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
-import { COVERAGE } from './data/roster.js';
+import { CAMPUSES, COVERAGE } from './data/roster.js';
+import { createEngine } from './sim/engine.js';
+import { allDeviations } from './sim/scenarios.js';
+import { createStore } from './state/store.js';
 import { createShell } from './ui/shell.js';
 import { resolveSection, SECTIONS } from './ui/rail.js';
 import { createThemeControl, themeLabel } from './ui/theme.js';
-import { summarise } from './ui/alertBand.js';
 
 /**
  * The scope line in the header.
@@ -47,6 +49,9 @@ const ZONE_LINE = `${COVERAGE.sentence} · clusters S1–S${COVERAGE.clusters} �
 const DEMO_START_HOUR = 7;
 const DEMO_START_MINUTE = 0;
 
+/** The key that re-fires the scripted scenarios. */
+const REFIRE_KEY = 'r';
+
 /**
  * Boots the application.
  * @returns {void}
@@ -56,6 +61,18 @@ function boot() {
   if (!root) throw new Error('mount point #app is missing from index.html');
 
   const config = readConfig();
+
+  // --- the estate -----------------------------------------------------------
+  const engine = createEngine({
+    campusIds: CAMPUSES.map((c) => c.id),
+    seed: config.seed,
+    deviations: allDeviations(config.seed),
+    // The sustain rule converts a stated sustain period into a REPORT COUNT, so it needs
+    // the reporting interval — never the demo multiplier, which is a presentation device
+    // and must not change what the delivered system would do.
+    intervalMs: config.intervalMs,
+  });
+  const store = createStore({ engine });
 
   let section = resolveSection(config.section);
 
@@ -72,13 +89,14 @@ function boot() {
       url.searchParams.set('section', id);
       window.history.replaceState(null, '', url);
     },
-    onCondition: () => {
-      // Wired when the views land. Until then, activating a chip must not appear to
-      // work — a no-op that looks like navigation is worse than an honest placeholder.
+    onCondition: (condition) => {
+      // Wired when the campus twin lands. Until then, activating a chip must not appear
+      // to work — a no-op that looks like navigation is worse than an honest placeholder,
+      // so this names exactly what it would have opened.
       shell.showEmpty(
-        'Condition detail is not part of this build.',
-        'The alert band is wired to application state; the campus and room views that a '
-        + 'condition opens arrive in a later change.',
+        `${condition.schoolName} — ${condition.location}`,
+        `${condition.summary}. The campus twin that this condition opens arrives in the `
+        + 'next change; the condition itself is live and is counted in the band above.',
       );
     },
   });
@@ -120,40 +138,87 @@ function boot() {
   shell.setSection(section);
   mountSection(section);
 
-  // --- the one timer --------------------------------------------------------
+  // --- the one clock and the one timer --------------------------------------
   const bootRealMs = Date.now();
   const start = new Date(bootRealMs);
   start.setHours(DEMO_START_HOUR, DEMO_START_MINUTE, 0, 0);
   const demoStartMs = start.getTime();
 
-  /** @type {Array<object>} */
-  const conditions = [];
+  /** @returns {Date} the current demo instant */
+  const now = () => new Date(demoNow(
+    demoStartMs,
+    config.paused ? 0 : Date.now() - bootRealMs,
+    config.speed,
+  ));
 
   /**
-   * One tick. Redraws the status bar and pushes state into the band.
+   * Redraws the status bar and the alert band from the store.
    * @returns {void}
    */
-  function tick() {
-    const elapsed = config.paused ? 0 : Date.now() - bootRealMs;
-    const at = new Date(demoNow(demoStartMs, elapsed, config.speed));
-    const counts = summarise(conditions);
+  function render() {
+    const at = now();
+    const counts = store.conditions();
+    const unacknowledged = counts.filter((c) => !c.acknowledged).length;
     shell.setStatus({
       disclosure: DISCLOSURE,
       clock: formatDemoClock(at, config.speed, config.paused),
       interval: formatInterval(config.intervalMs),
-      conditions: counts.active === 0
+      conditions: counts.length === 0
         ? 'none active'
-        : `${counts.active} active · ${counts.unacknowledged} unacknowledged`,
+        : `${counts.length} active · ${unacknowledged} unacknowledged`,
       theme: themeLabel(theme.choice()),
     });
-    shell.band.update(conditions);
+    shell.band.update(counts);
   }
 
-  tick();
-  // One second, not the reporting interval: this redraws a clock, and a clock that
-  // advances in ten-minute jumps looks frozen. Telemetry arrives on its own cadence when
-  // the simulation engine lands.
-  window.setInterval(tick, 1000);
+  // THE HOUR BEFORE THE DEMO OPENS IS SIMULATED BACKWARDS FROM 07:00.
+  //
+  // The scripted faults have to be established before the room sees the first screen —
+  // an empty portfolio at the moment of highest attention is the worst possible opening —
+  // and the silenced device has to have missed enough reports to be STALE, which takes
+  // more than one tick by construction.
+  //
+  // Running those ticks forward from 07:00 would leave the simulation an hour ahead of
+  // the clock in the status bar. Running them backwards means the estate opens at 07:00
+  // with an hour of history behind it, which is also the true shape of the story: these
+  // faults happened overnight, and nobody walked the corridor to find them.
+  const PRE_TICKS = 6;
+  for (let i = PRE_TICKS; i > 0; i -= 1) {
+    store.tick(new Date(demoStartMs - i * config.intervalMs));
+  }
+  render();
+
+  // Telemetry arrives on the reporting interval, compressed by the demo multiplier. The
+  // status bar states both figures, because they are different kinds of claim: the
+  // interval is what the delivered sensors do, the multiplier is what this screen is
+  // doing to make it watchable.
+  const tickEveryMs = Math.max(250, Math.round(config.intervalMs / config.speed));
+  if (!config.paused) {
+    window.setInterval(() => {
+      store.tick(now());
+      render();
+    }, tickEveryMs);
+  }
+
+  // The clock redraws faster than telemetry arrives, because a clock that advances in
+  // ten-minute jumps looks frozen.
+  window.setInterval(render, 1000);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t instanceof HTMLElement
+      && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) {
+      return;
+    }
+    if (e.key.toLowerCase() !== REFIRE_KEY) return;
+    e.preventDefault();
+    // Re-fires the scripted faults, so a presenter can replay a moment they talked over
+    // without reloading the page in front of the room.
+    engine.apply(allDeviations(config.seed));
+    store.tick(now());
+    render();
+  });
 }
 
 boot();

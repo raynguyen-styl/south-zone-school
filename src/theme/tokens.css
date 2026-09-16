@@ -203,6 +203,9 @@
   --rail-w: 72px;
   --header-h: 52px;
   --band-h: 76px;
+  /* How far the band may grow when the reader expands it. Capped so the view it sits
+     above is never reduced to a sliver. */
+  --band-h-expanded: 30vh;
   --status-h: 30px;
 }
 

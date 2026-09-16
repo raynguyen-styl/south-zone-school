@@ -89,12 +89,20 @@ export function readConfig() {
     /**
      * How much faster than real time the demo clock runs.
      *
-     * Default 1. Any multiplier makes every clock on the page pull ahead of the wall
-     * clock within minutes, so it is opt-in — and the status bar discloses it, because
-     * the alternative is quietly implying a reporting interval the delivered system
-     * will never achieve.
+     * **DEFAULTS TO 60, AND THE STATUS BAR SAYS SO.** The two figures here are different
+     * kinds of claim and must not be confused. The reporting interval is a PRODUCT claim:
+     * the delivered sensors report every ten minutes. The multiplier is a PRESENTATION
+     * device: it lets a room watch ten-minute intervals arrive every ten seconds instead
+     * of sitting in silence for the length of the pitch.
+     *
+     * At 1x the application is correct and appears frozen — one tick at boot and nothing
+     * for ten minutes — which reads as a broken demo rather than an honest one. At 60x it
+     * moves, and the bar states both the interval and the multiplier, so nobody can leave
+     * the room believing the delivered system reports every ten seconds.
+     *
+     * `?speed=1` restores real time.
      */
-    speed: boundedInt(queryParam('speed'), 1, 1, 600),
+    speed: boundedInt(queryParam('speed'), 60, 1, 600),
     paused: queryParam('paused') === '1',
     section: queryParam('section'),
     build: String(env.VITE_BUILD_REF ?? 'dev'),

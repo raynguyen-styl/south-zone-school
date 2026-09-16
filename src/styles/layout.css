@@ -22,6 +22,21 @@
     'status status';
 }
 
+/* THE ONE EXCEPTION, AND IT IS THE READER'S OWN DOING.
+ *
+ * Nothing the SIMULATION does resizes this row — that is the rule above and it holds. But
+ * "+N more" is the reader asking to see the rest, and answering that request by scrolling
+ * a 76-pixel strip means the fourth condition is cut through the middle of its text with
+ * no visible affordance. So an explicit expand grows the row, to a cap, and beyond the
+ * cap the band scrolls internally. Collapsing puts it back exactly where it was. */
+.shell:has(.alert-band[data-expanded='true']) {
+  grid-template-rows:
+    var(--header-h)
+    minmax(var(--band-h), var(--band-h-expanded))
+    minmax(0, 1fr)
+    var(--status-h);
+}
+
 .shell__header {
   grid-area: header;
   display: flex;

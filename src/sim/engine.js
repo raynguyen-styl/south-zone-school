@@ -1,0 +1,545 @@
+/**
+ * engine.js — the tick loop that gives the estate a pulse.
+ *
+ * **THE ENGINE NEVER READS A CLOCK.** `tick(instant)` takes the instant as an argument,
+ * which is what lets `?speed=60` work at all and what makes a 200-tick determinism check
+ * run in milliseconds instead of a day. `qa/no-wall-clock.mjs` enforces it.
+ *
+ * **A SILENCED DEVICE PRODUCES NOTHING.** Not a zero, not a null, not its last value with
+ * a flag beside it. The tick simply does not produce a reading for it, and
+ * `missedReports` goes up. That is the whole of DoD 3 and it is three lines long, because
+ * the discipline is in the shape of the code rather than in a special case: there is no
+ * code path that could emit a value for a device that did not report.
+ *
+ * **THERE IS NO SECOND THRESHOLD TABLE.** Every severity comes from `thresholds.js`,
+ * which carries the statutory and standards citations. A number invented here would be a
+ * number nobody could defend in the room.
+ *
+ * @module sim/engine
+ */
+
+import {
+  classify, classifyLighting, DRAW_DEAD_FRACTION, metricsFor, SUSTAIN_MS, thresholdsFor,
+} from '../data/thresholds.js';
+import { campusById } from '../data/roster.js';
+import { registryFor } from '../data/registry.js';
+import { sensorTypeById } from '../data/taxonomy.js';
+import { streamFor } from './random.js';
+
+/**
+ * Which alert-band kind a condition belongs to.
+ *
+ * The keys on the left are what `alertBand.CRITICAL_RANK` orders by, and the mapping is
+ * here rather than there because the band should not need to know what a sensor type is.
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
+const CONDITION_KIND = Object.freeze({
+  'water-flow': 'water-leak',
+  'washroom-air': 'air-hazard',
+  'door-contact': 'security',
+  'asset-vibration': 'asset-health',
+  'light-presence': 'lighting',
+  'circuit-energy': 'lighting-energy',
+  'classroom-co2': 'air-comfort',
+  'temp-humidity': 'air-comfort',
+  'people-count': 'occupancy-space',
+  'cubicle-occupancy': 'washroom-hygiene',
+  'consumable-level': 'waste-housekeeping',
+  'bin-level': 'waste-housekeeping',
+});
+
+/** Ambient outdoor CO2, ppm. Nothing indoors reads below it. */
+const OUTDOOR_CO2_PPM = 420;
+
+/**
+ * How far CO2 rises above ambient when a space is fully occupied, by room kind.
+ *
+ * **THESE ARE NATURALLY VENTILATED ROOMS.** MOE classrooms are fan-cooled with louvred
+ * windows, not sealed and air-conditioned, and that is the single biggest determinant of
+ * where CO2 settles. Modelled at the sealed-office figure — a rise of 700 ppm — an
+ * ordinary full classroom sits at 1050 ppm, every classroom in the zone crosses the
+ * 1000 ppm ventilation threshold the moment school opens, and 45 of 48 campuses turn
+ * amber at 08:00. That is not a demonstration of anything; it buries the three faults the
+ * meeting is about under 200 conditions nobody can act on.
+ *
+ * So these are the figures for a ventilated tropical classroom: a full room runs in the
+ * 800s, close to the threshold and below it, and a room whose louvres are shut crosses.
+ * **They are a modelling assumption, not a measurement** — the threshold they are
+ * compared against is the sourced number (SS 554, `thresholds.js`), and it has not moved.
+ *
+ * @type {Readonly<Record<string, number>>}
+ */
+const CO2_RISE_AT_FULL = Object.freeze({
+  classroom: 480,
+  laboratory: 430,
+  'staff-room': 380,
+  library: 240,
+  hall: 200,
+});
+
+/**
+ * A timetabled roster as a fraction of a room's rated capacity.
+ *
+ * Rated capacity is an occupant-load figure from the fire code; the timetable books fewer
+ * than that. The gap between the two is the headroom that stops ordinary attendance from
+ * reading as an over-occupancy condition.
+ */
+const NOMINAL_LOAD = 0.82;
+
+/** School hours, local. Outside these the lighting schedule is off and rooms are empty. */
+const OPEN_HOUR = 7;
+const CLOSE_HOUR = 19;
+
+/**
+ * Whether a space is scheduled lit at this instant.
+ *
+ * Corridors and staircases stay lit an hour either side, because they are circulation and
+ * because a dark staircase is the hazard the morning walk exists to catch.
+ *
+ * @param {Date} at the instant
+ * @param {string} kind the room kind
+ * @returns {boolean} true if the schedule says lit
+ */
+export function scheduledLit(at, kind) {
+  const h = at.getHours();
+  const circulation = kind === 'corridor' || kind === 'staircase';
+  return circulation ? h >= OPEN_HOUR - 1 && h < CLOSE_HOUR + 1 : h >= OPEN_HOUR && h < CLOSE_HOUR;
+}
+
+/**
+ * Roughly how busy a space is, 0 to 1.
+ * @param {Date} at the instant
+ * @param {string} kind the room kind
+ * @returns {number} the fraction
+ */
+function occupancyFactor(at, kind) {
+  const h = at.getHours();
+  if (h < OPEN_HOUR || h >= CLOSE_HOUR) return 0;
+  if (kind === 'plant-room' || kind === 'refuse-point') return 0;
+  // A rough school day: fills by 08:00, dips at lunch, empties after 15:00.
+  if (h < 8) return 0.3;
+  if (h < 12) return 0.9;
+  if (h < 13) return 0.5;
+  if (h < 15) return 0.85;
+  return 0.25;
+}
+
+/**
+ * Produces one device's reading.
+ *
+ * Plausible rather than elaborate — a sparkline's worth of shape. Each value jitters
+ * around a mean with `gaussian` rather than bouncing uniformly, because a uniform series
+ * looks like noise and a facilities manager reads noise as a broken sensor.
+ *
+ * @param {object} device the device
+ * @param {Date} at the instant
+ * @param {object} rng the campus stream
+ * @param {object} [deviation] a scenario's override for this device
+ * @returns {Record<string, number>} metric to value
+ */
+export function readingFor(device, at, rng, deviation) {
+  const lit = scheduledLit(at, device.kind);
+  const busy = occupancyFactor(at, device.kind);
+
+  switch (device.type) {
+    case 'light-presence': {
+      const expected = lit ? device.expectedLux : 0;
+      // A scenario's burnt lamp is a fraction of expected lux; everything else sits near
+      // it with a little drift.
+      const lux = deviation?.luxFraction !== undefined
+        ? expected * deviation.luxFraction
+        : Math.max(0, lit ? rng.gaussian(expected, expected * 0.06) : rng.gaussian(4, 2));
+      const nominalW = device.ratedW * 0.04;
+      const watts = deviation?.wattsFraction !== undefined
+        ? nominalW * deviation.wattsFraction
+        : (lit ? Math.max(0, rng.gaussian(nominalW, nominalW * 0.05)) : 0);
+      return { lux, watts, expected_lux: expected };
+    }
+
+    case 'circuit-energy': {
+      const base = device.ratedW * (lit ? 0.45 : 0.08) * (1 + busy * 0.4);
+      return { watts: Math.max(0, rng.gaussian(base, base * 0.08)) };
+    }
+
+    case 'people-count': {
+      // **A ROOM IS TIMETABLED TO A ROSTER, NOT FILLED TO ITS RATED CAPACITY.** A class of
+      // 33 sits in a room rated for 40; the rating is a fire figure, not an attendance
+      // figure.
+      //
+      // Modelling headcount as `capacity x busy` with noise of 8 per cent OF CAPACITY put
+      // about one room in ten over its rated capacity on every single report, and the
+      // occupancy threshold is the rated capacity — so 142 over-capacity conditions
+      // appeared across the estate at 08:00 and stayed all day. The noise has to be
+      // measured in PEOPLE, because that is what it is: a few absences and a latecomer.
+      // A WASHROOM IS NOT TIMETABLED. Its `capacity` counts CUBICLES, because that is
+      // what `cubicle-occupancy` needs, and treating that number as a roster produced
+      // "6 people against 6" as a condition — a queue reported as a fault, which is the
+      // single fastest way to teach a facilities manager to stop reading the screen.
+      // People pass through a washroom; the headcount is traffic, not attendance.
+      if (device.kind === 'washroom') {
+        return { headcount: Math.max(0, Math.round(rng.gaussian(busy * 3, 1))) };
+      }
+
+      const cap = device.capacity ?? 30;
+      const roster = Math.round(cap * NOMINAL_LOAD);
+      const spread = Math.max(1, roster * 0.05);
+      return { headcount: Math.max(0, Math.round(rng.gaussian(roster * busy, spread))) };
+    }
+
+    case 'cubicle-occupancy':
+      // Discrete. `stateSeverity` handles it; the value is the state itself.
+      return { occupied: deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0) };
+
+    case 'consumable-level': {
+      // Falls through the day and is refilled overnight. A monotone decline reads as a
+      // real consumable; a random walk reads as a broken gauge.
+      const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
+      return { level_pct: Math.max(2, rng.gaussian(95 - through * 70, 4)) };
+    }
+
+    case 'washroom-air': {
+      const nh3 = deviation?.nh3_ppm ?? Math.max(0, rng.gaussian(2.5 + busy * 3, 1.2));
+      return { nh3_ppm: nh3, voc_mgm3: Math.max(0, rng.gaussian(0.4 + busy * 0.5, 0.15)) };
+    }
+
+    case 'classroom-co2': {
+      // CO2 tracks people per unit VOLUME, not headcount. Scaling by raw capacity made
+      // every library warn — a 120-seat library at 30 per cent occupancy came out at
+      // 1014 ppm — because a large room was treated as a crowded one. The rise at full
+      // occupancy is a property of the space, so it is keyed on room kind.
+      const riseAtFull = CO2_RISE_AT_FULL[device.kind] ?? 500;
+      const base = OUTDOOR_CO2_PPM + busy * riseAtFull;
+      return { co2_ppm: Math.max(OUTDOOR_CO2_PPM, rng.gaussian(base, 45)) };
+    }
+
+    case 'temp-humidity':
+      // Singapore indoor humidity genuinely sits in the sixties, and the warning level is
+      // 70 %RH. Centring the model at 68 put half the estate a coin-flip from a humidity
+      // warning at all times, which buries the three faults the demonstration is about.
+      return {
+        temp_c: rng.gaussian(26.5 + busy * 1.5, 0.7),
+        rh_pct: rng.gaussian(61 + busy * 4, 3),
+      };
+
+    case 'water-flow': {
+      // **THE METER REPORTS MEAN FLOW ACROSS ITS REPORTING INTERVAL, NOT INSTANTANEOUS
+      // FLOW.** That distinction is the whole condition. A running tap is about 6 L/min
+      // while it runs, but a washroom used a dozen times in ten minutes still averages
+      // well under the 2 L/min warning level — whereas a leak runs for the entire
+      // interval and averages what it flows.
+      //
+      // Modelling the instantaneous value instead put 30 of 48 campuses into CRITICAL on
+      // ordinary morning use, which is both wrong and the kind of wrong that would have
+      // been read as the platform crying wolf.
+      if (deviation?.flow_lpm !== undefined) return { flow_lpm: deviation.flow_lpm };
+      const usesPerInterval = rng.gaussian(busy * 6, 1.5);
+      const litresPerUse = 1.6;
+      const intervalMinutes = 10;
+      const mean = Math.max(0, usesPerInterval) * litresPerUse / intervalMinutes;
+      return { flow_lpm: Math.max(0, mean) };
+    }
+
+    case 'door-contact':
+      return { open: deviation?.open ?? (busy > 0 && rng.chance(0.15) ? 1 : 0) };
+
+    case 'bin-level': {
+      const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
+      return { level_pct: Math.max(0, rng.gaussian(10 + through * 70, 6)) };
+    }
+
+    case 'asset-vibration':
+      return { vib_mms: Math.max(0, rng.gaussian(deviation?.vib_mms ?? 1.8, 0.4)) };
+
+    default:
+      throw new Error(`no reading model for sensor type "${device.type}"`);
+  }
+}
+
+/**
+ * Turns one reading into zero or more conditions.
+ *
+ * **EVERY SEVERITY COMES FROM `thresholds.js`.** Nothing is judged here.
+ *
+ * @param {object} device the device
+ * @param {Record<string, number>} reading its metrics
+ * @param {Date} at the instant
+ * @returns {Array<object>} the conditions
+ */
+export function conditionsFrom(device, reading, at) {
+  const out = [];
+  const type = sensorTypeById(device.type);
+
+  // Lighting is the one type that is not a single threshold: a burnt lamp is three
+  // signals agreeing, which is what lets the dispatch name the part instead of sending
+  // someone to look.
+  if (device.type === 'light-presence') {
+    const state = classifyLighting({
+      scheduledOn: scheduledLit(at, device.kind),
+      expectedLux: reading.expected_lux,
+      lux: reading.lux,
+      watts: reading.watts,
+      expectedWatts: device.ratedW * 0.04,
+    });
+    if (state !== 'NORMAL') {
+      out.push({
+        metric: 'lux',
+        value: reading.lux,
+        unit: 'lx',
+        severity: 'WARNING',
+        state,
+        // A BURNT LAMP DRAWS NOTHING; A FAILED DRIVER KEEPS DRAWING. These two summaries
+        // were originally swapped, which reads plausibly and orders the wrong part.
+        summary: state === 'LAMP_FAULT'
+          ? `Lamp failed — ${reading.lux.toFixed(0)} lx against `
+            + `${reading.expected_lux.toFixed(0)} lx scheduled, drawing under `
+            + `${(DRAW_DEAD_FRACTION * 100).toFixed(0)}% of normal`
+          : `Luminaire fault — ${reading.lux.toFixed(0)} lx against `
+            + `${reading.expected_lux.toFixed(0)} lx scheduled while still drawing current`,
+        basis: 'Lamp-versus-driver discrimination, src/data/thresholds.js',
+      });
+    }
+    return out;
+  }
+
+  if (type.kind === 'discrete') return out;
+
+  for (const metric of metricsFor(device.type)) {
+    const value = reading[metric];
+    if (value === undefined) continue;
+    let t;
+    try {
+      t = thresholdsFor(device.type, {
+        metric,
+        ratedW: device.ratedW,
+        capacity: device.capacity ?? 30,
+      });
+    } catch {
+      // A metric with no threshold is informational — a temperature that is merely warm
+      // is not a condition, and inventing a limit for it would be inventing a number.
+      continue;
+    }
+    const severity = classify(value, t);
+    if (severity === 'NORMAL') continue;
+    out.push({
+      metric,
+      value,
+      unit: t.unit,
+      severity,
+      threshold: severity === 'CRITICAL' ? t.alarm : t.warn,
+      summary: `${metric.replace(/_/g, ' ')} ${value.toFixed(t.dp)} ${t.unit} `
+        + `against ${severity === 'CRITICAL' ? t.alarm : t.warn} ${t.unit}`,
+      basis: t.basis,
+    });
+  }
+  return out;
+}
+
+/**
+ * How many consecutive breaching reports a metric needs before it becomes a condition.
+ *
+ * Two, unless `thresholds.js` states a sustain period for that metric, in which case the
+ * period is converted into reports at the configured reporting interval.
+ *
+ * **COUNTED IN REPORTS, FOR THE SAME REASON STALENESS IS.** The demo clock runs at sixty
+ * times real time; a rule expressed in elapsed milliseconds would debounce differently in
+ * a rehearsal than in delivery, and the delivered behaviour is the one being sold.
+ *
+ * This is not a demo convenience. An alarm engine with no debounce raises a condition
+ * every time noise touches a limit, and a facilities manager learns within a week to
+ * ignore the screen. Requiring the reading to repeat is what makes an alert worth walking
+ * to.
+ */
+const DEFAULT_SUSTAIN_REPORTS = 2;
+
+/**
+ * How many reports a metric must breach for before it is raised.
+ * @param {string} typeId the sensor type
+ * @param {string} metric the metric
+ * @param {number} intervalMs the reporting interval
+ * @returns {number} the report count
+ */
+function sustainReports(typeId, metric, intervalMs) {
+  const ms = SUSTAIN_MS[`${typeId}:${metric}`];
+  if (ms === undefined) return DEFAULT_SUSTAIN_REPORTS;
+  return Math.max(1, Math.ceil(ms / intervalMs));
+}
+
+/** How many samples of history each device keeps. Enough for a sparkline; no more. */
+const WINDOW = 24;
+
+/**
+ * Creates the simulation.
+ *
+ * @param {object} options options
+ * @param {ReadonlyArray<string>} options.campusIds which campuses to simulate
+ * @param {number} options.seed the run seed
+ * @param {ReadonlyArray<object>} [options.deviations] scenario deviations, by device id
+ * @param {number} [options.intervalMs] the reporting interval, for the sustain rule
+ * @returns {object} the engine
+ */
+export function createEngine({
+  campusIds, seed, deviations = [], intervalMs = 600_000,
+}) {
+  /** @type {Map<string, object>} */
+  const byDevice = new Map();
+  /** @type {Map<string, object>} */
+  const registries = new Map();
+  /** @type {Map<string, object>} */
+  const streams = new Map();
+
+  for (const campusId of campusIds) {
+    const registry = registryFor(campusId, seed);
+    registries.set(campusId, registry);
+    // Each campus draws from its OWN stream, so the order campuses are ticked in cannot
+    // affect any campus's readings.
+    streams.set(campusId, streamFor(`${campusId}:telemetry`, seed));
+    for (const device of registry.devices) {
+      // KEYED BY TOPIC, NOT BY DEVICE ID. A device id is unique within its school by
+      // design — `b3-01-corridor-light-presence` exists at dozens of campuses — so a map
+      // keyed by id silently merges them, and a scenario aimed at one washroom fires at
+      // every school that happens to have a washroom in the same position. The topic is
+      // the only globally unique identifier in this system, which is precisely what the
+      // topic contract exists to guarantee.
+      byDevice.set(device.topic, {
+        device,
+        missedReports: 0,
+        history: [],
+        last: null,
+        // Consecutive breaching reports, per metric. See DEFAULT_SUSTAIN_REPORTS.
+        breaches: new Map(),
+      });
+    }
+  }
+
+  /** @type {Map<string, object>} */
+  const deviationByDevice = new Map(deviations.map((d) => [d.topic, d]));
+
+  let ticks = 0;
+
+  return {
+    registries,
+
+    /** @returns {number} how many ticks have run */
+    ticks: () => ticks,
+
+    /** @returns {Map<string, object>} the device states */
+    devices: () => byDevice,
+
+    /**
+     * Applies a scenario's deviations mid-run, so a presenter can re-fire one.
+     * @param {ReadonlyArray<object>} next the deviations
+     * @returns {void}
+     */
+    apply(next) {
+      for (const d of next) deviationByDevice.set(d.topic, d);
+    },
+
+    /**
+     * Advances the simulation by one reporting interval.
+     *
+     * @param {Date} at the demo instant
+     * @returns {Array<object>} every condition currently raised
+     */
+    tick(at) {
+      ticks += 1;
+      /** @type {Array<object>} */
+      const conditions = [];
+
+      for (const [campusId, registry] of registries) {
+        const rng = streams.get(campusId);
+        const campus = campusById(campusId);
+
+        for (const device of registry.devices) {
+          const state = byDevice.get(device.topic);
+          const deviation = deviationByDevice.get(device.topic);
+
+          // ---- DoD 3 ----------------------------------------------------------
+          // A silenced device produces NO READING. There is deliberately no `else`
+          // branch here that could emit a placeholder value: the only way to get a
+          // number out of this loop is to actually report one.
+          if (deviation?.silenced) {
+            state.missedReports += 1;
+            continue;
+          }
+
+          state.missedReports = 0;
+          const reading = readingFor(device, at, rng, deviation);
+          state.last = reading;
+          state.history.push(reading);
+          if (state.history.length > WINDOW) state.history.shift();
+
+          const breaching = new Set();
+          for (const c of conditionsFrom(device, reading, at)) {
+            // --- the sustain rule ------------------------------------------
+            // A single report touching a limit is noise. The condition is raised when the
+            // reading REPEATS, which is what separates a sensor twitching against a
+            // threshold from a room that is actually in trouble.
+            breaching.add(c.metric);
+            const runs = (state.breaches.get(c.metric) ?? 0) + 1;
+            state.breaches.set(c.metric, runs);
+            if (runs < sustainReports(device.type, c.metric, intervalMs)) continue;
+
+            const room = registry.rooms.find((r) => r.id === device.roomId);
+            conditions.push({
+              id: `${device.topic}:${c.metric}`,
+              kind: CONDITION_KIND[device.type] ?? device.type,
+              severity: c.severity,
+              campusId,
+              schoolName: campus.name,
+              roomId: device.roomId,
+              location: room ? room.label : device.roomId,
+              summary: c.summary,
+              metric: c.metric,
+              value: c.value,
+              unit: c.unit,
+              threshold: c.threshold ?? null,
+              basis: c.basis,
+              stale: false,
+              acknowledged: false,
+              // NO ASSIGNEE, NO TRADE, NO PARTS, NO DUE TIME. DoD 4: a condition is a
+              // threshold crossing. A work order is a different entity with a different
+              // lifecycle, and it arrives in the next change.
+            });
+          }
+
+          // One clean report and the count starts again. A metric that oscillates across
+          // a limit never sustains, which is the behaviour being bought.
+          for (const metric of state.breaches.keys()) {
+            if (!breaching.has(metric)) state.breaches.delete(metric);
+          }
+        }
+
+        // ---- staleness, counted in reports -------------------------------------
+        for (const device of registry.devices) {
+          const state = byDevice.get(device.topic);
+          const type = sensorTypeById(device.type);
+          if (state.missedReports < type.staleAfterMissed) continue;
+          const room = registry.rooms.find((r) => r.id === device.roomId);
+          conditions.push({
+            id: `${device.topic}:stale`,
+            kind: 'sensor-stale',
+            severity: 'CRITICAL',
+            campusId,
+            schoolName: campus.name,
+            roomId: device.roomId,
+            location: room ? room.label : device.roomId,
+            summary: `No report for ${state.missedReports} consecutive intervals — `
+              + 'reading unknown, not zero',
+            metric: null,
+            // EXPLICITLY NULL. The last known value is not shown beside a stale sensor,
+            // because a number on screen is read as a measurement however it is labelled.
+            value: null,
+            unit: null,
+            threshold: null,
+            basis: 'DoD 3 — staleness counted in missed reports, never elapsed time',
+            stale: true,
+            acknowledged: false,
+          });
+        }
+      }
+
+      return conditions;
+    },
+  };
+}

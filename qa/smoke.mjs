@@ -6,10 +6,16 @@
  * five things a presenter would notice within ten seconds of the room going quiet.
  *
  *   1. the shell boots at all
- *   2. the band renders its QUIET state in words, not as an empty strip
+ *   2. the band is CARRYING THE SCRIPTED FAULTS, and a stale sensor reads STALE with no
+ *      number beside it
  *   3. `T` cycles dark to light to system, and system resolves rather than going white
  *   4. every rail section is reachable from the keyboard
  *   5. the focus ring is actually visible, in both themes
+ *
+ * Check 2 used to assert the opposite — that the band was QUIET — because at the time
+ * nothing simulated anything. The quiet state is still covered, in `test/shell.test.js`
+ * against a DOM stub. What cannot be covered there is the thing the room actually sees:
+ * an application that boots with three real faults already on it.
  *
  * It is NOT wired into `npm run verify`, because it needs a browser binary and a dev
  * server and a verify run that needs the network is a verify run people stop running.
@@ -116,19 +122,55 @@ async function main() {
     check('shell renders all five regions', missing.length === 0, missing.join(', '));
     check('no console errors on boot', consoleErrors.length === 0, consoleErrors.join(' | '));
 
-    // 2 — the band's quiet state is words, and the band holds its height.
+    // 2 — THE BAND IS ALREADY CARRYING THE MORNING'S FAULTS.
+    //
+    // The worst opening this demonstration could have is an empty portfolio at the moment
+    // of highest attention, so the simulation runs the hour before 07:00 at composition
+    // and the room's first sight of the screen is three real conditions.
     const band = await page.evaluate(() => {
       const el = document.querySelector('.alert-band');
-      const quiet = el?.querySelector('.alert-band__quiet');
+      const chips = [...el?.querySelectorAll('.alert-chip') ?? []];
       return {
         state: el?.getAttribute('data-state') ?? '',
-        text: quiet?.textContent?.trim() ?? '',
         height: el ? Math.round(el.getBoundingClientRect().height) : 0,
+        count: el?.querySelector('.alert-band__count')?.textContent?.trim() ?? '',
+        chips: chips.map((c) => ({
+          severity: c.getAttribute('data-severity') ?? '',
+          stale: c.getAttribute('data-stale') === 'true',
+          word: c.querySelector('.alert-chip__severity')?.textContent?.trim() ?? '',
+          text: c.textContent ?? '',
+        })),
       };
     });
-    check('band is in its quiet state', band.state === 'quiet', band.state);
-    check('quiet state says so in words', band.text.length > 10, band.text);
-    check('band holds reserved height while quiet', band.height >= 40, `${band.height}px`);
+    check('band is active at boot, not quiet', band.state === 'active', band.state);
+    check('band holds its reserved height', band.height >= 40, `${band.height}px`);
+    check('band states how many conditions are active', /\d+\s+ACTIVE/.test(band.count), band.count);
+    check('scripted faults are on screen at boot', band.chips.length >= 3, `${band.chips.length} chips`);
+
+    // DoD 5 — the severity is a WORD on every chip, not only a colour.
+    check(
+      'every chip states its severity in words',
+      band.chips.length > 0 && band.chips.every((c) => /^(CRITICAL|WARNING|NORMAL|STALE)$/.test(c.word)),
+      band.chips.map((c) => c.word).join(', '),
+    );
+
+    // DoD 3 — the one that matters most. A silent sensor reads STALE, and there is no
+    // number beside it, because a number on screen is read as a measurement however it
+    // is labelled.
+    const staleChip = band.chips.find((c) => c.stale);
+    check('a stale sensor is on the band at boot', !!staleChip, staleChip ? staleChip.text.trim() : 'none');
+    check(
+      'the stale chip says STALE rather than a severity',
+      staleChip?.word === 'STALE',
+      staleChip?.word ?? '',
+    );
+    check(
+      'the stale chip shows no measurement beside it',
+      // No value carrying a unit. The summary may count missed REPORTS — that is the
+      // point of DoD 3 — but it must never show ppm, lux, litres or degrees.
+      !!staleChip && !/\d[\d.,]*\s*(ppm|lx|L\/min|%RH|°C|W\b|mm\/s)/.test(staleChip.text),
+      staleChip ? staleChip.text.trim() : '',
+    );
 
     // 3 — the disclosure is on screen without being asked for.
     const disclosure = await page.textContent('.status-field--disclosure');

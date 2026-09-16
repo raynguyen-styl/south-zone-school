@@ -138,11 +138,34 @@
   text-decoration: underline;
 }
 
+/* ONE ROW, ALWAYS, UNTIL THE READER ASKS FOR MORE.
+ *
+ * The band's height is a grid row of a fixed size, so chips that wrap onto a second line
+ * are simply cut off — and because the band is ordered worst-first, the chip being cut in
+ * half was the STALE one. That is the single most important chip in this pitch.
+ *
+ * So collapsed, the chips share the width and the summary ellipsises; expanded, they wrap
+ * and the band scrolls internally. Neither state can push the view down. */
 .alert-band__chips {
   display: flex;
   gap: var(--space-2);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-height: 0;
+}
+
+.alert-band[data-expanded='true'] .alert-band__chips {
+  flex-wrap: wrap;
+}
+
+.alert-band__chips > .alert-chip {
+  /* Equal shares of the row, and allowed to shrink below their content width — without
+   * min-width:0 a flex item refuses to go under its longest word and overflows instead. */
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.alert-band[data-expanded='true'] .alert-band__chips > .alert-chip {
+  flex: 0 1 auto;
 }
 
 /* --- severity, everywhere --------------------------------------------------

@@ -13,7 +13,7 @@
     "lint:topics": "node qa/topic-contract.mjs",
     "lint:topic-literals": "node qa/no-topic-literals.mjs",
     "lint:cameras": "node qa/no-camera-types.mjs",
-    "verify": "npm run lint:undef && npm run lint:topics && npm run lint:topic-literals && npm run lint:cameras && npm run lint:colours && npm run lint:clock && npm run lint:contrast && npm run lint:roster && npm run lint:campus-literals && npm run test",
+    "verify": "npm run lint:undef && npm run lint:topics && npm run lint:topic-literals && npm run lint:cameras && npm run lint:colours && npm run lint:clock && npm run lint:contrast && npm run lint:roster && npm run lint:campus-literals && npm run lint:registry && npm run lint:determinism && npm run test",
     "docs:cp1": "node scripts/cp1-taxonomy-sheet.mjs",
     "lint:colours": "node qa/no-colour-literals.mjs",
     "lint:clock": "node qa/no-wall-clock.mjs",
@@ -22,7 +22,9 @@
     "smoke": "node qa/smoke.mjs",
     "verify:built": "npm run build && npm run lint:disclosure",
     "lint:roster": "node qa/roster-validity.mjs",
-    "lint:campus-literals": "node qa/no-campus-literals.mjs"
+    "lint:campus-literals": "node qa/no-campus-literals.mjs",
+    "lint:registry": "node qa/registry-validity.mjs",
+    "lint:determinism": "node qa/determinism.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

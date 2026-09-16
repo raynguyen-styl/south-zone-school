@@ -191,6 +191,9 @@ export function createAlertBand(mount, { onActivate } = {}) {
   function renderActive() {
     mount.replaceChildren();
     mount.dataset.state = 'active';
+    // Read by the stylesheet: collapsed the chips share one row, expanded they wrap and
+    // the band scrolls. The band's height is a fixed grid row either way.
+    mount.dataset.expanded = String(expanded);
 
     const counts = summarise(current);
     const head = document.createElement('div');
