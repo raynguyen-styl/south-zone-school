@@ -1213,3 +1213,239 @@
 .sparkline__now {
   fill: var(--accent);
 }
+
+/* --- buttons ---------------------------------------------------------------
+ *
+ * There was no button in this codebase until now, because nothing before this change
+ * asked a person to do anything. Two weights: quiet for the ordinary lifecycle steps,
+ * primary for the one press that creates a record.
+ */
+
+.btn {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.btn:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* Disabled states a REASON, in its label — "Work order open", not a greyed-out mystery. */
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.btn--primary:hover {
+  filter: brightness(1.08);
+}
+
+/* --- acknowledging ---------------------------------------------------------- */
+
+.condition-row {
+  grid-template-areas:
+    'word summary'
+    'word basis'
+    'word actions';
+}
+
+.condition-row__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* "ACKNOWLEDGED … still active". The second half is the point: acknowledging is a
+   statement that somebody has seen it, not that anything has been fixed. */
+.condition-row__ack {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.condition-row[data-acknowledged='true'] {
+  opacity: 0.92;
+}
+
+/* --- the work order proposal ------------------------------------------------ */
+
+.proposal {
+  grid-area: actions;
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.proposal__head {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.proposal__detail {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
+
+.proposal__note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+}
+
+.proposal__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* --- work orders ------------------------------------------------------------
+ *
+ * DELIBERATELY UNLIKE A CONDITION ROW. A condition carries a severity bar down its left
+ * edge and a citation; a job is a card with an id, a crew and a due time. An evaluator
+ * should be able to tell the two apart across the room, before reading a word. DoD 4.
+ */
+
+.work-orders {
+  display: block;
+}
+
+.work-orders__list {
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.work-order {
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.work-order__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.work-order__id {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+}
+
+/* THE WORD, ALWAYS. A projector flattens these tints; the status must survive it. */
+.work-order__status {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.work-order[data-status='OPEN'] .work-order__status {
+  color: var(--accent);
+}
+
+.work-order[data-status='IN_PROGRESS'] .work-order__status {
+  color: var(--status-warn);
+}
+
+.work-order[data-status='CLOSED'] {
+  opacity: 0.7;
+}
+
+.work-order[data-status='CLOSED'] .work-order__status {
+  color: var(--status-ok);
+}
+
+.work-order[data-overdue='true'] {
+  border-color: var(--status-warn);
+}
+
+.work-order__summary {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+}
+
+.work-order__trade {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.work-order__parts,
+.work-order__due {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.work-order[data-overdue='true'] .work-order__due {
+  color: var(--status-warn);
+}
+
+/* "Closing this job does not clear it." The sentence is the product argument. */
+.work-order__from,
+.work-order__scripted {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  border-inline-start: 2px solid var(--border-strong);
+  padding-inline-start: var(--space-2);
+  line-height: var(--leading-normal);
+}
+
+.work-order__trail {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.work-order__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* --- the campus's second count ---------------------------------------------- */
+
+.twin__job-count {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}

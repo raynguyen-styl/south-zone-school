@@ -428,6 +428,205 @@ async function main() {
       `${held.before} -> ${held.after}`,
     );
 
+    // 9 — DoD 4, WALKED. The two lifecycles, on one screen, in three presses.
+    //
+    // This is the check a technical evaluator would run themselves, so it runs here every
+    // build. The room on screen is the one with the SILENT sensor, which makes the point
+    // twice: acknowledging a no-report alarm does not make the device report, and closing
+    // the job raised against it does not clear the alarm either.
+    const statusFields = async () => page.evaluate(() => Object.fromEntries(
+      [...document.querySelectorAll('.status-field')].map((f) => [
+        f.querySelector('.status-field__label')?.textContent?.trim() ?? 'disclosure',
+        f.querySelector('.status-field__value')?.textContent?.trim() ?? '',
+      ]),
+    ));
+
+    const atBoot = await statusFields();
+    check(
+      'conditions and work orders are two separate status fields',
+      'Conditions' in atBoot && 'Work orders' in atBoot,
+      Object.keys(atBoot).join(' | '),
+    );
+    check(
+      'the demonstration opens with work already in progress',
+      /\d+ open/.test(atBoot['Work orders'] ?? ''),
+      atBoot['Work orders'] ?? 'missing',
+    );
+    check(
+      'the two counts are never summed',
+      (atBoot['Work orders'] ?? '').match(/\d+/)?.[0]
+        !== (atBoot.Conditions ?? '').match(/\d+/)?.[0],
+      `${atBoot.Conditions} / ${atBoot['Work orders']}`,
+    );
+
+    // ---- acknowledge -------------------------------------------------------
+    const ackBefore = await page.evaluate(() => ({
+      chips: document.querySelectorAll('.alert-chip').length,
+      conditions: document.querySelectorAll('.condition-row').length,
+      buttons: document.querySelectorAll('.condition-row [data-action="acknowledge"]').length,
+    }));
+    check(
+      'a condition can be acknowledged from where the evidence is',
+      ackBefore.buttons > 0,
+      `${ackBefore.buttons} acknowledge buttons on ${ackBefore.conditions} conditions`,
+    );
+
+    await page.click('.condition-row [data-action="acknowledge"]');
+    await page.waitForSelector('.condition-row__ack', { timeout: 3000 });
+    const afterAck = await statusFields();
+    const ackRow = await page.evaluate(() => ({
+      text: document.querySelector('.condition-row__ack')?.textContent?.trim() ?? '',
+      chips: document.querySelectorAll('.alert-chip').length,
+      stillSevere: document.querySelectorAll('.condition-row[data-severity]').length,
+      staleValue: [...document.querySelectorAll('.device-row__value')]
+        .map((v) => v.textContent?.trim() ?? '')
+        .filter((v) => v === 'STALE').length,
+    }));
+
+    check(
+      'acknowledging records a role and a demo instant',
+      /by \w/.test(ackRow.text) && /\d\d:\d\d/.test(ackRow.text),
+      ackRow.text,
+    );
+    check(
+      'and says on screen that the alarm is still active',
+      /still active/i.test(ackRow.text),
+      ackRow.text,
+    );
+    check(
+      'the acknowledged alarm stays on the band and stays counted',
+      ackRow.chips === ackBefore.chips
+        && (afterAck.Conditions ?? '').split('active')[0]
+          === (atBoot.Conditions ?? '').split('active')[0],
+      `${atBoot.Conditions} -> ${afterAck.Conditions}`,
+    );
+    check(
+      'the unacknowledged count falls and the active count does not',
+      afterAck.Conditions !== atBoot.Conditions,
+      `${atBoot.Conditions} -> ${afterAck.Conditions}`,
+    );
+    check(
+      'acknowledging a no-report alarm does not make the device report',
+      ackRow.staleValue >= 1,
+      `${ackRow.staleValue} devices still showing STALE`,
+    );
+
+    // ---- raise, with a confirmation ---------------------------------------
+    await page.click('.condition-row [data-action="raise"]');
+    await page.waitForSelector('.proposal', { timeout: 3000 });
+    const proposal = await page.evaluate(() => ({
+      detail: document.querySelector('.proposal__detail')?.textContent?.trim() ?? '',
+      note: document.querySelector('.proposal__note')?.textContent?.trim() ?? '',
+      jobs: document.querySelectorAll('.work-order').length,
+    }));
+    check(
+      'raising a job proposes a trade and parts rather than dispatching',
+      proposal.detail.length > 10 && /confirm/i.test(proposal.note),
+      proposal.detail,
+    );
+    check(
+      'and nothing is raised until it is confirmed',
+      proposal.jobs === 0,
+      `${proposal.jobs} work orders before confirming`,
+    );
+
+    await page.click('[data-action="confirm-raise"]');
+    await page.waitForSelector('.work-order', { timeout: 3000 });
+    const job = await page.evaluate(() => {
+      const w = document.querySelector('.work-order');
+      const text = (cls) => w?.querySelector(cls)?.textContent?.trim() ?? '';
+      return {
+        status: w?.getAttribute('data-status') ?? '',
+        trade: text('.work-order__trade'),
+        parts: text('.work-order__parts'),
+        due: text('.work-order__due'),
+        from: text('.work-order__from'),
+        // A JOB CARRIES NO MEASUREMENT. If a severity word ever appears inside a work
+        // order card, the two entities have started merging on screen. DoD 4.
+        severityWords: w?.querySelectorAll('.severity__word').length ?? 0,
+        actions: [...(w?.querySelectorAll('.work-order__actions .btn') ?? [])]
+          .map((b) => b.textContent?.trim() ?? ''),
+      };
+    });
+
+    check('a raised job states its status as a word', job.status.length > 0, job.status);
+    check(
+      'a job carries a trade and a crew',
+      /·/.test(job.trade) && job.trade.length > 10,
+      job.trade,
+    );
+    check('a job carries a parts list', job.parts.length > 3, job.parts);
+    check('a job carries a due time', /\d\d:\d\d/.test(job.due), job.due);
+    check(
+      'a job carries no severity — it is a task, not a reading',
+      job.severityWords === 0,
+      `${job.severityWords} severity words inside the work order card`,
+    );
+    check(
+      'a job says that closing it will not clear the alarm',
+      /does not clear/i.test(job.from),
+      job.from,
+    );
+
+    // ---- close, and watch the alarm outlive it -----------------------------
+    const beforeClose = await page.evaluate(() => ({
+      conditions: [...document.querySelectorAll('.condition-row')]
+        .map((r) => `${r.dataset.id}:${r.dataset.severity}:${r.dataset.acknowledged ?? '-'}`)
+        .join('|'),
+      chips: document.querySelectorAll('.alert-chip').length,
+    }));
+    const beforeCloseStatus = await statusFields();
+
+    const PAST = { Assign: 'assigned', Start: 'started', Close: 'closed' };
+    for (const label of ['Assign', 'Start', 'Close']) {
+      // eslint-disable-next-line no-await-in-loop
+      const pressed = await page.evaluate((want) => {
+        const b = [...document.querySelectorAll('.work-order__actions .btn')]
+          .find((x) => x.textContent?.trim() === want);
+        if (!b) return false;
+        b.click();
+        return true;
+      }, label);
+      check(`a job can be ${PAST[label]}`, pressed, label);
+      // eslint-disable-next-line no-await-in-loop
+      await page.waitForFunction(
+        (want) => document.querySelector('.work-order')?.dataset.status === want,
+        label === 'Assign' ? 'ASSIGNED' : (label === 'Start' ? 'IN_PROGRESS' : 'CLOSED'),
+        { timeout: 3000 },
+      );
+    }
+
+    const afterClose = await page.evaluate(() => ({
+      conditions: [...document.querySelectorAll('.condition-row')]
+        .map((r) => `${r.dataset.id}:${r.dataset.severity}:${r.dataset.acknowledged ?? '-'}`)
+        .join('|'),
+      chips: document.querySelectorAll('.alert-chip').length,
+      job: document.querySelector('.work-order')?.dataset.status ?? '',
+      staleValue: [...document.querySelectorAll('.device-row__value')]
+        .map((v) => v.textContent?.trim() ?? '')
+        .filter((v) => v === 'STALE').length,
+    }));
+    const afterCloseStatus = await statusFields();
+
+    check('the job closes', afterClose.job === 'CLOSED', afterClose.job);
+    // ---- THE CHECK THIS WHOLE SECTION EXISTS FOR --------------------------
+    check(
+      'closing a work order does not move its alarm',
+      afterClose.conditions === beforeClose.conditions
+        && afterClose.chips === beforeClose.chips,
+      `${beforeClose.conditions} -> ${afterClose.conditions}`,
+    );
+    check(
+      'and the active condition count is unchanged',
+      afterCloseStatus.Conditions === beforeCloseStatus.Conditions,
+      `${beforeCloseStatus.Conditions} -> ${afterCloseStatus.Conditions}`,
+    );
+    check(
+      'and the sensor is still silent — the work did not make it report',
+      afterClose.staleValue >= 1,
+      `${afterClose.staleValue} devices still showing STALE`,
+    );
+
     // A second campus, opened from the portfolio, on the SAME code. DoD 2.
     await page.click('.rail__item[data-section="portfolio"]');
     await page.waitForSelector('.portfolio__row', { timeout: 5000 });

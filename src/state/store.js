@@ -22,6 +22,9 @@ import {
   deviceThing, facilityThing, rollUpFacility, rollUpRoom, roomThing, STALE, STATUS_ORDER,
 } from '../data/twin.js';
 import { orderConditions } from '../ui/alertBand.js';
+import { createAlarms } from './alarms.js';
+import { createWorkOrders, isOpen } from './workOrders.js';
+import { proposalFor } from '../data/dispatch.js';
 
 /**
  * The metric a device's reading is judged on.
@@ -109,6 +112,12 @@ export function createStore({ engine }) {
   /** @type {Map<string, object>} */
   const campusStatus = new Map();
 
+  // TWO LEDGERS, SIDE BY SIDE, THAT NEVER WRITE TO EACH OTHER. The store is the only
+  // place both are visible, and even here nothing reads one to decide something about
+  // the other. DoD 4.
+  const alarms = createAlarms();
+  const workOrders = createWorkOrders();
+
   /**
    * Rebuilds the derived view of the estate from the engine's device states.
    *
@@ -179,8 +188,44 @@ export function createStore({ engine }) {
         lat: campus.lat,
         lng: campus.lng,
       });
-      campusStatus.set(campusId, rollUpFacility(facility, roomThings));
+      const rolled = rollUpFacility(facility, roomThings);
+      // `openWorkOrders` has been declared on a facility twin since the taxonomy change
+      // and nothing has ever set it. It is set HERE, beside the device counts and never
+      // folded into `status`: a campus with three open jobs and no live alarm is within
+      // thresholds, and saying otherwise would make the portfolio ranking disagree with
+      // a physical walk-through. DoD 6.
+      rolled.features.openWorkOrders = workOrders
+        .forCampus(campusId).filter(isOpen).length;
+      campusStatus.set(campusId, rolled);
     }
+  }
+
+  /**
+   * A condition with its alarm lifecycle attached.
+   *
+   * **THE CONDITION IS NOT MUTATED.** The engine rebuilds its conditions every tick and
+   * must stay pure; the alarm is a separate record that happens to share an id. This
+   * copies, so a view can read `acknowledged` without anything having been written back
+   * into the simulation.
+   *
+   * @param {object} c the condition
+   * @returns {object} the condition plus its alarm
+   */
+  function withAlarm(c) {
+    const alarm = alarms.byId(c.id);
+    return {
+      ...c,
+      alarmStatus: alarm ? alarm.status : null,
+      acknowledged: alarm ? alarm.status === 'ACKNOWLEDGED' : false,
+      acknowledgedBy: alarm ? alarm.acknowledgedBy : null,
+      acknowledgedAt: alarm ? alarm.acknowledgedAt : null,
+      history: alarm ? alarm.history : [],
+      // Whether a job already exists for this alarm — so the interface can say "raised"
+      // rather than letting a presenter stack five identical jobs against one leak. It is
+      // a QUESTION the store asks the work order ledger, not a field on the alarm.
+      hasWorkOrder: workOrders.hasOpenFor(c.id),
+      proposal: proposalFor(c.kind),
+    };
   }
 
   return {
@@ -192,6 +237,13 @@ export function createStore({ engine }) {
      */
     tick(at) {
       conditions = orderConditions(engine.tick(at));
+      // The alarm ledger is reconciled against what the engine is reporting NOW. This is
+      // the only writer of ACTIVE and CLEARED in the whole application, and it is the
+      // reason an acknowledgement survives a tick that rebuilt every condition.
+      alarms.sync(conditions, at.getTime());
+      // NOTHING HERE TOUCHES THE WORK ORDER LEDGER. A rule engine that raises jobs is a
+      // rule engine that dispatches technicians off a threshold crossing;
+      // `qa/no-conflation.mjs` runs a simulated day to prove this line stays absent.
       derive();
     },
 
@@ -342,9 +394,12 @@ export function createStore({ engine }) {
         devices,
         status: worst,
         stale: devices.filter((d) => !d.reporting).length,
-        conditions: conditions.filter(
-          (c) => c.roomId === roomId && c.campusId === campusId,
-        ),
+        conditions: conditions
+          .filter((c) => c.roomId === roomId && c.campusId === campusId)
+          .map(withAlarm),
+        // A SEPARATE LIST, NEVER MERGED INTO THE ONE ABOVE. The room panel draws them as
+        // two sections for the same reason they are two fields here.
+        workOrders: workOrders.forRoom(campusId, roomId),
       };
     },
 
@@ -366,8 +421,110 @@ export function createStore({ engine }) {
       return room ? { blockId: room.blockId, level: room.level } : null;
     },
 
-    /** @returns {Array<object>} the ordered conditions */
-    conditions: () => conditions,
+    /**
+     * The ordered conditions, each carrying its alarm lifecycle.
+     * @returns {Array<object>} the conditions
+     */
+    conditions: () => conditions.map(withAlarm),
+
+    // ---- the alarm lifecycle ------------------------------------------------
+    // NOTE WHAT IS NOT HERE. There is no `clearAlarm`. An alarm clears when the rule
+    // engine stops reporting its condition and by no other route, which is why the ledger
+    // exposes no such operation for this pass-through to forward. DoD 4.
+
+    /**
+     * Records that an operator has seen an alarm.
+     *
+     * @param {string} id the alarm
+     * @param {object} options options
+     * @param {string} options.actor an operational ROLE
+     * @param {Date} options.at the demo instant
+     * @returns {object|null} the alarm
+     */
+    acknowledge(id, { actor, at }) {
+      return alarms.acknowledge(id, { actor, at: at.getTime() });
+    },
+
+    /** @returns {{active: number, unacknowledged: number, cleared: number}} alarm counts */
+    alarmCounts: () => alarms.counts(),
+
+    /**
+     * One alarm's record, for an audit trail on screen.
+     * @param {string} id the alarm
+     * @returns {object|null} the alarm
+     */
+    alarm: (id) => alarms.byId(id),
+
+    // ---- the work order lifecycle -------------------------------------------
+
+    /**
+     * Raises a job.
+     *
+     * **ONLY FROM AN OPERATOR ACTION.** Never from `tick`.
+     *
+     * @param {object} options options
+     * @param {string} options.campusId where
+     * @param {string} options.roomId where
+     * @param {string|null} [options.raisedFrom] the alarm, as provenance
+     * @param {string} options.trade which trade
+     * @param {string} options.priority which response target
+     * @param {ReadonlyArray<object>} [options.parts] the parts
+     * @param {string} options.actor the ROLE raising it
+     * @param {Date} options.at the demo instant
+     * @param {string} [options.summary] what the job is
+     * @param {boolean} [options.scripted] part of the demonstration scenario
+     * @returns {object} the work order
+     */
+    raiseWorkOrder({ at, ...rest }) {
+      const wo = workOrders.raise({ ...rest, at: at.getTime() });
+      // The campus roll-up carries an open-job count, so it has to be rebuilt now rather
+      // than waiting for the next tick — ten simulated minutes is a long time to stand in
+      // front of a room having pressed a button that did not change a number.
+      derive();
+      return wo;
+    },
+
+    /**
+     * Moves a job along its lifecycle. Touches no alarm, because it cannot.
+     *
+     * @param {string} id the job
+     * @param {string} status the next status
+     * @param {object} options options
+     * @param {string} options.actor the ROLE
+     * @param {Date} options.at the demo instant
+     * @param {string} [options.note] why
+     * @returns {object} the work order
+     */
+    advanceWorkOrder(id, status, { actor, at, note = '' }) {
+      const wo = workOrders.advance(id, status, { actor, at: at.getTime(), note });
+      derive();
+      return wo;
+    },
+
+    /**
+     * What a job may become next.
+     * @param {string} id the job
+     * @returns {ReadonlyArray<string>} the allowed next statuses
+     */
+    nextForWorkOrder: (id) => workOrders.nextFor(id),
+
+    /**
+     * Every job at a campus.
+     * @param {string} campusId the campus
+     * @returns {ReadonlyArray<object>} the jobs
+     */
+    workOrders: (campusId) => workOrders.forCampus(campusId),
+
+    /**
+     * How many jobs are open across the estate, and how many are late.
+     *
+     * **COUNTED SEPARATELY FROM ALARMS AND NEVER SUMMED WITH THEM.** An estate with three
+     * alarms and two jobs does not have five of anything.
+     *
+     * @param {Date} now the demo instant
+     * @returns {{open: number, overdue: number, closed: number}} the counts
+     */
+    workOrderCounts: (now) => workOrders.counts(now.getTime()),
 
     /**
      * Every campus, ranked by what needs attention.

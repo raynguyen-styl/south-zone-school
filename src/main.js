@@ -23,11 +23,12 @@ import './styles/components.css';
 import { DISCLOSURE, queryParam, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
 import {
-  CAMPUSES, COVERAGE, PILOT_CAMPUS_ID, rosterBounds,
+  CAMPUSES, COVERAGE, PILOT_CAMPUS_ID, rosterBounds, SCENARIO_HOSTS,
 } from './data/roster.js';
 import { createEngine } from './sim/engine.js';
 import { allDeviations } from './sim/scenarios.js';
 import { createStore } from './state/store.js';
+import { DEMO_ACTOR, NIGHT_ACTOR, proposalFor } from './data/dispatch.js';
 import { createCampusTwin } from './ui/campusTwin.js';
 import { createPortfolio } from './ui/portfolio.js';
 import { createShell } from './ui/shell.js';
@@ -78,6 +79,24 @@ function boot() {
   });
   const store = createStore({ engine });
 
+  // --- the one clock ---------------------------------------------------------
+  // Declared HERE, above everything that mounts, because a view now needs the demo
+  // instant to say whether a work order is late. Nothing below this file reads a clock;
+  // they are all handed `now()`.
+  const bootRealMs = Date.now();
+  const start = new Date(bootRealMs);
+  start.setHours(DEMO_START_HOUR, DEMO_START_MINUTE, 0, 0);
+  const demoStartMs = start.getTime();
+
+  /** @returns {Date} the current demo instant */
+  function now() {
+    return new Date(demoNow(
+      demoStartMs,
+      config.paused ? 0 : Date.now() - bootRealMs,
+      config.speed,
+    ));
+  }
+
   let section = resolveSection(config.section);
 
   /** @type {{update: () => void}|null} The view currently mounted, if it takes ticks. */
@@ -117,6 +136,56 @@ function boot() {
       url.searchParams.delete('room');
     }
     window.history.replaceState(null, '', url);
+  }
+
+  // --- the two lifecycles, driven from here ----------------------------------
+  //
+  // **NOTHING BELOW THIS FILE CALLS BOTH.** Each handler moves exactly one ledger and
+  // then redraws. That is DoD 4 expressed as composition rather than as a comment: there
+  // is no code path anywhere that acknowledges an alarm and touches a job, or closes a
+  // job and touches an alarm, because no module holds both and this one never pairs them.
+
+  /**
+   * Records that an operator has seen an alarm. It does not clear it.
+   * @param {string} alarmId the alarm
+   * @returns {void}
+   */
+  function acknowledge(alarmId) {
+    store.acknowledge(alarmId, { actor: DEMO_ACTOR, at: now() });
+    render();
+  }
+
+  /**
+   * Raises a job against a condition, from the proposal the operator just confirmed.
+   * @param {object} condition the condition
+   * @returns {void}
+   */
+  function raiseWorkOrder(condition) {
+    const proposal = proposalFor(condition.kind);
+    store.raiseWorkOrder({
+      campusId: condition.campusId,
+      roomId: condition.roomId,
+      // Provenance a person can follow back to the reading. Nothing resolves it.
+      raisedFrom: condition.id,
+      trade: proposal.trade,
+      priority: proposal.priority,
+      parts: proposal.parts,
+      summary: `${condition.location} — ${condition.summary}`,
+      actor: DEMO_ACTOR,
+      at: now(),
+    });
+    render();
+  }
+
+  /**
+   * Moves a job along its own lifecycle.
+   * @param {string} id the job
+   * @param {string} status the next status
+   * @returns {void}
+   */
+  function advanceWorkOrder(id, status) {
+    store.advanceWorkOrder(id, status, { actor: DEMO_ACTOR, at: now() });
+    render();
   }
 
   /**
@@ -188,6 +257,10 @@ function boot() {
           campusId: selection.campusId,
           seed: config.seed,
           roomId: selection.roomId,
+          now,
+          onAcknowledge: acknowledge,
+          onRaise: raiseWorkOrder,
+          onAdvance: advanceWorkOrder,
           onSelect: ({ roomId }) => {
             selection.roomId = roomId;
             syncUrl();
@@ -215,18 +288,46 @@ function boot() {
   shell.setSection(section);
   mountSection(section);
 
-  // --- the one clock and the one timer --------------------------------------
-  const bootRealMs = Date.now();
-  const start = new Date(bootRealMs);
-  start.setHours(DEMO_START_HOUR, DEMO_START_MINUTE, 0, 0);
-  const demoStartMs = start.getTime();
+  /**
+   * Raises the one job that already exists when the room sees the first screen.
+   *
+   * **THE BOARD IS NOT EMPTY AT THE MOMENT OF HIGHEST ATTENTION.** The burnt luminaires at
+   * Ang Mo Kio happened overnight and the night duty engineer raised a job against them;
+   * an empty work order list on the opening slide reads as a feature that does not work.
+   *
+   * It is also what makes DoD 4 demonstrable from a cold start: close this job in front of
+   * the room and the lamps are still dark, because closing a job has never cleared an
+   * alarm and cannot.
+   *
+   * RAISED THROUGH THE SAME `raise` THE BUTTON CALLS. A second path that only the demo
+   * uses is a second path that can diverge from the one being sold.
+   *
+   * @returns {void}
+   */
+  function openOvernightJob() {
+    const campusId = SCENARIO_HOSTS['burnt-lighting'];
+    const condition = store.conditions().find(
+      (c) => c.campusId === campusId && !c.stale,
+    );
+    if (!condition) return;
+    // `r` re-fires the scenarios mid-demo. Without this the board grows a duplicate job
+    // every time a presenter replays a moment they talked over.
+    if (condition.hasWorkOrder) return;
 
-  /** @returns {Date} the current demo instant */
-  const now = () => new Date(demoNow(
-    demoStartMs,
-    config.paused ? 0 : Date.now() - bootRealMs,
-    config.speed,
-  ));
+    const proposal = proposalFor(condition.kind);
+    store.raiseWorkOrder({
+      campusId,
+      roomId: condition.roomId,
+      raisedFrom: condition.id,
+      trade: proposal.trade,
+      priority: proposal.priority,
+      parts: proposal.parts,
+      summary: `${condition.location} — ${condition.summary}`,
+      actor: NIGHT_ACTOR,
+      at: new Date(demoStartMs - PRE_TICKS * config.intervalMs),
+      scripted: true,
+    });
+  }
 
   /**
    * Redraws the status bar and the alert band from the store.
@@ -236,6 +337,11 @@ function boot() {
     const at = now();
     const counts = store.conditions();
     const unacknowledged = counts.filter((c) => !c.acknowledged).length;
+    // TWO COUNTS, NEVER SUMMED. An estate with six alarms and three open jobs does not
+    // have nine of anything, and the two figures answer different people's questions:
+    // one an engineer's, one a supervisor's. DoD 4, stated in the one place that is on
+    // screen for the whole seven minutes.
+    const jobs = store.workOrderCounts(at);
     shell.setStatus({
       disclosure: DISCLOSURE,
       clock: formatDemoClock(at, config.speed, config.paused),
@@ -243,6 +349,10 @@ function boot() {
       conditions: counts.length === 0
         ? 'none active'
         : `${counts.length} active · ${unacknowledged} unacknowledged`,
+      workOrders: jobs.open === 0
+        // ZERO IS SUPPRESSED, NOT PRINTED.
+        ? 'none open'
+        : `${jobs.open} open${jobs.overdue > 0 ? ` · ${jobs.overdue} overdue` : ''}`,
       theme: themeLabel(theme.choice()),
     });
     shell.band.update(counts);
@@ -267,6 +377,7 @@ function boot() {
   for (let i = PRE_TICKS; i > 0; i -= 1) {
     store.tick(new Date(demoStartMs - i * config.intervalMs));
   }
+  openOvernightJob();
   render();
 
   // Telemetry arrives on the reporting interval, compressed by the demo multiplier. The
@@ -298,6 +409,7 @@ function boot() {
     // without reloading the page in front of the room.
     engine.apply(allDeviations(config.seed));
     store.tick(now());
+    openOvernightJob();
     render();
   });
 }

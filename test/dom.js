@@ -23,6 +23,9 @@ export function createElement(tag) {
     tagName: tag.toUpperCase(),
     className: '',
     textContent: '',
+    disabled: false,
+    hidden: false,
+    parentNode: null,
     type: '',
     title: '',
     href: '',
@@ -41,7 +44,39 @@ export function createElement(tag) {
     setAttribute(k, v) { el.attributes[k] = String(v); },
     getAttribute(k) { return k in el.attributes ? el.attributes[k] : null; },
     removeAttribute(k) { delete el.attributes[k]; },
-    append(...nodes) { el.children.push(...nodes); },
+    append(...nodes) {
+      for (const n of nodes) { if (n && typeof n === 'object') n.parentNode = el; }
+      el.children.push(...nodes);
+    },
+    /** Detaches this element from its parent, the way Element.remove does. */
+    remove() {
+      const parent = el.parentNode;
+      if (!parent) return;
+      parent.children = parent.children.filter((c) => c !== el);
+      el.parentNode = null;
+    },
+    /**
+     * The first descendant carrying a class. ONLY class selectors are supported — a stub
+     * that accepted a selector it cannot honour would send you looking for a bug that is
+     * not there.
+     * @param {string} selector a `.class` selector
+     * @returns {object|null} the match
+     */
+    querySelector(selector) {
+      if (!selector.startsWith('.')) {
+        throw new Error(`the test DOM only supports class selectors, not "${selector}"`);
+      }
+      const want = selector.slice(1);
+      const walkFrom = (node) => {
+        for (const c of node.children || []) {
+          if (String(c.className).split(/\s+/).includes(want)) return c;
+          const found = walkFrom(c);
+          if (found) return found;
+        }
+        return null;
+      };
+      return walkFrom(el);
+    },
     replaceChildren(...nodes) { el.children = [...nodes]; },
     addEventListener(type, fn) {
       (el.listeners[type] ||= []).push(fn);

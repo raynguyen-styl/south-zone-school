@@ -121,6 +121,10 @@ export function createShell(root, { zoneLine, onSection, onCondition }) {
   addStatusField('clock', 'Demo clock', 'mono');
   addStatusField('interval', 'Reporting', 'mono');
   addStatusField('conditions', 'Conditions', 'mono');
+  // A SEPARATE FIELD, BESIDE THE CONDITIONS AND NEVER FOLDED INTO IT. DoD 4: an alarm is
+  // a threshold crossing for an engineer, a work order is a task for a supervisor, and
+  // the top of every screen states both without ever adding them together.
+  addStatusField('workOrders', 'Work orders', 'mono');
   addStatusField('theme', 'Theme', 'theme');
 
   const skip = document.createElement('a');

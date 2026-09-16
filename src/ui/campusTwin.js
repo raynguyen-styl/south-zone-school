@@ -26,10 +26,15 @@ import { createRoomPanel } from './roomPanel.js';
  * @param {number} options.seed the run seed
  * @param {string|null} [options.roomId] a room to open on
  * @param {(selection: object) => void} [options.onSelect] when the selection changes
+ * @param {() => Date} options.now the demo instant, from the one module that holds a clock
+ * @param {(alarmId: string) => void} [options.onAcknowledge] acknowledge an alarm
+ * @param {(condition: object) => void} [options.onRaise] raise a job from a condition
+ * @param {(id: string, status: string) => void} [options.onAdvance] move a job along
  * @returns {{update: () => void, select: (roomId: string) => void}} the view
  */
 export function createCampusTwin(mount, {
   store, campusId, seed, roomId = null, onSelect,
+  now, onAcknowledge, onRaise, onAdvance,
 }) {
   mount.replaceChildren();
 
@@ -60,7 +65,13 @@ export function createCampusTwin(mount, {
   const statusCount = document.createElement('span');
   statusCount.className = 'twin__status-count mono';
 
-  status.append(statusWord, statusCount);
+  // A SECOND COUNT, NEVER FOLDED INTO THE FIRST. A campus with three open jobs and no
+  // live alarm is within thresholds; saying otherwise would make the portfolio's ranking
+  // disagree with what a person would find walking the school. DoD 4 and DoD 6.
+  const jobCount = document.createElement('span');
+  jobCount.className = 'twin__job-count mono';
+
+  status.append(statusWord, statusCount, jobCount);
   head.append(identity, status);
   root.append(head);
 
@@ -102,7 +113,7 @@ export function createCampusTwin(mount, {
     seed,
     onSelect: (id) => select(id),
   });
-  const panel = createRoomPanel(panelMount);
+  const panel = createRoomPanel(panelMount, { onAcknowledge, onRaise, onAdvance });
 
   const floors = plan.floors();
   let floorId = floors.length > 0 ? floors[0].id : null;
@@ -205,6 +216,13 @@ export function createCampusTwin(mount, {
       statusCount.textContent = stale > 0
         ? `${total - stale} of ${total} devices reporting`
         : `${total} devices reporting`;
+
+      // ZERO IS SUPPRESSED, NOT PRINTED. "0 open work orders" is noise on 45 of 48
+      // campuses; the empty state that matters is stated in the room panel instead.
+      const open = twin.features.openWorkOrders ?? 0;
+      jobCount.textContent = open === 0 ? ''
+        : `${open} open work order${open === 1 ? '' : 's'}`;
+      jobCount.hidden = open === 0;
     }
 
     for (const [id, b] of floorButtons) {
@@ -223,7 +241,10 @@ export function createCampusTwin(mount, {
     plan.show({
       floorId, rows, selectedRoom: selected, domain,
     });
-    panel.update(room);
+    panel.update(room, {
+      now: now ? now().getTime() : 0,
+      nextFor: (id) => store.nextForWorkOrder(id),
+    });
   }
 
   update();

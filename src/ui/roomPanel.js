@@ -20,6 +20,11 @@
  */
 
 import { createSparkline } from './sparkline.js';
+import { createWorkOrderPanel } from './workOrderPanel.js';
+import {
+  ACTOR_NOTE, priorityLabel, tradeLabel,
+} from '../data/dispatch.js';
+import { partsPhrase, duePhrase } from './workOrderPanel.js';
 
 /**
  * How a device's reporting state reads.
@@ -52,9 +57,13 @@ export function limitPhrase(d) {
  * Creates the room panel.
  *
  * @param {HTMLElement} mount where to render
- * @returns {{update: (room: object|null) => void}} the panel
+ * @param {object} [options] options
+ * @param {(alarmId: string) => void} [options.onAcknowledge] acknowledge an alarm
+ * @param {(condition: object) => void} [options.onRaise] raise a job from a condition
+ * @param {(id: string, status: string) => void} [options.onAdvance] move a job along
+ * @returns {{update: (room: object|null, context?: object) => void}} the panel
  */
-export function createRoomPanel(mount) {
+export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {}) {
   mount.replaceChildren();
   mount.classList.add('room-panel');
 
@@ -147,6 +156,13 @@ export function createRoomPanel(mount) {
 
   /**
    * Builds one condition row.
+   *
+   * **THE TWO CONTROLS ARE THE WHOLE OF DoD 4 ON ONE ROW.** `Acknowledge` says an
+   * engineer has seen it and changes nothing else — the row stays, the severity stays,
+   * the count stays. `Raise work order` opens a proposal that a human confirms. Neither
+   * of them can clear the condition, because the only thing that clears a condition is
+   * the reading coming back.
+   *
    * @param {object} c the condition
    * @returns {HTMLElement} the row
    */
@@ -154,7 +170,9 @@ export function createRoomPanel(mount) {
     const row = document.createElement('li');
     row.className = 'condition-row';
     row.dataset.severity = c.severity;
+    row.dataset.id = c.id;
     if (c.stale) row.dataset.stale = 'true';
+    if (c.acknowledged) row.dataset.acknowledged = 'true';
 
     const word = document.createElement('span');
     word.className = 'severity__word';
@@ -171,16 +189,126 @@ export function createRoomPanel(mount) {
     basis.textContent = c.basis;
 
     row.append(word, summary, basis);
+
+    const actions = document.createElement('div');
+    actions.className = 'condition-row__actions';
+
+    if (c.acknowledged) {
+      // THE AUDIT ENTRY, ON SCREEN. A role, a demo instant, and a sentence saying that a
+      // role is what this build records — there is no sign-in to ask for a person.
+      const ack = document.createElement('p');
+      ack.className = 'condition-row__ack';
+      ack.textContent = `ACKNOWLEDGED by ${c.acknowledgedBy} at `
+        + `${duePhrase(c.acknowledgedAt)} · still active`;
+      ack.title = ACTOR_NOTE;
+      actions.append(ack);
+    } else if (onAcknowledge) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn--quiet';
+      b.dataset.action = 'acknowledge';
+      b.textContent = 'Acknowledge';
+      // Says out loud what acknowledging does NOT do. A presenter should not have to
+      // explain it, and an evaluator should not have to assume it.
+      b.setAttribute(
+        'aria-label',
+        `Acknowledge this alarm. It stays active until the reading returns.`,
+      );
+      b.title = 'Records that it has been seen. It does not clear the alarm.';
+      b.addEventListener('click', () => onAcknowledge(c.id));
+      actions.append(b);
+    }
+
+    if (onRaise) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn--quiet';
+      b.dataset.action = 'raise';
+      b.disabled = Boolean(c.hasWorkOrder);
+      b.textContent = c.hasWorkOrder ? 'Work order open' : 'Raise work order';
+      b.setAttribute(
+        'aria-label',
+        c.hasWorkOrder
+          ? 'A work order is already open against this alarm'
+          : 'Raise a work order against this alarm',
+      );
+      if (!c.hasWorkOrder) b.addEventListener('click', () => proposeFor(row, c));
+      actions.append(b);
+    }
+
+    if (actions.children.length > 0) row.append(actions);
     return row;
   }
+
+  /**
+   * Shows what raising a job would propose, and asks.
+   *
+   * **A PROPOSAL, CONFIRMED BY A PERSON.** The mapping fills in the form; it does not send
+   * anybody anywhere. A rule engine that dispatches a technician off a threshold crossing
+   * is a different and much worse product than the one being sold, and this second press
+   * is where that distinction lives on screen.
+   *
+   * @param {HTMLElement} row the condition row
+   * @param {object} c the condition
+   * @returns {void}
+   */
+  function proposeFor(row, c) {
+    const existing = row.querySelector?.('.proposal');
+    if (existing) return;
+
+    const box = document.createElement('div');
+    box.className = 'proposal';
+
+    const head = document.createElement('p');
+    head.className = 'proposal__head';
+    head.textContent = 'Proposed work order';
+
+    const detail = document.createElement('p');
+    detail.className = 'proposal__detail';
+    detail.textContent = `${tradeLabel(c.proposal.trade)} · `
+      + `${priorityLabel(c.proposal.priority)} · ${partsPhrase(c.proposal.parts)}`;
+
+    const note = document.createElement('p');
+    note.className = 'proposal__note';
+    note.textContent = 'Proposed from the condition type. Nothing is dispatched until a '
+      + 'person confirms it.';
+
+    const bar = document.createElement('div');
+    bar.className = 'proposal__actions';
+
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'btn btn--primary';
+    confirm.dataset.action = 'confirm-raise';
+    confirm.textContent = 'Raise';
+    confirm.addEventListener('click', () => onRaise?.(c));
+
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn btn--quiet';
+    cancel.dataset.action = 'cancel-raise';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => box.remove());
+
+    bar.append(confirm, cancel);
+    box.append(head, detail, note, bar);
+    row.append(box);
+  }
+
+  const jobsMount = document.createElement('div');
+  const jobs = createWorkOrderPanel(jobsMount, { onAdvance });
 
   return {
     /**
      * Renders a room, or the absence of one.
+     *
      * @param {object|null} room the store's room
+     * @param {object} [context] the render context
+     * @param {number} [context.now] the demo instant, for "overdue"
+     * @param {(id: string) => ReadonlyArray<string>} [context.nextFor] allowed transitions
      * @returns {void}
      */
-    update(room) {
+    update(room, context = {}) {
       body.replaceChildren();
 
       if (!room) {
@@ -211,6 +339,14 @@ export function createRoomPanel(mount) {
           + 'the spaces that drive the morning walk — washrooms, corridors, plant and '
           + 'refuse — and leaves the rest for a later phase.';
         body.append(empty);
+        // AN UNINSTRUMENTED ROOM CAN STILL HAVE WORK AT IT. A job is about a place, not
+        // about a sensor, and hiding the list here would be the first hint that the two
+        // are the same thing.
+        jobs.update(room.workOrders ?? [], {
+          now: context.now ?? 0,
+          nextFor: context.nextFor ?? (() => []),
+        });
+        body.append(jobsMount);
         return;
       }
 
@@ -236,6 +372,15 @@ export function createRoomPanel(mount) {
       devices.className = 'room-panel__devices';
       for (const d of room.devices) devices.append(deviceRow(d));
       body.append(h2, devices);
+
+      // A SEPARATE SECTION, BELOW THE DEVICES, DRAWN DIFFERENTLY. An evaluator should be
+      // able to tell a threshold crossing from an assignable job across the room, before
+      // reading a word of either. DoD 4.
+      jobs.update(room.workOrders ?? [], {
+        now: context.now ?? 0,
+        nextFor: context.nextFor ?? (() => []),
+      });
+      body.append(jobsMount);
     },
   };
 }

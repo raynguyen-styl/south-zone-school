@@ -167,6 +167,29 @@ const NON_TEXT_PAIRS = [
   ['--accent', '--surface-sunken'],
 ];
 
+/**
+ * The work order card, added with the alarm and work order lifecycles.
+ *
+ * A JOB'S STATUS IS TEXT, and it sits on the sunken surface inside a card rather than on
+ * the card surface everything else uses. It is also the one place a status word is
+ * coloured by its own lifecycle rather than by a severity, so none of the pairings above
+ * covers it.
+ */
+const JOB_TEXT_PAIRS = [
+  ['--text-primary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+  ['--text-tertiary', '--surface-sunken'],
+  // The lifecycle words: OPEN, IN PROGRESS, CLOSED.
+  ['--status-ok', '--surface-sunken'],
+  ['--status-warn', '--surface-sunken'],
+  ['--accent', '--surface-sunken'],
+  // The buttons that move it. `btn--primary` is the only filled control in the product.
+  ['--text-primary', '--surface-raised'],
+  ['--accent-contrast', '--accent'],
+];
+
+TEXT_PAIRS.push(...JOB_TEXT_PAIRS);
+
 /* ------------------------------------------------------------------- check */
 
 const failures = [];
