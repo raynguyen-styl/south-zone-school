@@ -19,12 +19,30 @@
  * against a DOM stub. What cannot be covered there is the thing the room actually sees:
  * an application that boots with three real faults already on it.
  *
- * It is NOT wired into `npm run verify`, because it needs a browser binary and a dev
- * server and a verify run that needs the network is a verify run people stop running.
+ * It is NOT wired into `npm run verify`, because it needs a browser binary and a server,
+ * and a verify run that needs the network is a verify run people stop running.
  * `npm run smoke` is the command; run it before every rehearsal.
+ *
+ * ## IT DRIVES THE BUILT BUNDLE, NOT THE DEV SERVER
+ *
+ * `vite dev` serves unbundled ES modules straight off `src/`. Every check in this file
+ * ran against that for the whole of this project's life, which means none of them had
+ * ever run against the artefact a deploy would ship — a minifier that dropped a constant,
+ * a tree-shake that removed a branch, a CSS layer that merged differently under
+ * bundling: all invisible here.
+ *
+ * So it builds first and serves `dist/` with `vite preview`. It builds ITSELF rather than
+ * trusting the caller to have done it: serving a stale `dist/` would not be a false
+ * defect but a false PASS, about the change the caller just made, which is worse than no
+ * check at all because it reports success.
+ *
+ * `--dev` runs it against the dev server instead, for the inner loop of a UI change where
+ * a rebuild per run is too slow. The summary line always says which of the two it drove,
+ * because a check that does not state what it tested is a check somebody will misread.
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 
@@ -39,6 +57,12 @@ const SECURITY_HOST = SCENARIO_HOSTS['plant-room-door'];
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const PORT = 4179;
 const BASE = `http://127.0.0.1:${PORT}`;
+
+/** The vite JS entry point. See the note on `spawn` below for why it is not `npx`. */
+const VITE = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+
+/** `--dev` skips the build and serves `src/`. The default drives `dist/`. */
+const DEV = process.argv.includes('--dev');
 
 /** @type {Array<{name: string, ok: boolean, detail: string}>} */
 const results = [];
@@ -55,7 +79,30 @@ function check(name, ok, detail = '') {
 }
 
 /**
- * Waits for the dev server to answer.
+ * Builds the bundle this gate is about to drive.
+ *
+ * **SYNCHRONOUS AND BEFORE THE BROWSER LAUNCHES**, so a build failure is reported as a
+ * build failure rather than as sixty seconds of a server that never came up.
+ *
+ * @returns {void}
+ */
+function build() {
+  const out = spawnSync(process.execPath, [VITE, 'build'], { cwd: ROOT, stdio: 'inherit' });
+  if (out.status !== 0) {
+    console.error('\nthe build failed, so there is no bundle to check.\n');
+    process.exit(1);
+  }
+  // `vite build` exiting zero is not quite proof: an `outDir` misconfiguration would
+  // succeed and write somewhere else, and `preview` would then serve a 404 for every
+  // path and this gate would report sixty failed checks instead of one clear cause.
+  if (!existsSync(join(ROOT, 'dist', 'index.html'))) {
+    console.error('\nthe build succeeded but dist/index.html is not there.\n');
+    process.exit(1);
+  }
+}
+
+/**
+ * Waits for the server to answer.
  * @param {string} url the URL
  * @param {number} tries how many attempts
  * @returns {Promise<boolean>} whether it came up
@@ -90,14 +137,22 @@ async function main() {
     return;
   }
 
+  if (!DEV) build();
+
   // Spawned as `node node_modules/vite/bin/vite.js`, not as `npx vite`. On Windows the
   // latter is a .cmd shim, and spawning a shim without a shell fails with EINVAL on
   // current Node — while spawning it *with* a shell puts the arguments through cmd.exe
   // quoting rules. Running the JS entry point directly avoids both.
+  //
+  // `preview` serves dist/ the way nginx will; `dev` serves src/ unbundled. The flags
+  // after it are the same either way, and `--strictPort` matters more than it looks: a
+  // port collision would otherwise move the server and every check would run against
+  // whatever else is on 4179.
   const server = spawn(
     process.execPath,
     [
-      join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+      VITE,
+      ...(DEV ? [] : ['preview']),
       '--port', String(PORT), '--strictPort', '--host', '127.0.0.1',
     ],
     { cwd: ROOT, stdio: 'ignore' },
@@ -106,7 +161,7 @@ async function main() {
   let browser;
   try {
     const up = await waitForServer(BASE);
-    if (!up) throw new Error(`dev server did not answer on ${BASE}`);
+    if (!up) throw new Error(`the ${DEV ? 'dev' : 'preview'} server did not answer on ${BASE}`);
 
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -1314,11 +1369,17 @@ async function main() {
     console.log(`${r.ok ? '  ok  ' : '  FAIL'}  ${r.name}${r.detail ? `  — ${r.detail}` : ''}`);
   }
   console.log('');
+  // ALWAYS SAY WHICH SERVER THIS WAS. "119 checks passed" means two different things
+  // depending on whether it drove the bundle or the dev server, and only one of them is
+  // a statement about what would deploy.
+  const against = DEV
+    ? 'the DEV server (src/, unbundled) — not what deploys'
+    : 'the BUILT BUNDLE in dist/, served by vite preview';
   if (failed.length > 0) {
-    console.error(`smoke FAILED — ${failed.length} of ${results.length} checks\n`);
+    console.error(`smoke FAILED — ${failed.length} of ${results.length} checks against ${against}\n`);
     process.exit(1);
   }
-  console.log(`smoke OK — ${results.length} checks against a real browser.`);
+  console.log(`smoke OK — ${results.length} checks in a real browser against ${against}.`);
 }
 
 main().catch((err) => {

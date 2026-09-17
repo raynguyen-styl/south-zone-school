@@ -1,0 +1,337 @@
+# Deploying south-zone-schools
+
+A static bundle in one nginx container. No backend, no database, no broker, no identity
+provider, nothing sensitive to configure. The whole of `dist/` is about 172 KB.
+
+| | |
+|---|---|
+| Host | the shared IoT UAT VM, `ec2-user@<vm-ip>` |
+| Host port | **8300** — from Build Brief §5, **not yet measured on the host**. See *Port allocation*. |
+| Container port | 8080 |
+| Container name | `szs-facilities-web` |
+| Repo path on host | `/data/south-zone-schools` |
+| Shared reverse proxy | **no change required** — see *Routing* |
+| TLS | terminated at the load balancer. The container serves plain HTTP. |
+| Public hostname | **open question** — see *Routing* |
+
+> **Never memorise the VM address.** The host takes a new public IP when it restarts. Get
+> today's address from whoever owns the environment; do not paste one from an old runbook.
+
+> **The host is `aarch64`** (AWS Graviton). Build **on the host**. An image built on an x86
+> laptop will not run there. See *Architecture*.
+
+---
+
+## Before you deploy
+
+Run all of it locally. The build on the host is the slowest part of this process and the
+worst place to discover a problem.
+
+```bash
+npm ci --dry-run   # lockfile drift fails HERE rather than inside the image build
+npm run verify     # 12 gates, 234 unit tests
+npm run smoke      # builds, then drives dist/ in a real browser — 119 checks
+```
+
+`npm ci --dry-run` is not optional politeness. The `Dockerfile` uses `npm ci`, which is
+strict about the lockfile, and a mismatch fails several minutes into a build on a
+four-core shared host.
+
+`npm run smoke` **builds first and drives the bundle**, not the dev server. That matters
+here: the dev server serves unbundled ES modules off `src/`, so a check that passed there
+was never a statement about what deploys. The summary line says which one it drove — if it
+says `the DEV server`, somebody passed `--dev` and the run tells you nothing about a
+deploy.
+
+---
+
+## Getting the source onto the host
+
+**There is currently no git remote on this repository** — `git remote -v` is empty. Until
+one is provisioned, use path B.
+
+### Path A — git (the process of record, once remotes exist)
+
+```bash
+# Local
+git push origin main     # the host's reachable remote
+git push gitlab main     # the process of record
+
+# On the host, first time only
+ssh ec2-user@<vm-ip>
+cd /data && git clone <repo-url> south-zone-schools
+```
+
+The baseline records that **this host has no route to GitLab**, so the clone comes from a
+GitHub mirror. That mirror exists for exactly this and is not the process of record.
+
+### Path B — archive and copy (needs nothing but SSH)
+
+```bash
+# Local
+git archive --format=tar.gz -o /tmp/szs.tar.gz HEAD          # ~200 KB
+scp /tmp/szs.tar.gz ec2-user@<vm-ip>:/tmp/
+
+# On the host
+ssh ec2-user@<vm-ip>
+mkdir -p /data/south-zone-schools && cd /data/south-zone-schools
+tar xzf /tmp/szs.tar.gz
+```
+
+**What this costs you:** there is no `git log` on the host, so *rollback by revision is
+not available* — see *Rollback*. Keep the previous tarball if you use this path. `git
+archive HEAD` also exports committed state only, so uncommitted work will not be in it,
+which is the right default but has surprised people.
+
+---
+
+## Every deploy
+
+```bash
+# Path A
+cd /data/south-zone-schools \
+  && git pull --ff-only \
+  && docker compose build \
+  && docker compose up -d --no-deps
+
+# Path B — after copying and extracting a fresh archive
+cd /data/south-zone-schools \
+  && docker compose build \
+  && docker compose up -d --no-deps
+```
+
+Chained with `&&` on purpose: if the pull fails, nothing is rebuilt, and the running
+container is left alone.
+
+**Build when the host is quiet.** A `docker compose build` on this four-core host has
+itself browned out the shared twin layer that every other demo depends on. `--no-deps`
+keeps the operation to this service.
+
+**Touch nothing else.** The host runs on the order of fifty containers for a dozen demos.
+No command in this document targets another container, and none should.
+
+---
+
+## Verifying a deploy
+
+```bash
+docker ps --filter name=szs-facilities-web      # expect Up (healthy)
+curl -sI http://127.0.0.1:8300/ | head -3       # expect 200, text/html
+```
+
+**A 200 here means what it says, and that is deliberate.** `nginx.conf` has **no
+single-page fallback** — this application routes on query parameters and nothing reads
+`location.pathname`, so there is no route to fall back to. A request for a missing file
+therefore returns a real 404.
+
+That is the opposite of the golden baseline, whose SPA fallback makes a missing file return
+200 with the application shell, and whose runbook needs a paragraph of warnings about it.
+Confirm the property holds rather than trusting this paragraph:
+
+```bash
+# Control: a path that definitely does not exist. Expect 404. If this returns 200 with
+# HTML, the fallback is back and every check below is worthless.
+curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' \
+  http://127.0.0.1:8300/definitely-not-a-real-file.js
+
+# The real assets, listed from the container rather than read out of index.html.
+docker exec szs-facilities-web ls -la /usr/share/nginx/html/assets/
+
+# Each one its own content type and its own size, not the shell.
+curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' \
+  http://127.0.0.1:8300/assets/<the-js-file-from-above>
+```
+
+Note what the container's health check does **not** prove: nginx answering on `/` does not
+mean the assets are there. That is why the asset checks above are separate.
+
+Then open it in a browser and walk the manual check.
+
+---
+
+## Manual smoke check
+
+Six steps. Step 1 is the one that matters most. Do it in **both themes** — `T` cycles dark,
+light, system — because the light theme exists for a projector that is not ours.
+
+1. **The simulation disclosure is visible**, in the status bar: *"SIMULATED — no sensor is
+   installed; every reading is generated in the browser."* If it is missing, **take the
+   demo down.** Its absence turns a prototype into a misrepresentation, and it is the only
+   property here whose failure could not be explained away afterwards. The image build
+   asserts this too (`qa/disclosure.mjs` runs inside it), so a missing disclosure means
+   something is wrong beyond the bundle.
+2. **The portfolio ranks 48 campuses** and the header reads *"48 campuses under this FM
+   contract across South Zone"*. The four scripted faults are at the top: the toilet leak
+   at Gan Eng Seng, the held-open plant-room door at Bartley, the silent sensor at Radin
+   Mas, the burnt lamps at Ang Mo Kio.
+3. **A chip in the alert band opens the room it names.** Click the ammonia chip; it lands
+   on the washroom floor plan with that room selected.
+4. **Acknowledge an alarm and watch it not clear.** It records an actor and a timestamp and
+   stays CRITICAL. Then close the work order beside it: the alarm is still there. That is
+   DoD 4, and it is the thing a technical evaluator checks first.
+5. **Housekeeping raises a round onto the cleaning route.** Press *Raise the round*, then
+   go to Dispatch and pick the cleaning trade: the stops are there with a consumable refill
+   pack on the manifest.
+6. **Savings shows no money until a rate is typed.** The rate field is empty and nothing in
+   any currency is on screen. Type `0.28` and the arithmetic appears with its own inputs
+   beside it.
+
+Reload before leaving it for somebody else — the onboarding form and any raised work orders
+are session state and do not persist.
+
+---
+
+## Rollback
+
+The image is rebuilt from the checkout, so rolling back is a checkout and a rebuild.
+
+```bash
+cd /data/south-zone-schools
+git log --oneline -5
+git checkout <previous-good-sha>
+docker compose build && docker compose up -d --no-deps
+```
+
+**This requires path A.** If the source arrived as a tarball there is no history on the
+host — keep the previous archive and re-extract it.
+
+There is no image registry and no tagged release, so rollback takes a rebuild (minutes)
+rather than a container restart (seconds). Acceptable for a demo; worth knowing before you
+need it.
+
+To take it down entirely without disturbing anything else:
+
+```bash
+docker compose down     # this service only
+```
+
+---
+
+## Routing
+
+**A static demo adds nothing to the shared reverse proxy.** No server block, no path
+prefix, no upstream, no hostname. That was verified against the live shared configuration
+for the baseline: the newer frontend demos appear in it zero times.
+
+A public hostname is instead a load-balancer rule mapping the name to this host port, with
+its own certificate. That is provisioned outside this repository — ask whoever owns the
+environment.
+
+You would only touch the shared proxy configuration if this demo later needed a server-side
+API route. Avoid it: that file is bind-mounted, so a running container serves a stale copy
+until it is force-recreated, and recreating it briefly interrupts **every** demo's routing.
+
+### The hostname is an open question
+
+Build Brief §5 names **`school-facility-uat.stylpoc.com`**. Before that is provisioned it
+is worth checking, for two reasons recorded in the baseline's own runbook.
+
+**The estate's domains carry meaning:**
+
+| | |
+|---|---|
+| `*.stylfleet.com` | DEV and POC |
+| `*.styluat.com` | UAT |
+| `*.stylstag.com` | staging |
+| `*.styl.solutions`, `*.styl.com.sg` | **PRODUCTION** |
+
+`stylpoc.com` is not in that list. This is a pre-award proof-of-concept, which by that
+scheme belongs on `stylfleet.com`.
+
+**And two rules learned by being pushed back on:**
+
+- **A name must not claim to be anyone's UAT.** The environment owner has queried exactly
+  this before — a name like `sodexo-uat` was challenged because it was not in fact that
+  customer's UAT environment. This is our demo of a proposed system, and the name should
+  say so. `school-facility-uat` has the same problem.
+- **A name must not name the Authority.** A public DNS record advertises which tender we
+  are bidding, and a hostname carrying an agency's name reads as endorsement. The
+  repository, the container and the Redmine issue keep their names; the public record does
+  not. `school-facility` is fine on this count; `south-zone` would not be, since that is
+  MOE's own cluster terminology.
+
+That domain list was recorded **2026-08-26**, so it may simply be out of date and
+`stylpoc.com` may be new. **Ask Vincent or the environment owner before provisioning.** If
+a new name is needed, `school-facility-monitor.stylfleet.com` fits the scheme.
+
+Nothing technical is blocked on this. The service answers on `http://<host>:<port>`
+whatever the name turns out to be.
+
+---
+
+## Configuration
+
+**There is exactly one variable, and that is not an accident.** No `.env` file is required
+and none should be added.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SZS_HTTP_PORT` | `8300` | Host port. Override inline if the survey shows it taken. |
+
+```bash
+SZS_HTTP_PORT=8301 docker compose up -d --no-deps
+```
+
+**The image takes no build arguments, and the list is closed at zero.** A value passed into
+a browser bundle is compiled into the shipped JavaScript and readable by anyone who opens
+the page — sibling demos in this estate pass broker and administrator credentials that way,
+which means those values are not secrets once built. This prototype has no broker, no
+identity provider and no history API, so it has nothing to configure that could be
+sensitive. If that ever changes, the credential belongs in a server-side container holding
+it as runtime environment, not in this image.
+
+---
+
+## Port allocation
+
+**8300 has not been measured on this host.** The figure comes from Build Brief §5. The
+survey below was taken for a sibling demo and covered 8080–8123 only; it never reached
+8300.
+
+| Measured | Result |
+|---|---|
+| 2026-08-26, `ss -tln`, 54 containers | **taken** 22, 80, 3310, 8080–8091, 8095–8098, 8123 · **free** 8092, 8093, 8099 (taken by `mpa-oob-demo-web` since), 8094 |
+| 8300 | **never measured** |
+
+**First command on the host, before anything else:**
+
+```bash
+ss -tln | sort -t: -k2 -n
+```
+
+Then replace this table with what it says **and the date**, the way the row above is
+written. A port table with no date is a port table nobody can trust three weeks later,
+which is precisely the position this one is in.
+
+If 8300 is taken, 8301 is the fallback; record whichever you use.
+
+---
+
+## Architecture
+
+The host is **aarch64** (AWS Graviton). The flow above builds on the host, so that is
+handled — but **do not build an image on an x86 machine and push it.** `node:22-alpine` and
+`nginx:alpine` are both multi-arch and vanilla JavaScript has no native dependency, so
+building on the host is straightforward.
+
+The build stage installs with `npm ci --ignore-scripts`. The only dependencies are Vite and
+`@playwright/test`, and playwright's install hook exists to download browser binaries — the
+build stage runs a bundler and never opens a browser, so that download would be tens of
+megabytes for nothing on a host where build cost is the real cost.
+
+---
+
+## What this costs the shared platform
+
+Effectively nothing at runtime. Comparable static demos on this host sit at **0.00 % CPU
+and 4–40 MiB** of memory, and the container carries a 256 MiB limit so that a fault here
+cannot affect the other demos on a machine running fifty of them on fifteen gigabytes.
+
+This service opens no broker session, makes no twin or time-series request, needs no
+identity client, joins no shared network and adds no proxy route.
+
+**The cost is the build, not the runtime.** See the warning above about building while the
+host is busy.
+
+Record `docker stats --no-stream szs-facilities-web` after the first deploy, so the next
+demo on that host knows what this one actually costs rather than what a sibling cost.

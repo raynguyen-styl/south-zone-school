@@ -1,0 +1,54 @@
+# One service. There is no second container and nothing for it to talk to.
+#
+# The golden baseline (`mpa-oob-monitoring-demo`) runs two — a static `web` and an `edge`
+# service that holds a broker credential so the browser does not. This prototype has no
+# broker, no identity provider, no history API and no backend of any kind, so it needs
+# neither the second container nor the compose network.
+#
+# WHY THIS FILE EXISTS AT ALL, for one container: without it the port, the restart policy,
+# the memory ceiling and the container name live in whoever-deployed-it's shell history
+# rather than in the repository, and the next person cannot reproduce the deploy from the
+# checkout. One file makes the deployment a property of the repo.
+
+services:
+  web:
+    build:
+      context: .
+      # NO BUILD ARGUMENTS, AND THE LIST IS CLOSED AT ZERO. The reasoning is at the top of
+      # the Dockerfile: a value passed here is compiled into the shipped JavaScript and
+      # readable by anyone who opens the page. There is nothing this prototype needs
+      # configured, and a credential would belong in a server-side container rather than
+      # in an image layer.
+    image: szs-facilities-web
+    container_name: szs-facilities-web
+    restart: unless-stopped
+    ports:
+      # 8300 comes from Build Brief §5. IT HAS NOT BEEN MEASURED ON THE HOST — the port
+      # survey recorded in the baseline's DEPLOY.md covered 8080-8123 and never reached
+      # 8300, so this default is the brief's intent rather than a verified free port.
+      #
+      # Run `ss -tln` on the host before the first deploy, and if 8300 is taken, override
+      # it inline rather than editing this file:
+      #
+      #   SZS_HTTP_PORT=8301 docker compose up -d --no-deps
+      #
+      # Then record the measured result and the date in DEPLOY.md. A port table with no
+      # date is a port table nobody can trust three weeks later.
+      - "${SZS_HTTP_PORT:-8300}:8080"
+    deploy:
+      resources:
+        limits:
+          # HEADROOM, NOT AN ESTIMATE. Comparable static demos on this host sit at 4-40
+          # MiB. The limit is here because the host runs on the order of fifty containers
+          # on fifteen gigabytes, and an unbounded one there affects every other demo on
+          # the machine rather than only this one.
+          memory: 256m
+    healthcheck:
+      # Duplicated from the Dockerfile on purpose: the image's HEALTHCHECK applies to
+      # anyone who runs the image directly, and this one is what `docker ps` reports for a
+      # compose deploy. Neither proves the assets are present — see DEPLOY.md.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

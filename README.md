@@ -50,6 +50,18 @@ Useful query parameters:
 | `?section=<id>` | Open a section directly, for a screenshot or a check. |
 | `?paused=1` | Start paused. |
 
+### Running it as it ships
+
+```bash
+docker compose build && docker compose up -d
+```
+
+Then `http://localhost:8300`. One nginx container serving the built bundle — no backend, no
+second service, nothing to configure. **[DEPLOY.md](DEPLOY.md)** is the runbook for the
+shared UAT host, and it is worth reading before the first deploy rather than after: the
+host is `aarch64`, the port in the table has not been measured there yet, and a build on
+that machine has previously degraded infrastructure other demos depend on.
+
 ## Verifying it
 
 ```bash

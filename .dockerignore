@@ -7,7 +7,22 @@ test-results
 playwright-report
 blob-report
 openspec
-qa
 test
 *.log
 .DS_Store
+
+# THE QA DIRECTORY IS EXCLUDED EXCEPT FOR ONE FILE, and the exception is load-bearing.
+#
+# `qa/disclosure.mjs` runs INSIDE the image build: it greps the built bundle for the
+# sentence that says the readings are simulated, and fails the build if bundling lost it.
+# CLAUDE.md rule 1 is that anything simulated says so on screen, and the failure mode is
+# invisible — a tree-shaken constant produces a build that looks completely normal and is
+# a misrepresentation to a buyer.
+#
+# `qa` used to be excluded wholesale, which would have silently removed that gate from the
+# build. Keep the exception, or move the gate somewhere it will run; do not drop it.
+#
+# Everything else under qa/ stays out: the other gates read source, and the source is not
+# in the shipped layer anyway.
+qa/*
+!qa/disclosure.mjs
