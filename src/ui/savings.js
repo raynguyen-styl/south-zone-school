@@ -172,7 +172,6 @@ export function createSavings(mount, { store, onOpenRoom }) {
   scopeClear.textContent = 'Whole estate';
 
   scope.append(scopeLabel, scopeSelect, scopeClear);
-  root.append(scope);
 
   // --- the figures ----------------------------------------------------------
   const head = document.createElement('div');
@@ -199,24 +198,40 @@ export function createSavings(mount, { store, onOpenRoom }) {
     head.append(item);
     figures.set(key, { value, unit: u, item });
   }
+
+  // THE SELECTOR IS THE CAPTION FOR THESE THREE FIGURES, SO IT LIVES ON THEIR CARD. It
+  // was a separate row above them, which read as a page-level control and took a row of
+  // height to say so. On the card, pushed to the end of the row the figures are on, it
+  // is unmistakably the thing that decides what they count — and it takes no height at
+  // all, because the row was half empty.
+  head.append(scope);
   root.append(head);
 
   // The range, beside the total it qualifies.
   const spread = document.createElement('p');
   spread.className = 'savings__spread';
-  root.append(spread);
+  // THE THREE SENTENCES THAT QUALIFY THE FIGURES SHARE ONE ROW, DIRECTLY UNDER THEM.
+  // Each is a claim about the numbers above — the spread across campuses, the booked
+  // share, and what "empty" is allowed to mean — so all three have to be here rather
+  // than further down. Stacked they took a hundred and seventy pixels off the evidence
+  // below; side by side they take sixty-six and are no less legible, because the space
+  // to the right of an 88ch paragraph on a 1336px screen was empty.
+  const qualifiers = document.createElement('div');
+  qualifiers.className = 'notes-strip savings__qualifiers';
+  qualifiers.append(spread);
 
   // The sentence that was only ever a comment in the reading model.
   const booked = document.createElement('p');
   booked.className = 'savings__booked';
-  root.append(booked);
+  qualifiers.append(booked);
 
   const finding = document.createElement('p');
   finding.className = 'savings__note';
   finding.textContent = 'A room counts as empty only where its own people-counting sensor '
     + 'says so. A room with no counter, or one whose counter has gone quiet, is not '
     + 'reported as empty — absence of a report is not a report of absence.';
-  root.append(finding);
+  qualifiers.append(finding);
+  root.append(qualifiers);
 
   // --- the rolling window ---------------------------------------------------
   const trendWrap = document.createElement('section');
@@ -232,8 +247,24 @@ export function createSavings(mount, { store, onOpenRoom }) {
   trendHolder.className = 'savings__trend';
   const trendNote = document.createElement('p');
   trendNote.className = 'savings__note';
-  trendWrap.append(trendHead, trendHolder, trendNote);
-  root.append(trendWrap);
+  trendWrap.append(trendHead, trendHolder);
+
+  // **THE BODY IS TWO COLUMNS, AND WHICH PANEL GOES WHERE IS AN ARGUMENT ABOUT THE
+  // PITCH, NOT ABOUT LAYOUT.** Stacked, this screen was 1572px tall in a 710px view: the
+  // rate field — the moment the buyer types their own number and the platform does the
+  // arithmetic in front of them — was two screens below the fold, and the room list that
+  // justifies it was one.
+  //
+  // So: the evidence on the left, where a list belongs and where it can scroll on its
+  // own without moving anything else; the arithmetic first on the right, because it is
+  // the thing worth arriving at. The trend and utilisation are support and sit under it.
+  const body = document.createElement('div');
+  body.className = 'savings__body';
+  const main = document.createElement('div');
+  main.className = 'savings__main';
+  const side = document.createElement('div');
+  side.className = 'savings__side';
+  body.append(main, side);
 
   // --- the rooms ------------------------------------------------------------
   const roomsWrap = document.createElement('section');
@@ -247,7 +278,7 @@ export function createSavings(mount, { store, onOpenRoom }) {
   roomsEmpty.className = 'savings__empty';
   roomsEmpty.hidden = true;
   roomsWrap.append(roomsHead, roomsList, roomsEmpty);
-  root.append(roomsWrap);
+  main.append(roomsWrap);
 
   // --- utilisation ----------------------------------------------------------
   const utilWrap = document.createElement('section');
@@ -263,8 +294,7 @@ export function createSavings(mount, { store, onOpenRoom }) {
   const utilNote = document.createElement('p');
   utilNote.className = 'savings__note';
   utilNote.textContent = `${UTILISATION_BASIS} ${NO_CAMERA_NOTE}`;
-  utilWrap.append(utilHead, utilValue, utilNote);
-  root.append(utilWrap);
+  utilWrap.append(utilHead, utilValue);
 
   // --- the buyer's own rate -------------------------------------------------
   const rateWrap = document.createElement('section');
@@ -297,12 +327,30 @@ export function createSavings(mount, { store, onOpenRoom }) {
   rateNote.textContent = RATE_NOTE;
 
   rateWrap.append(rateHead, rateField, rateResult, rateNote);
-  root.append(rateWrap);
+  // **THE SPLIT IS "WHAT IS TRUE" ON THE LEFT, "WHAT IT IS WORTH" ON THE RIGHT.** The
+  // left column is evidence a reader checks: the named rooms, and how full the estate's
+  // rooms actually are. The right column is the ask: the buyer's own rate doing its own
+  // arithmetic, with the reporting window underneath it as the honest caveat on the
+  // figure above.
+  //
+  // Utilisation sits left rather than right because it is a measurement, not an
+  // argument — and because three panels in the right-hand column did not fit the row and
+  // put a scrollbar inside a column, which hides a panel with nothing on screen to say
+  // that it is hiding one.
+  main.append(utilWrap);
+  side.append(rateWrap, trendWrap);
+  root.append(body);
 
   const provenance = document.createElement('p');
   provenance.className = 'savings__note';
   provenance.textContent = ENERGY_PROVENANCE;
-  root.append(provenance);
+  // Rule 1's sentence, and the no-camera basis it travels with, in one strip across the
+  // foot of the screen. Both are still on the screen their numbers are on; neither is a
+  // tooltip; and between them they now take one line instead of five.
+  const footer = document.createElement('div');
+  footer.className = 'notes-strip savings__footer';
+  footer.append(trendNote, utilNote, provenance);
+  root.append(footer);
 
   mount.append(root);
 

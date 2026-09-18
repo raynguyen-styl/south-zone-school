@@ -101,12 +101,19 @@ export function createHousekeeping(mount, { store, onOpenRoom, onRaiseRound }) {
 
   root.append(list, empty);
 
+  // THE DISCLOSURES SIT SIDE BY SIDE, NOT STACKED. Both have to be on this screen —
+  // rule 1, and neither is a tooltip — but stacked in a narrow column on a wide screen
+  // they take four lines of height each, which pushed the round itself into a scroller. A
+  // strip is the same words, fully visible, in a third of the vertical space.
+  const notes = document.createElement('div');
+  notes.className = 'notes-strip';
   for (const note of [SERVICE_ASSUMPTION, DISPATCH_PROVENANCE]) {
     const p = document.createElement('p');
     p.className = 'hk__note';
     p.textContent = note;
-    root.append(p);
+    notes.append(p);
   }
+  root.append(notes);
 
   mount.append(root);
 
