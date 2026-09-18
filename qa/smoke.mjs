@@ -363,6 +363,77 @@ async function main() {
       portfolio.markers > 0 && portfolio.markerLabelled,
       `aria-label on ${portfolio.markers} markers`,
     );
+
+    // ---- THE CAPTION, WHICH ONLY A BROWSER CAN CHECK -----------------------
+    //
+    // The unit test pins the string. What it cannot pin is that the slot holds its height
+    // when it is silent, and that the words on screen are the SAME words the screen
+    // reader is given rather than a second, drifting copy of them. Both are measured
+    // here, against the built bundle.
+    const caption = await page.evaluate(async () => {
+      const cap = document.querySelector('.campus-map__caption');
+      const note = document.querySelector('.campus-map__note');
+      const list = document.querySelector('.portfolio__rows');
+      const before = {
+        h: Math.round(cap.getBoundingClientRect().height),
+        noteTop: Math.round(note.getBoundingClientRect().top),
+        listTop: Math.round(list.getBoundingClientRect().top),
+        silent: cap.textContent.trim() === '',
+      };
+      const marker = document.querySelector('.campus-map__marker');
+      marker.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+      const during = {
+        text: cap.textContent,
+        aria: marker.getAttribute('aria-label'),
+        h: Math.round(cap.getBoundingClientRect().height),
+        noteTop: Math.round(note.getBoundingClientRect().top),
+        listTop: Math.round(list.getBoundingClientRect().top),
+      };
+      marker.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+      return {
+        before,
+        during,
+        hidden: cap.getAttribute('aria-hidden'),
+        afterSilent: cap.textContent.trim() === '',
+      };
+    });
+
+    check(
+      'the map says in words what is under the pointer',
+      caption.during.text.length > 10 && /Cluster S/.test(caption.during.text),
+      caption.during.text.slice(0, 70),
+    );
+    check(
+      'and it is the same sentence the screen reader is given, not a second copy',
+      caption.during.text === caption.during.aria,
+      caption.during.text === caption.during.aria ? 'identical strings' : 'they differ',
+    );
+    check(
+      'the caption states the severity as a word',
+      /\b(CRITICAL|WARNING|NORMAL|STALE)\b/.test(caption.during.text),
+      (caption.during.text.match(/\b(CRITICAL|WARNING|NORMAL|STALE)\b/) ?? [''])[0],
+    );
+    check(
+      'the slot holds its height, so nothing below the map moves',
+      caption.before.h === caption.during.h
+        && caption.before.noteTop === caption.during.noteTop
+        && caption.before.listTop === caption.during.listTop,
+      `height ${caption.before.h}→${caption.during.h}, `
+        + `note ${caption.before.noteTop}→${caption.during.noteTop}, `
+        + `list ${caption.before.listTop}→${caption.during.listTop}`,
+    );
+    check(
+      'it is silent when nothing is pointed at, and carries no placeholder',
+      caption.before.silent && caption.afterSilent,
+      'empty before and after',
+    );
+    check(
+      'and it is hidden from assistive technology, which already has the sentence',
+      caption.hidden === 'true',
+      `aria-hidden=${caption.hidden}`,
+    );
     check(
       'the worst campus is at the top of the list',
       portfolio.firstSeverity === 'CRITICAL',
@@ -878,6 +949,63 @@ async function main() {
       'a second campus opens on the same code with no new configuration',
       second.name !== twin.name && second.rooms >= 4 && second.floors >= 2,
       `${second.name} — ${second.rooms} rooms on ${second.floors} floors`,
+    );
+
+    // ---- THE DRILL-DOWN LANDS WHERE THE ROW POINTED -------------------------
+    //
+    // Build Brief §12 describes portfolio → school → room as each click narrowing the
+    // estate. The row already names the room; the click used to throw that away and land
+    // on the campus with nothing selected and the wrong floor showing. This is the one
+    // check that the sentence a presenter reads out and the screen they arrive at are
+    // about the same room.
+    await page.click('.rail__item[data-section="portfolio"]');
+    await page.waitForSelector('.portfolio__row', { timeout: 5000 });
+    const pointed = await page.evaluate(() => {
+      const row = document.querySelector('.portfolio__row');
+      const summary = row?.querySelector('.portfolio__row-summary')?.textContent ?? '';
+      return {
+        campus: row?.querySelector('.portfolio__row-name')?.textContent?.trim() ?? '',
+        // The summary opens with the lead condition's room label, before the em dash.
+        where: summary.split(' — ')[0].trim(),
+      };
+    });
+    await page.evaluate(() => {
+      const b = document.querySelector('.portfolio__row-button');
+      if (b instanceof HTMLElement) b.click();
+    });
+    await page.waitForSelector('.floor-plan__room', { timeout: 5000 });
+    const landed = await page.evaluate(() => ({
+      campus: document.querySelector('.twin__name')?.textContent?.trim() ?? '',
+      room: document.querySelector('.room-panel__where, .room-panel__name')?.textContent?.trim()
+        ?? document.querySelector('.room-panel')?.textContent?.trim().slice(0, 60) ?? '',
+      selected: document.querySelectorAll('.floor-plan__room[data-selected="true"]').length,
+      url: window.location.search,
+      panel: document.querySelector('.room-panel')?.textContent?.trim().slice(0, 40) ?? '',
+    }));
+    check(
+      'the top-ranked row opens its own campus',
+      landed.campus === pointed.campus,
+      `${pointed.campus} → ${landed.campus}`,
+    );
+    check(
+      'and it opens the room that row\'s own summary named',
+      pointed.where.length > 0 && landed.room.includes(pointed.where),
+      `row said "${pointed.where}", panel shows "${landed.room.slice(0, 40)}"`,
+    );
+    check(
+      'the room is selected on the plan, so the floor shown is that room\'s floor',
+      landed.selected === 1,
+      `${landed.selected} rooms selected on the plan`,
+    );
+    check(
+      'and the address carries the room, so a reload returns to it',
+      /[?&]room=/.test(landed.url),
+      landed.url,
+    );
+    check(
+      'the panel is not the empty state it used to arrive at',
+      !/No room selected/i.test(landed.panel),
+      landed.panel,
     );
 
 
@@ -1577,6 +1705,146 @@ async function main() {
       'and its floor plan does not claim the address is real',
       /as entered/i.test(newTwin.provenance) && !/are real/i.test(newTwin.provenance),
       newTwin.provenance.replace(/\s+/g, ' ').slice(0, 80),
+    );
+
+    // A ONE-MINUTE INTERVAL, DELIBERATELY. One of the checks below is that an arriving
+    // report does not throw a presenter's zoom away, and at the default ten-minute
+    // interval no report would arrive inside the window this waits — the check would
+    // pass by having measured nothing.
+    await page.goto(`${BASE}/?section=portfolio&interval=1&speed=60`);
+    await page.waitForSelector('.campus-map__zoom-button', { timeout: 5000 });
+
+    // ---- ZOOM AND PAN, WHICH ONLY A BROWSER CAN CHECK ----------------------
+    //
+    // **THERE IS NO UNIT TEST FOR THIS AND THERE CANNOT BE ONE.** `createCampusMap` needs
+    // a DOM, a layout and a real `getBoundingClientRect`, and the two properties that
+    // matter are both measurements: that a marker keeps its size on the glass while the
+    // ground under it grows, and that a zoom is not thrown away by an arriving report.
+    // Node has none of those. So this is the test, and it runs against the built bundle.
+    const zoom = await page.evaluate(async () => {
+      const host = document.querySelector('.campus-map');
+      const svg = host.querySelector('.campus-map__svg');
+      const button = (label) => [...host.querySelectorAll('.campus-map__zoom-button')]
+        .find((b) => b.getAttribute('aria-label') === label);
+      const dotPx = () => {
+        const d = host.querySelector('.campus-map__marker .campus-map__dot');
+        return Math.round(d.getBoundingClientRect().width * 100) / 100;
+      };
+      const barLabel = () => host.querySelector('.campus-map__scale text')?.textContent ?? '';
+
+      const full = { vb: svg.getAttribute('viewBox'), dot: dotPx(), bar: barLabel() };
+
+      // Past the limit on purpose: the clamp is the thing being measured, not the step.
+      for (let i = 0; i < 40; i += 1) button('Zoom in').click();
+      const deep = {
+        vb: svg.getAttribute('viewBox'),
+        dot: dotPx(),
+        bar: barLabel(),
+        markers: host.querySelectorAll('.campus-map__marker').length,
+        labelled: [...host.querySelectorAll('.campus-map__marker')]
+          .every((g) => (g.getAttribute('aria-label') ?? '').length > 10),
+      };
+
+      // A report arriving while the map is held at a zoom. THE DEFECT THIS GUARDS is a
+      // presenter's zoom being reset every interval by the repaint — which is why the
+      // view rectangle is held outside the data path.
+      const held = svg.getAttribute('viewBox');
+      await new Promise((r) => setTimeout(r, 2600));
+      const afterTick = svg.getAttribute('viewBox');
+
+      // Pan to the edge and past it, in both axes.
+      for (let i = 0; i < 60; i += 1) {
+        host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      }
+      const corner = svg.getAttribute('viewBox').split(' ').map(Number);
+
+      // A drag that finishes on top of a campus must not open it.
+      const marker = host.querySelector('.campus-map__marker');
+      const r = marker.querySelector('.campus-map__dot').getBoundingClientRect();
+      const cx = r.x + r.width / 2;
+      const cy = r.y + r.height / 2;
+      const before = window.location.href;
+      svg.dispatchEvent(new PointerEvent('pointerdown', {
+        button: 0, clientX: cx, clientY: cy, bubbles: true,
+      }));
+      svg.dispatchEvent(new PointerEvent('pointermove', {
+        clientX: cx + 40, clientY: cy + 12, bubbles: true,
+      }));
+      const panning = host.dataset.panning === 'true';
+      svg.dispatchEvent(new PointerEvent('pointerup', {
+        clientX: cx + 40, clientY: cy + 12, bubbles: true,
+      }));
+      marker.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      const afterDrag = window.location.href;
+
+      button('Show the whole zone').click();
+      const reset = { vb: svg.getAttribute('viewBox'), dot: dotPx(), bar: barLabel() };
+
+      return {
+        full,
+        deep,
+        held,
+        afterTick,
+        corner,
+        panning,
+        dragOpened: before !== afterDrag,
+        reset,
+        controls: [...host.querySelectorAll('.campus-map__zoom-button')]
+          .map((b) => b.getAttribute('aria-label')),
+        stroke: host.querySelector('.campus-map__ring')?.getAttribute('vector-effect') ?? '',
+      };
+    });
+
+    check(
+      'the map zooms, and stops at eight times the zone rather than into empty space',
+      zoom.deep.vb === '437.50 288.75 125.00 82.50',
+      `viewBox ${zoom.deep.vb}`,
+    );
+    check(
+      'a marker keeps its size on the glass while the ground under it grows',
+      zoom.full.dot === zoom.deep.dot && zoom.full.dot > 0,
+      `${zoom.full.dot}px at the zone, ${zoom.deep.dot}px at eight times`,
+    );
+    check(
+      'and its stroke does not thin out with it, so STALE stays dashed',
+      zoom.stroke === 'non-scaling-stroke',
+      `vector-effect=${zoom.stroke}`,
+    );
+    check(
+      'a zoomed map is the same estate, not a filtered one',
+      zoom.deep.markers >= 48 && zoom.deep.labelled,
+      `${zoom.deep.markers} markers, each still named`,
+    );
+    check(
+      'the scale bar is recomputed, so the bar and its caption still agree',
+      zoom.full.bar !== zoom.deep.bar && /\d/.test(zoom.deep.bar),
+      `${zoom.full.bar} at the zone, ${zoom.deep.bar} at eight times`,
+    );
+    check(
+      'an arriving report does not throw the zoom away',
+      zoom.held === zoom.afterTick,
+      zoom.held === zoom.afterTick ? `held at ${zoom.held}` : `${zoom.held} → ${zoom.afterTick}`,
+    );
+    check(
+      'panning stops at the edge, so the estate cannot be lost off screen',
+      zoom.corner[0] === 875 && zoom.corner[1] === 577.5,
+      `corner at ${zoom.corner[0]}, ${zoom.corner[1]}`,
+    );
+    check(
+      'a drag that finishes over a campus pans the map and does not open it',
+      zoom.panning && !zoom.dragOpened,
+      zoom.panning ? 'panned, no navigation' : 'the drag did not register',
+    );
+    check(
+      'the way back to the whole zone is a control, not a reload',
+      zoom.reset.vb === zoom.full.vb && zoom.reset.bar === zoom.full.bar,
+      `viewBox ${zoom.reset.vb}, bar ${zoom.reset.bar}`,
+    );
+    check(
+      'and the gestures have visible buttons, for a presenter on a borrowed laptop',
+      zoom.controls.length === 3 && zoom.controls.every((l) => l.length > 5),
+      zoom.controls.join(' | '),
     );
 
     // Back to the portfolio, so the theme walk below starts where it always did.

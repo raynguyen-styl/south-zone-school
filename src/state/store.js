@@ -18,7 +18,7 @@ import {
   allCampuses, campusById, CAMPUSES, onboardCampus,
 } from '../data/roster.js';
 import {
-  metricsFor, ROOM_QUIET_W, stateSeverity, thresholdsFor,
+  metricsFor, orderConditions, ROOM_QUIET_W, stateSeverity, thresholdsFor,
 } from '../data/thresholds.js';
 import { conditionsFrom, stateOf, WINDOW as TICK_WINDOW } from '../sim/engine.js';
 import { matchesRollup, ROLLUP_WILDCARD, sensorTypeById } from '../data/taxonomy.js';
@@ -26,7 +26,6 @@ import {
   deviceThing, facilityThing, rollUpFacility, rollUpRoom, roomThing, STALE, STATUS_ORDER,
 } from '../data/twin.js';
 import { bookingStateOf } from '../data/timetable.js';
-import { orderConditions } from '../ui/alertBand.js';
 import { createAlarms } from './alarms.js';
 import { createWorkOrders, isOpen } from './workOrders.js';
 import {
@@ -209,6 +208,24 @@ export function createStore({ engine }) {
    * @type {number[]}
    */
   const ticks = [];
+
+  /**
+   * How many reports this store has taken since it was created.
+   *
+   * **`ticks` IS WINDOWED AND THIS IS NOT, WHICH IS THE ENTIRE REASON IT EXISTS.** A
+   * replay position expressed as an offset from the newest report is a position that
+   * moves every time a report arrives: the presenter parks the slider, the estate
+   * reports, and the same offset now names a different moment. Anchoring needs a name
+   * for a report that does not change when the next one lands, and neither an index into
+   * `ticks` nor a retained depth can be one — both shift once the window saturates.
+   *
+   * It is a count, not a clock. `src/main.js` remains the only module that reads a wall
+   * clock or holds a timer; this is the same integer the history arrays are already
+   * indexed by, given a name that outlives the window.
+   *
+   * @type {number}
+   */
+  let reportsTaken = 0;
 
   // TWO LEDGERS, SIDE BY SIDE, THAT NEVER WRITE TO EACH OTHER. The store is the only
   // place both are visible, and even here nothing reads one to decide something about
@@ -400,6 +417,7 @@ export function createStore({ engine }) {
       // timestamp. Kept in step with the engine's own history window.
       ticks.push(at.getTime());
       while (ticks.length > TICK_WINDOW) ticks.shift();
+      reportsTaken += 1;
       conditions = orderConditions(engine.tick(at));
       // The alarm ledger is reconciled against what the engine is reporting NOW. This is
       // the only writer of ACTIVE and CLEARED in the whole application, and it is the
@@ -669,6 +687,23 @@ export function createStore({ engine }) {
       if (!registry) return 0;
       return retainedDepth(registry, engine.devices());
     },
+
+    /**
+     * How many reports this store has taken, ever.
+     *
+     * **NOT `retained()`, AND THE DIFFERENCE IS WHAT ANCHORING RESTS ON.** `retained()`
+     * saturates at the in-memory window and then stops growing; this does not stop. A
+     * replay anchor is `reportsTaken() - offset` recorded once, and the offset to show is
+     * `reportsTaken() - anchor` recomputed on every repaint — which is how a parked
+     * position keeps naming the same report while the estate keeps reporting.
+     *
+     * Estate-wide rather than per-campus, because a report is a tick of the whole
+     * simulation and a presenter who changes campus mid-replay has not changed when they
+     * are looking.
+     *
+     * @returns {number} the count, 0 before the first tick
+     */
+    reportsTaken: () => reportsTaken,
 
     conditions: () => conditions.map(withAlarm),
 

@@ -120,7 +120,12 @@ export function createCampusTwin(mount, {
   // campuses has no single trace to scrub.
   const replay = createReplay(planMount, {
     onScrub: (next) => {
-      offset = next;
+      // THE ANCHOR IS SET HERE, ONCE, FROM THE COUNT OF REPORTS TAKEN. `next` is where
+      // the presenter has just asked to be, measured from the report that is newest at
+      // this instant — so the report they mean is `reportsTaken - next`, and that number
+      // does not change when the next report lands.
+      anchor = next <= 0 ? null : store.reportsTaken() - next;
+      aged = false;
       update();
     },
   });
@@ -133,15 +138,44 @@ export function createCampusTwin(mount, {
   /** @type {string|null} */
   let domain = null;
   /**
+   * The report the view is anchored to, as a count of reports taken. Null is live.
+   *
+   * **AN INDEX, NEVER A TIME — AND AN ABSOLUTE ONE, WHICH IS THE PART THAT WAS MISSING.**
+   * `main.js` is the only module in this application that reads a clock, and replay does
+   * not get to be the exception: the position is a count of reports, which is also how
+   * staleness and the sustain rule are counted.
+   *
+   * It used to be a count of reports *back from the newest*, and the newest changes on
+   * every tick — so a presenter who parked the control and started talking watched the
+   * readings and the stated instant walk away from them, having touched nothing. An
+   * anchor is the same integer measured from a fixed end instead of a moving one.
+   *
+   * @type {number|null}
+   */
+  let anchor = null;
+
+  /**
    * How many reports back the view is showing. Zero is live.
    *
-   * **AN INDEX, NEVER A TIME.** `main.js` is the only module in this application that
-   * reads a clock, and replay does not get to be the exception: the position is a count
-   * of reports, which is also how staleness and the sustain rule are counted.
+   * **DERIVED, NEVER THE SOURCE OF TRUTH.** Recomputed from the anchor on every repaint,
+   * because "three reports back" is a fact about the distance between a fixed report and
+   * a moving present, and that distance grows as the estate reports. It is held in a
+   * variable only so the keyboard step has something to step from.
    *
    * @type {number}
    */
   let offset = 0;
+
+  /**
+   * True once an anchored report has dropped out of the retained window.
+   *
+   * Held here rather than derived, because the view returns to live in the same repaint
+   * that discovers it — so a notice conditioned on "are we replaying" would be cleared
+   * before it could be read. Cleared when the presenter scrubs again.
+   *
+   * @type {boolean}
+   */
+  let aged = false;
 
   // If a room was asked for, open the floor it is actually on rather than the first.
   if (selected) {
@@ -212,10 +246,25 @@ export function createCampusTwin(mount, {
    */
   function update() {
     const depth = store.retained(campusId);
-    // Clamp on every repaint rather than only when the control moves: the window shifts
-    // under the view as the estate ticks, and a position that was valid a report ago can
-    // fall off the back of it.
-    if (offset > Math.max(0, depth - 1)) offset = Math.max(0, depth - 1);
+
+    // DERIVE THE POSITION FROM THE ANCHOR, AND DO NOT CLAMP IT.
+    //
+    // This used to clamp: a position past the end of the window was pulled back to the
+    // oldest retained report. That is the one thing this must not do. The oldest report
+    // is a DIFFERENT MOMENT from the one the presenter was watching, and showing it under
+    // an unchanged position is a substitution the screen would never admit to. So an
+    // anchor that has fallen off the back returns to live and says so instead.
+    offset = 0;
+    if (anchor !== null) {
+      const back = store.reportsTaken() - anchor;
+      if (back > Math.max(0, depth - 1)) {
+        anchor = null;
+        aged = true;
+      } else {
+        offset = back;
+      }
+    }
+
     const rows = store.rooms(campusId, offset);
     const twin = store.campus(campusId);
     const room = selected ? store.room(campusId, selected, offset) : null;
@@ -264,7 +313,9 @@ export function createCampusTwin(mount, {
       else b.removeAttribute('aria-current');
     }
 
-    replay.update({ offset, depth, at: store.tickAt(offset) });
+    replay.update({
+      offset, depth, at: store.tickAt(offset), aged,
+    });
     onReplay?.(offset > 0);
     // The marker on the twin itself, so a screenshot taken mid-scrub cannot be mistaken
     // for a screenshot of the estate now.

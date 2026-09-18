@@ -48,6 +48,28 @@ function tooLittle(depth) {
 }
 
 /**
+ * Said when the report being replayed has fallen out of the window.
+ *
+ * **THE ALTERNATIVE WOULD HAVE BEEN TO CLAMP, AND CLAMPING WOULD HAVE BEEN A LIE.** The
+ * oldest report still held is a different moment from the one the presenter was watching;
+ * showing it under an unchanged position label is exactly the class of defect the anchor
+ * exists to remove. So the view returns to live and says why.
+ *
+ * This is also the one moment in the demonstration where the prototype reaches its own
+ * limit in front of the room, which makes it the best moment to answer Build Brief §15
+ * rather than a moment to hide — hence the extent tail is repeated here rather than left
+ * for the reader to have already noticed.
+ *
+ * @param {number} depth reports retained
+ * @returns {string} the sentence
+ */
+function agedOut(depth) {
+  return `The report being replayed has left memory — this build holds ${depth} reports `
+    + 'and drops the oldest as each new one arrives. Returned to live. '
+    + EXTENT_TAIL;
+}
+
+/**
  * Formats a demo instant as a clock time.
  *
  * @param {number} ms the instant
@@ -143,9 +165,12 @@ export function createReplay(mount, { onScrub }) {
    * @param {number} state.offset reports back; 0 is live
    * @param {number} state.depth reports retained
    * @param {number|null} state.at the instant being shown, or null
+   * @param {boolean} [state.aged] true when an anchored report has just left memory
    * @returns {void}
    */
-  function update({ offset, depth: d, at }) {
+  function update({
+    offset, depth: d, at, aged = false,
+  }) {
     depth = d;
     const usable = depth > 1;
 
@@ -158,6 +183,7 @@ export function createReplay(mount, { onScrub }) {
     if (!usable) {
       where.textContent = '';
       note.textContent = tooLittle(depth);
+      root.removeAttribute('data-aged');
       return;
     }
 
@@ -167,7 +193,15 @@ export function createReplay(mount, { onScrub }) {
       ? `LIVE${at === null ? '' : ` · ${clock(at)}`}`
       : `REPLAY · ${at === null ? '' : `${clock(at)} · `}${offset} report${offset === 1 ? '' : 's'} back`;
 
-    note.textContent = `${depth} reports held in memory. ${EXTENT_TAIL}`;
+    // THE AGED-OUT SENTENCE OUTLIVES THE REPAINT THAT RAISED IT. The view returns to live
+    // in the same repaint, so a notice derived from "are we replaying" would be gone
+    // before anybody read it. The twin holds the flag until the presenter scrubs again.
+    if (aged) root.dataset.aged = 'true';
+    else root.removeAttribute('data-aged');
+
+    note.textContent = aged
+      ? agedOut(depth)
+      : `${depth} reports held in memory. ${EXTENT_TAIL}`;
   }
 
   return { update, step, live: () => onScrub(0) };

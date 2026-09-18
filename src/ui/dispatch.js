@@ -28,6 +28,7 @@ import {
   DISPATCH_PROVENANCE, priorityLabel, ROUTE_BASIS, WALK_ASSUMPTION_NOTE,
 } from '../data/dispatch.js';
 import { PLANNED_PROVENANCE } from '../data/plannedWork.js';
+import { leadConditionAt } from '../data/thresholds.js';
 import { distancePhrase } from '../data/geo.js';
 import { createCampusMap } from './campusMap.js';
 import { duePhrase } from './workOrderPanel.js';
@@ -90,6 +91,24 @@ export function createDispatch(mount, {
    * @type {string|null}
    */
   let selected = null;
+
+  /** @type {string|null} the campus the map and the route panel are both pointing at */
+  let highlighted = null;
+
+  /** @type {Map<string, HTMLElement>} the rendered stop for each campus on this route */
+  const stopEls = new Map();
+
+  /**
+   * The plan the screen is currently showing.
+   *
+   * Held so that a click on the map can be answered from the same plan the route panel
+   * is drawn from. Recomputing it here would be a second `dispatchPlan(now())` at a
+   * slightly later instant, which is how a marker and the panel beside it come to
+   * disagree about which job is first.
+   *
+   * @type {object|null}
+   */
+  let current = null;
 
   mount.replaceChildren();
   const root = document.createElement('div');
@@ -170,8 +189,61 @@ export function createDispatch(mount, {
   const map = createCampusMap(mapMount, {
     bounds,
     rows: store.ranked(),
-    onActivate: (campusId) => onOpenRoom?.(campusId, null),
+    onHighlight: (campusId) => setHighlight(campusId),
+    onActivate: (campusId) => activate(campusId),
   });
+
+  /**
+   * One place decides what is highlighted, on this rail as on the portfolio.
+   *
+   * **THIS SCREEN PASSED NO HIGHLIGHT CALLBACK AT ALL, SO HOVERING ITS MAP DID NOTHING
+   * ANYWHERE.** The portfolio has linked its map and its list since it was built; the
+   * dispatch map was given a click handler and nothing else, which on the one screen
+   * showing a route made a numbered badge unmatchable to the numbered row beside it
+   * without counting. Two pairs of campuses in the roster share an address, so pointing
+   * at a stop on the map is exactly where a presenter needs the list to answer.
+   *
+   * @param {string|null} campusId the campus, or null
+   * @returns {void}
+   */
+  function setHighlight(campusId) {
+    if (highlighted === campusId) return;
+    highlighted = campusId;
+    map.highlight(campusId);
+    for (const [id, li] of stopEls) {
+      if (id === campusId) li.dataset.highlight = 'true';
+      else delete li.dataset.highlight;
+    }
+  }
+
+  /**
+   * Opens a campus from this screen, at the room this screen is about.
+   *
+   * **A ROUTE IS AN ORDERING OF WORK, NOT OF SEVERITY, AND THE TWO ARE ALLOWED TO
+   * DIFFER.** On the portfolio a campus opens at the room its worst condition names,
+   * because the question there is what is wrong. Here the marker is a stop with jobs on
+   * it, and the question a supervisor is asking is what the crew does when it arrives —
+   * so the destination is the first job as the route panel lists it, which is the line
+   * the presenter's finger is already on.
+   *
+   * A campus that is not a stop on the selected route has no work of this trade. It falls
+   * back to the portfolio's answer rather than to nothing, because the marker is still a
+   * campus and the presenter still clicked it.
+   *
+   * @param {string} campusId the campus
+   * @returns {void}
+   */
+  function activate(campusId) {
+    const route = current?.routes.find((r) => r.trade === selected);
+    const stop = route?.stops.find((s) => s.campus.id === campusId);
+    const job = stop?.jobs[0];
+    if (job?.roomId) {
+      onOpenRoom?.(campusId, job.roomId);
+      return;
+    }
+    const row = store.ranked().find((r) => r.campus.id === campusId);
+    onOpenRoom?.(campusId, row ? leadConditionAt(row.conditions)?.roomId ?? null : null);
+  }
 
   /**
    * Builds the trade tabs from the plan.
@@ -282,6 +354,9 @@ export function createDispatch(mount, {
    */
   function paintRoute(route, at) {
     routeWrap.replaceChildren();
+    // The panel is rebuilt, so the map of rendered stops has to be too — a stale entry
+    // would point the highlight at an element no longer on screen.
+    stopEls.clear();
 
     const title = document.createElement('p');
     title.className = 'dispatch__route-head';
@@ -342,6 +417,30 @@ export function createDispatch(mount, {
       for (const job of stop.jobs) jobs.append(jobRow(job, at));
 
       li.append(stopHead, where, jobs);
+
+      // THE REVERSE DIRECTION, so a finger on the list finds the pin on the map. Focus as
+      // well as hover: the stop is reachable from the keyboard and a keyboard user is
+      // owed the same answer.
+      //
+      // **IT IS A TAB STOP, SO IT HAS TO DO SOMETHING WHEN YOU PRESS ENTER.** Making a
+      // block of static text focusable for the sake of a highlight would add six stops to
+      // the tab order that lead nowhere. Enter and Space open the stop's first job's room,
+      // which is what its marker on the map already does — so the keyboard path into the
+      // drill-down is the same path, from either half of the screen.
+      li.tabIndex = 0;
+      li.setAttribute('aria-label', `${stop.campus.name}, stop ${stop.sequence}. `
+        + `${stop.status}. ${stop.jobs.length} job${stop.jobs.length === 1 ? '' : 's'}.`);
+      li.addEventListener('pointerenter', () => setHighlight(stop.campus.id));
+      li.addEventListener('pointerleave', () => setHighlight(null));
+      li.addEventListener('focus', () => setHighlight(stop.campus.id));
+      li.addEventListener('blur', () => setHighlight(null));
+      li.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        activate(stop.campus.id);
+      });
+
+      stopEls.set(stop.campus.id, li);
       stops.append(li);
     }
     routeWrap.append(stops);
@@ -405,6 +504,7 @@ export function createDispatch(mount, {
   function paint() {
     const at = now().getTime();
     const plan = store.dispatchPlan(now());
+    current = plan;
     map.update(store.ranked());
 
     // The counterfactual, whether or not there is a route to draw. Zero stops is a real

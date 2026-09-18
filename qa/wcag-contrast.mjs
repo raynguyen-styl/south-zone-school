@@ -313,6 +313,30 @@ const REPLAY_TEXT_PAIRS = [
   ['--text-secondary', '--surface-card'],
 ];
 
+/**
+ * The map's caption slot, which states what is under the pointer.
+ *
+ * **IT CARRIES A SEVERITY WORD, SO IT IS A DoD 5 SURFACE AND NOT DECORATION.** The
+ * sentence is the same string served to a screen reader as the marker's accessible name —
+ * campus, cluster, severity word, counts — which means the sighted reader's copy of it has
+ * to be legible to the same standard, on a projector, from the back of the room.
+ *
+ * Both states are measured rather than only the loud one: the slot holds its height when
+ * it is silent, and a quiet slot still sits on the same surface.
+ */
+const MAP_CAPTION_TEXT_PAIRS = [
+  // Saying something: the reading colour on the map's own card surface.
+  ['--text-primary', '--surface-card'],
+  // Silent, and the existing provenance note beneath it.
+  ['--text-tertiary', '--surface-card'],
+  // The dispatch rail mounts its map on the sunken panel instead.
+  ['--text-primary', '--surface-sunken'],
+  ['--text-tertiary', '--surface-sunken'],
+  // A highlighted stop in the route panel, which the caption is the map-side twin of.
+  ['--text-primary', '--surface-hover'],
+  ['--text-secondary', '--surface-hover'],
+];
+
 TEXT_PAIRS.push(
   ...JOB_TEXT_PAIRS,
   ...DISPATCH_TEXT_PAIRS,
@@ -320,6 +344,7 @@ TEXT_PAIRS.push(
   ...ROUND_TEXT_PAIRS,
   ...REPLAY_TEXT_PAIRS,
   ...BOOKING_TEXT_PAIRS,
+  ...MAP_CAPTION_TEXT_PAIRS,
 );
 
 /**

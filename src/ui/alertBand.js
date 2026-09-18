@@ -12,8 +12,9 @@
  *
  * **MISSION-CRITICAL OUTRANKS SEVERITY.** A water leak and an ammonia exceedance come
  * before a burnt corridor lamp even when all three are graded the same. `CRITICAL_RANK`
- * below is that ordering, stated once, rather than implied by whatever order the store
- * happens to return.
+ * is that ordering, stated once, rather than implied by whatever order the store happens
+ * to return. It now lives in `data/thresholds.js`, beside the severities it sorts by,
+ * and is re-exported from here — see the note on the re-export below.
  *
  * **THE COUNT IS NEVER HIDDEN.** A band with room for three chips and eleven conditions
  * says so and opens. The one thing an alert surface must never do is know about a
@@ -25,76 +26,27 @@
  * @module ui/alertBand
  */
 
-/**
- * Mission-critical condition kinds, most critical first.
- *
- * The reasoning, because it will be questioned and it should be:
- *
- *   water-leak     Water damages the building while nobody is in it. An overnight
- *                  burst is the single most expensive thing on this list.
- *   air-hazard     Ammonia above the statutory short-term exposure level, in a room
- *                  children use. A health exposure outranks an asset one.
- *   sensor-stale   The platform has stopped knowing. DoD 3: a dead sensor must never
- *                  be rendered as safe, and an operator who cannot see the silence
- *                  cannot act on it.
- *   security       A lab or store held open after hours.
- *   asset-health   A pump or motor heading for failure — expensive, but not today.
- *   lighting       A dark corridor is a hazard during hours when the corridor is
- *                  empty, which is why it sorts last despite often being graded HIGH.
- *
- * A kind absent from this map is not unimportant; it is not mission-critical, and it
- * sorts below every entry that appears here.
- *
- * @type {Readonly<Record<string, number>>}
- */
-export const CRITICAL_RANK = Object.freeze({
-  'water-leak': 0,
-  'air-hazard': 1,
-  'sensor-stale': 2,
-  security: 3,
-  'asset-health': 4,
-  lighting: 5,
-});
+import { orderConditions } from '../data/thresholds.js';
 
-/** Severity order, worst first, used as the tie-break within a rank. */
-const SEVERITY_ORDER = Object.freeze(['CRITICAL', 'WARNING', 'NORMAL']);
+/**
+ * THE ORDERING MOVED OUT; ITS NAMES STAYED REACHABLE FROM HERE.
+ *
+ * `CRITICAL_RANK` and `orderConditions` are what urgency means in this application, and
+ * three modules outside this file now need that meaning — the store, the portfolio and
+ * the dispatch screen. They lived here because the band was the first thing to draw a
+ * condition, which made `state/store.js` import a derivation out of a view. They live in
+ * `data/thresholds.js` now, beside the severities they sort by.
+ *
+ * The band is still where a reader looks for "which condition comes first", so the names
+ * are re-exported rather than removed. A move that silently broke every import of them
+ * would have been a refactor pretending to be an extraction.
+ */
+export { CRITICAL_RANK, orderConditions } from '../data/thresholds.js';
+
+/** @typedef {import('../data/thresholds.js').Condition} Condition */
 
 /** How many chips fit before the band overflows. */
 const VISIBLE_CHIPS = 3;
-
-/**
- * @typedef {object} Condition
- * @property {string} id
- * @property {string} kind        a key of CRITICAL_RANK, or anything else
- * @property {'CRITICAL'|'WARNING'} severity
- * @property {string} schoolName  the campus, as a reader would name it
- * @property {string} location    where within that campus
- * @property {string} summary     one line
- * @property {boolean} acknowledged
- * @property {boolean} [stale]    true when this is an absence of data, not a reading
- */
-
-/**
- * Orders conditions for display.
- *
- * Mission-critical rank first, severity second, identity third. The last is not
- * decoration: without a total order, two conditions of equal rank and severity could
- * swap places between renders, and a list that reshuffles under the reader is a list
- * they stop trusting.
- *
- * @param {ReadonlyArray<Condition>} conditions the conditions
- * @returns {Condition[]} a new, ordered array
- */
-export function orderConditions(conditions) {
-  const rankOf = (c) => (c.kind in CRITICAL_RANK
-    ? CRITICAL_RANK[c.kind]
-    : Object.keys(CRITICAL_RANK).length);
-  return [...conditions].sort((a, b) => (
-    rankOf(a) - rankOf(b)
-    || SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)
-    || String(a.id).localeCompare(String(b.id))
-  ));
-}
 
 /**
  * Counts for the band's summary.

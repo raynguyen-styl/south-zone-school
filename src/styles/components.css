@@ -542,6 +542,29 @@
   width: 100%;
 }
 
+/* WHAT IS UNDER THE POINTER, IN WORDS. The height is held whether or not it is saying
+   anything — a slot that appeared on hover would push the note, the list and everything
+   below it down at the moment the reader is trying to read it. One line, clipped rather
+   than wrapped, because two campus names differ in length and the slot must not reflow. */
+.campus-map__caption {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The words themselves get the reading colour; the empty slot keeps the quiet one, so an
+   idle map does not look like it is telling you something. */
+.campus-map__caption[data-saying='true'] {
+  color: var(--text-primary);
+}
+
 .campus-map__note {
   flex: none;
   margin: 0;
@@ -554,6 +577,52 @@
 .campus-map__grid line {
   stroke: var(--border-subtle);
   stroke-width: 1;
+}
+
+/* --- zoom and pan ---------------------------------------------------------- */
+
+/* OVER THE MAP, NOT BESIDE IT. The map pane is already the tightest column on the
+   portfolio rail; a control strip in the flow would take a row of height from the
+   estate on every viewport, to hold three buttons that are used twice in a demo. */
+.campus-map__zoom {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
+  display: flex;
+  gap: 1px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.campus-map__zoom-button {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: none;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.campus-map__zoom-button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.campus-map__zoom-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+/* A DRAG IN PROGRESS SAYS SO. Without this the map looks identical whether the hand is
+   panning it or has caught on a marker, and a presenter cannot tell which. */
+.campus-map[data-panning='true'] .campus-map__svg {
+  cursor: grabbing;
 }
 
 .campus-map__scale line {
@@ -1742,6 +1811,14 @@
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--border-strong);
   border-radius: var(--radius-md);
+}
+
+/* THE LINK BETWEEN THE MAP AND THE LIST, on the one screen that shows a route. The
+   severity colour on the left border is load-bearing, so the highlight is a background
+   change rather than a border one — it must not overwrite the signal it sits beside. */
+.dispatch-stop[data-highlight='true'],
+.dispatch-stop:hover {
+  background: var(--surface-hover);
 }
 
 .dispatch-stop[data-severity='CRITICAL'] {

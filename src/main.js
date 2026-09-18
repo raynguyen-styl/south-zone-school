@@ -342,7 +342,7 @@ function boot() {
         const view = createPortfolio(shell.view, {
           store,
           bounds: rosterBounds(),
-          onActivate: (campusId) => openCampus(campusId),
+          onActivate: (campusId, roomId) => openCampus(campusId, roomId),
           clusters: CLUSTERS,
           onOnboard: (draft) => onboard(draft, view),
         });

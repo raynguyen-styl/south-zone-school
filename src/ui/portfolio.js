@@ -18,6 +18,7 @@
  * @module ui/portfolio
  */
 
+import { leadConditionAt } from '../data/thresholds.js';
 import { createCampusMap, markerState } from './campusMap.js';
 import { createOnboarding } from './onboarding.js';
 
@@ -50,10 +51,28 @@ export function rowSummary(row) {
   if (row.conditions.length === 0) {
     return row.devices > 0 ? 'All sensors reporting, nothing above threshold' : 'Not yet instrumented';
   }
-  const worst = row.conditions.find((c) => !c.stale) ?? row.conditions[0];
+  // THE SAME SELECTION THE CLICK USES, BY CONSTRUCTION RATHER THAN BY COINCIDENCE. This
+  // line used to make the choice itself. It agreed with the drill-down on almost every
+  // campus and disagreed on exactly the ones that matter — a campus with a dead sensor
+  // AND a measured breach — which is a row that names one room and a click that opens
+  // another. See `leadConditionAt` for why a breach leads over a silence.
+  const worst = leadConditionAt(row.conditions);
   const rest = row.conditions.length - 1;
   const tail = rest > 0 ? ` · ${rest} more` : '';
   return `${worst.location} — ${worst.summary}${tail}`;
+}
+
+/**
+ * The room a row's activation should open, or null if it names none.
+ *
+ * Exported so a test can assert the destination equals the room `rowSummary` displays,
+ * which is the property the two functions exist to keep.
+ *
+ * @param {object} row a ranked row
+ * @returns {string|null} the room id, or null
+ */
+export function rowDestination(row) {
+  return leadConditionAt(row.conditions)?.roomId ?? null;
 }
 
 /**
@@ -63,7 +82,8 @@ export function rowSummary(row) {
  * @param {object} options options
  * @param {object} options.store the application store
  * @param {object} options.bounds the roster's geographic bounds
- * @param {(campusId: string) => void} [options.onActivate] when a campus is opened
+ * @param {(campusId: string, roomId: string|null) => void} [options.onActivate] when a
+ *   campus is opened, with the room its lead condition names or null if it names none
  * @param {ReadonlyArray<{id: string, label: string}>} [options.clusters] selectable clusters
  * @param {(draft: object) => object} [options.onOnboard] adds a campus at runtime
  * @returns {{update: () => void}} the view
@@ -174,8 +194,28 @@ export function createPortfolio(mount, {
     bounds,
     rows,
     onHighlight: (id) => setHighlight(id),
-    onActivate: (id) => onActivate?.(id),
+    // THE MARKER AND THE ROW LAND IN THE SAME PLACE, VIA THE SAME FUNCTION. A marker that
+    // resolved its own destination would be a third opinion about which room matters, and
+    // the two would drift apart the first time either rule was touched.
+    onActivate: (id) => activate(id),
   });
+
+  /**
+   * Opens a campus at the room its lead condition names.
+   *
+   * The one place in this view that decides a destination, so the map, the list and
+   * anything added later cannot disagree about where a campus opens.
+   *
+   * @param {string} campusId the campus
+   * @returns {void}
+   */
+  function activate(campusId) {
+    const row = rows.find((r) => r.campus.id === campusId);
+    // NULL WHEN THE CAMPUS NAMES NO ROOM, NOT A GUESS. A campus within thresholds opens
+    // on its plan with nothing selected and the panel says so, which is the same empty
+    // state it has always had — an arbitrary room would be a claim we cannot support.
+    onActivate?.(campusId, row ? rowDestination(row) : null);
+  }
 
   /**
    * One place decides what is highlighted.
@@ -236,7 +276,7 @@ export function createPortfolio(mount, {
     button.addEventListener('pointerleave', () => setHighlight(null));
     button.addEventListener('focus', () => setHighlight(row.campus.id));
     button.addEventListener('blur', () => setHighlight(null));
-    button.addEventListener('click', () => onActivate?.(row.campus.id));
+    button.addEventListener('click', () => activate(row.campus.id));
 
     return {
       root: item, button, severity, name, cluster, summary, tag,
