@@ -20,6 +20,7 @@
  */
 
 import { createSparkline } from './sparkline.js';
+import { createFootnotes } from './footnote.js';
 import { createWorkOrderPanel } from './workOrderPanel.js';
 import {
   ACTOR_NOTE, priorityLabel, tradeLabel,
@@ -213,13 +214,20 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
     summary.className = 'condition-row__summary';
     summary.textContent = c.summary;
 
-    // WHY THIS IS A CONDITION, cited. An engineer who cannot argue with the number is an
-    // engineer who will not act on it.
-    const basis = document.createElement('span');
-    basis.className = 'condition-row__basis';
-    basis.textContent = c.basis;
+    row.append(word, summary);
 
-    row.append(word, summary, basis);
+    // WHY THIS IS A CONDITION, cited — and no longer printed at 165px per row. An engineer
+    // who cannot argue with the number will not act on it, so the citation stays on this
+    // row; two of these were the largest blocks in the whole application and between them
+    // they were taking 315px of a panel whose job is to show readings.
+    //
+    // ONE PER ROW RATHER THAN ONE PER PANEL, because the basis differs per condition: a
+    // cistern refill band and a permissible-exposure limit are not the same kind of claim
+    // and must not arrive under one label.
+    const basisMount = document.createElement('div');
+    basisMount.className = 'condition-row__basis-mount';
+    row.append(basisMount);
+    createFootnotes(basisMount, { label: 'Basis', notes: [c.basis] });
 
     const actions = document.createElement('div');
     actions.className = 'condition-row__actions';

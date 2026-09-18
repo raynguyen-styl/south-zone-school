@@ -290,8 +290,10 @@ export function createCampusMap(mount, { bounds, rows, onHighlight, onActivate }
   // an oversight and the viewer should not have to wonder.
   const note = document.createElement('p');
   note.className = 'campus-map__note';
-  note.textContent = 'Real campus coordinates, plotted without a basemap — '
-    + 'this build makes no network request.';
+  // ONE LINE, NOT THREE. Both halves of the claim survive the cut — the coordinates are
+  // real, and nothing is fetched — and it was costing 47px on the two rails that hold a
+  // map, directly under a picture that had already said it had no basemap by not having one.
+  note.textContent = 'Real coordinates, no basemap, no network request.';
   mount.append(note);
 
   /** @type {Map<string, object>} the latest row for each campus, for the caption */

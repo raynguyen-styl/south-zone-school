@@ -25,12 +25,14 @@
  */
 
 import {
-  DISPATCH_PROVENANCE, priorityLabel, ROUTE_BASIS, WALK_ASSUMPTION_NOTE,
+  DISPATCH_PROVENANCE, priorityLabel, ROUTE_BASIS, ROUTE_BASIS_BRIEF,
+  WALK_ASSUMPTION_BRIEF, WALK_ASSUMPTION_NOTE,
 } from '../data/dispatch.js';
 import { PLANNED_PROVENANCE } from '../data/plannedWork.js';
 import { leadConditionAt } from '../data/thresholds.js';
 import { distancePhrase } from '../data/geo.js';
 import { createCampusMap } from './campusMap.js';
+import { createFootnotes } from './footnote.js';
 import { duePhrase } from './workOrderPanel.js';
 
 /**
@@ -62,7 +64,11 @@ export function originPhrase(job) {
     return 'Planned maintenance — no alarm behind it.';
   }
   if (job.raisedFrom) {
-    return 'Raised against an alarm. Closing this job does not clear it.';
+    // SHORTENED, NEVER FOLDED. DoD 4 is the thing a technical evaluator in the room checks
+    // first — an alarm is a threshold crossing owned by the rule engine, a work order is an
+    // assignable task owned by dispatch — and a reader who has to open a control to learn
+    // that closing one does not clear the other has been told nothing.
+    return 'From an alarm — closing this does not clear it.';
   }
   return 'Raised by an operator.';
 }
@@ -150,11 +156,14 @@ export function createDispatch(mount, {
   addFigure('avoided');
   addFigure('hours');
 
+  // ONE LINE UNDER THE FIGURES, AND THE PARAGRAPH BELOW. Four lines of assumption sat
+  // directly beneath an hours-avoided figure, which is the right place for a claim and the
+  // wrong place for a paragraph. What stays carries the assumption, its size and the
+  // promise about the contractor's own inspection round; the reasoning joins the ordering
+  // basis and the schedule provenance in one control at the foot. Both are from the data.
   const assumption = document.createElement('p');
   assumption.className = 'dispatch__assumption';
-  // FROM THE DATA, NOT FROM MARKUP. A view that typed its own version of this sentence is
-  // a view that can drift from the number it qualifies.
-  assumption.textContent = WALK_ASSUMPTION_NOTE;
+  assumption.textContent = WALK_ASSUMPTION_BRIEF;
 
   head.append(figures, assumption);
   root.append(head);
@@ -179,10 +188,10 @@ export function createDispatch(mount, {
   split.append(mapMount, routeWrap);
   root.append(split);
 
-  const provenance = document.createElement('p');
-  provenance.className = 'dispatch__provenance';
-  provenance.textContent = `${DISPATCH_PROVENANCE} ${PLANNED_PROVENANCE}`;
-  root.append(provenance);
+  createFootnotes(root, {
+    label: 'Assumptions and provenance',
+    notes: [WALK_ASSUMPTION_NOTE, ROUTE_BASIS, DISPATCH_PROVENANCE, PLANNED_PROVENANCE],
+  });
 
   mount.append(root);
 
@@ -370,12 +379,13 @@ export function createDispatch(mount, {
       + `${distancePhrase(route.totalMetres)} between stops`;
     routeWrap.append(meta);
 
-    // WHAT THE ORDER IS AND IS NOT, ON THE SCREEN THAT DRAWS IT. Carried from the data,
-    // because a contractor who dispatches vans in Singapore every day would otherwise
-    // read this as a drive time we cannot produce.
+    // WHAT THE ORDER IS AND IS NOT, ON SIGHT. A contractor who dispatches vans in
+    // Singapore every day must not read a list of stops as a drive time we cannot produce,
+    // and a misreading prevented only on request is a misreading. One line here; why it is
+    // so, in the control at the foot.
     const basis = document.createElement('p');
     basis.className = 'dispatch__basis';
-    basis.textContent = ROUTE_BASIS;
+    basis.textContent = ROUTE_BASIS_BRIEF;
     routeWrap.append(basis);
 
     const stops = document.createElement('ol');

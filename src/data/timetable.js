@@ -153,8 +153,7 @@ export const BOOKING_STATES = Object.freeze({
   'unbooked-occupied': Object.freeze({
     id: 'unbooked-occupied',
     label: 'In use, not booked',
-    note: 'Somebody is in this room outside its booked periods. Worth knowing before a '
-      + 'contractor is sent to work in it.',
+    note: 'In use outside booked hours — check before sending a contractor.',
   }),
   'unbooked-empty': Object.freeze({
     id: 'unbooked-empty',

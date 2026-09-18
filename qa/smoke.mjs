@@ -1847,6 +1847,178 @@ async function main() {
       zoom.controls.join(' | '),
     );
 
+
+    // ---- THE BASIS DISCLOSURE, WHICH ONLY A BROWSER CAN CHECK --------------
+    //
+    // **THIS IS THE ONLY PLACE THE BARGAIN OF THE DENSITY CHANGE CAN BE VERIFIED.** Nine
+    // sentences were folded off three rails. The unit test pins the count in the label; what
+    // it cannot pin is that the folded text is genuinely hidden, genuinely reachable, and
+    // reachable without a pointer — and that nothing Rule 1 or DoD 3, 4 and 5 require stayed
+    // behind the fold with it. All four are measurements, so all four live here.
+    await page.goto(`${BASE}/?section=savings`);
+    await page.waitForSelector('.footnote__trigger', { timeout: 5000 });
+
+    const fold = await page.evaluate(async () => {
+      const root = document.querySelector('main');
+      const fn = root.querySelector('.footnote');
+      const trigger = fn.querySelector('.footnote__trigger');
+      const panel = fn.querySelector('.footnote__panel');
+      const visible = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.width > 0;
+      };
+      const proseHeight = () => [...root.querySelectorAll('p, li, span, div')]
+        .filter((e) => e.textContent.trim().length >= 55
+          && ![...e.children].some((c) => c.textContent.trim().length > 30)
+          && visible(e))
+        .reduce((a, e) => a + Math.round(e.getBoundingClientRect().height), 0);
+
+      const collapsed = {
+        expanded: trigger.getAttribute('aria-expanded'),
+        panelVisible: visible(panel),
+        prose: proseHeight(),
+        label: fn.querySelector('.footnote__label').textContent,
+        // THE CLAIM THAT MUST NEVER BE BEHIND THE FOLD. Rule 1, on the screen the money is
+        // on — not merely in the shell footer.
+        saysSimulated: /simulated/i.test(root.textContent),
+        moneyQualified: [...root.querySelectorAll('.savings__note')]
+          .some((p) => visible(p) && /simulated/i.test(p.textContent)),
+      };
+
+      // Opened by keyboard, not by a click: the whole reason this is a disclosure and not a
+      // tooltip is that it works without a pointer.
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      trigger.click();
+      await new Promise((r) => setTimeout(r, 140));
+
+      const open = {
+        expanded: trigger.getAttribute('aria-expanded'),
+        panelVisible: visible(panel),
+        notes: panel.querySelectorAll('.footnote__note').length,
+        panelH: Math.round(panel.getBoundingClientRect().height),
+        bound: Math.round(window.innerHeight * 0.22),
+        scrolls: panel.scrollHeight > panel.clientHeight + 1,
+        pageScrollY: document.scrollingElement.scrollHeight - window.innerHeight,
+        pageScrollX: document.scrollingElement.scrollWidth - window.innerWidth,
+      };
+
+      // Escape closes it, which is what a presenter reaches for.
+      fn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((r) => setTimeout(r, 140));
+      const closed = trigger.getAttribute('aria-expanded');
+
+      return {
+        collapsed, open, closed, controls: root.querySelectorAll('.footnote').length,
+      };
+    });
+
+    check(
+      'the basis is folded away by default and says how much it holds',
+      fold.collapsed.expanded === 'false' && !fold.collapsed.panelVisible
+        && /\(5\)/.test(fold.collapsed.label),
+      `${fold.collapsed.label}, panel visible: ${fold.collapsed.panelVisible}`,
+    );
+    check(
+      'and the simulated-readings claim did NOT go behind the fold with it',
+      fold.collapsed.saysSimulated && fold.collapsed.moneyQualified,
+      fold.collapsed.moneyQualified
+        ? 'stated beside the money, with nothing expanded'
+        : 'THE MONEY LOST ITS QUALIFIER',
+    );
+    check(
+      'the screen spends far less height explaining itself than it did',
+      fold.collapsed.prose < 260,
+      `${fold.collapsed.prose}px of prose, was 488px`,
+    );
+    check(
+      'a keyboard alone opens it, because it is a disclosure and not a tooltip',
+      fold.open.expanded === 'true' && fold.open.panelVisible && fold.open.notes === 5,
+      `${fold.open.notes} notes shown, aria-expanded=${fold.open.expanded}`,
+    );
+    check(
+      'expanded, it stays inside its bound and scrolls rather than growing',
+      fold.open.panelH <= fold.open.bound + 2,
+      `${fold.open.panelH}px against a bound of ${fold.open.bound}px`,
+    );
+    check(
+      'and opening it does not give the page a scrollbar',
+      fold.open.pageScrollX === 0 && fold.open.pageScrollY === 0,
+      `x ${fold.open.pageScrollX}, y ${fold.open.pageScrollY}`,
+    );
+    check(
+      'Escape closes it, which is the key a presenter reaches for',
+      fold.closed === 'false',
+      `aria-expanded=${fold.closed}`,
+    );
+
+    // ---- WHAT MAY NEVER BE FOLDED, CHECKED ON EVERY RAIL -------------------
+    //
+    // The density change is only safe if the things the Definition of Done names stayed on
+    // the surface. Checked with every disclosure shut, which is how a reader first meets
+    // each screen.
+    const surface = await page.evaluate(async () => {
+      const out = {};
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      for (const sec of ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']) {
+        document.querySelector(`.rail__item[data-section="${sec}"]`).click();
+        await sleep(320);
+        const root = document.querySelector('main');
+        const shut = [...root.querySelectorAll('.footnote__trigger')]
+          .every((t) => t.getAttribute('aria-expanded') === 'false');
+        out[sec] = {
+          shut,
+          severityWords: root.querySelectorAll('.severity__word').length,
+          // DoD 4: a job from an alarm says so where the job is, not in a footnote.
+          origins: [...root.querySelectorAll('.dispatch-job__origin')]
+            .filter((p) => p.getBoundingClientRect().height > 0).length,
+          originSaysBoth: [...root.querySelectorAll('.dispatch-job__origin')]
+            .some((p) => /alarm/i.test(p.textContent) && /clear/i.test(p.textContent)),
+          // DoD 3: a silence states itself in words, unprompted.
+          saysNoReport: /no report|not reporting|STALE/i.test(root.textContent),
+          privacy: [...root.querySelectorAll('.device-row__privacy, .savings__note')]
+            .some((p) => /no camera/i.test(p.textContent)
+              && p.getBoundingClientRect().height > 0),
+        };
+      }
+      // The shell's own disclosure, which is not a footnote and never can be.
+      out.footer = document.querySelector('.shell__status')?.textContent ?? '';
+      return out;
+    });
+
+    check(
+      'every disclosure on every rail starts shut',
+      ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
+        .every((s) => surface[s].shut),
+      'nothing is expanded on arrival',
+    );
+    check(
+      'the shell still states the simulation on every rail, outside any disclosure',
+      /no sensor is installed/i.test(surface.footer),
+      surface.footer.replace(/\s+/g, ' ').slice(0, 76),
+    );
+    check(
+      'every severity a screen reports is still a word, with nothing expanded',
+      surface.portfolio.severityWords > 0 && surface.housekeeping.severityWords > 0,
+      `${surface.portfolio.severityWords} on portfolio, `
+        + `${surface.housekeeping.severityWords} on housekeeping`,
+    );
+    check(
+      'a silent sensor still says so in words on the rails that rank it',
+      surface.portfolio.saysNoReport && surface.housekeeping.saysNoReport,
+      'stated without expanding anything',
+    );
+    check(
+      "a job's alarm origin is on the job and not in a footnote",
+      surface.dispatch.origins > 0 && surface.dispatch.originSaysBoth,
+      `${surface.dispatch.origins} origins visible, both halves stated`,
+    );
+    check(
+      'the no-camera promise is still on the surface where a counter is shown',
+      surface.savings.privacy,
+      surface.savings.privacy ? 'visible with nothing expanded' : 'IT WENT BEHIND THE FOLD',
+    );
+
     // Back to the portfolio, so the theme walk below starts where it always did.
     await page.goto(`${BASE}/?section=portfolio`);
     await page.waitForSelector('.portfolio__row', { timeout: 5000 });

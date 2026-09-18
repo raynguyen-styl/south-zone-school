@@ -2750,6 +2750,107 @@
  * Side by side they are the same words, equally visible, in a third of the height. The
  * horizontal space was empty anyway.
  */
+/* -------------------------------------------------- the basis disclosure
+ *
+ * ONE LINE COLLAPSED, BOUNDED EXPANDED. Savings was spending 488px — most of a 720p
+ * projector's vertical budget — printing seven paragraphs, three of which said variants of
+ * the same thing, in the space the tariff field and the room list needed. The methodology
+ * is still on the same screen; it is no longer read aloud to everybody who glances at it.
+ *
+ * The simulation claim is NOT in here. It is in the shell footer, on every rail, with no
+ * interaction, and nothing in this block can reach it.
+ */
+/* Inside a condition row, the affordance sits under the summary rather than starting a
+   block of its own — the row is already a grid and a footnote is not a fourth column. */
+.condition-row__basis-mount {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.footnote {
+  flex: none;
+  min-width: 0;
+}
+
+.footnote__trigger {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  margin-inline-start: calc(var(--space-2) * -1);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-align: start;
+  cursor: pointer;
+}
+
+.footnote__trigger:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.footnote__trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.footnote__mark {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
+.footnote__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The only part that moves, so the control a presenter reached for is where they left it. */
+.footnote__chevron {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
+/* BOUNDED AND SCROLLING, RATHER THAN GROWING TO FIT. Five unbounded paragraphs one click
+   later is the same defect, delayed. A viewport fraction rather than a pixel count, the
+   same as the alert band's expanded cap, because what must not be swallowed is the
+   evidence below it — and that is measured in screens, not in pixels. */
+.footnote__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: var(--footnote-h-expanded);
+  overflow-y: auto;
+  margin-block-start: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 2px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+/* **A CLASS SELECTOR BEATS THE USER AGENT'S `[hidden] { display: none }`**, so setting
+   `display: flex` above silently un-hid every panel: the notes stayed on screen with
+   `aria-expanded="false"` claiming otherwise, and Savings measured 505px instead of the
+   488 it started at. Caught by measuring rather than by looking. */
+.footnote__panel[hidden] {
+  display: none;
+}
+
+.footnote__note {
+  margin: 0;
+  max-width: 68ch;
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
 .notes-strip {
   flex: none;
   display: flex;

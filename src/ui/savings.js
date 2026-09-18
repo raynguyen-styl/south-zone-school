@@ -18,6 +18,7 @@
  */
 
 import { createSparkline } from './sparkline.js';
+import { createFootnotes } from './footnote.js';
 import { NO_CAMERA_NOTE, UTILISATION_BASIS } from '../data/energy.js';
 
 /** Said where the figures are, because they are derived from simulated readings. */
@@ -43,6 +44,26 @@ const WHOLE_ESTATE = '';
 const RATE_NOTE = 'Enter your own contracted rate per kWh and the arithmetic is done here. '
   + 'No tariff is shipped with this prototype: a saving computed from a rate we assumed '
   + 'would be the first number in the room worth arguing about.';
+
+/**
+ * The one sentence that stays beside the money, whatever else is folded away.
+ *
+ * **A FIGURE IN MONEY IS THE ONLY NUMBER ON THIS APPLICATION A BUYER COULD BANK**, and it
+ * is the one most likely to be photographed and quoted in a meeting nobody here attends.
+ * The shell footer carries the simulation claim on every rail, and for this one screen that
+ * is not enough: Rule 1 says on the screen where the number appears. So this sits on one
+ * line and is not permitted to become shorter than a whole claim.
+ */
+const RATE_QUALIFIER = 'Your rate, applied to simulated readings — not metered '
+  + 'consumption.';
+
+/**
+ * The provenance, cut to a line that still makes the whole claim.
+ *
+ * The full sentence goes into the basis disclosure. What stays has to carry both halves on
+ * its own: that the readings are generated, and that nothing here was metered.
+ */
+const ENERGY_QUALIFIER = 'Simulated readings, not metered consumption.';
 
 /**
  * The spread across campuses, or the one campus, stated in words.
@@ -225,12 +246,14 @@ export function createSavings(mount, { store, onOpenRoom }) {
   booked.className = 'savings__booked';
   qualifiers.append(booked);
 
-  const finding = document.createElement('p');
-  finding.className = 'savings__note';
-  finding.textContent = 'A room counts as empty only where its own people-counting sensor '
-    + 'says so. A room with no counter, or one whose counter has gone quiet, is not '
-    + 'reported as empty — absence of a report is not a report of absence.';
-  qualifiers.append(finding);
+  // THE COUNTING RULE MOVES; THE TWO FINDINGS DO NOT. The spread across campuses and the
+  // booked share are things this platform discovered, and Build Brief §18's habit — never
+  // present one school's numbers as the zone's — is why the spread in particular is not
+  // foldable. What counts as an empty room is methodology, and it goes below with the rest
+  // of the methodology.
+  const EMPTY_ROOM_RULE = 'A room counts as empty only where its own people-counting '
+    + 'sensor says so. A room with no counter, or one whose counter has gone quiet, is '
+    + 'not reported as empty — absence of a report is not a report of absence.';
   root.append(qualifiers);
 
   // --- the rolling window ---------------------------------------------------
@@ -247,7 +270,7 @@ export function createSavings(mount, { store, onOpenRoom }) {
   trendHolder.className = 'savings__trend';
   const trendNote = document.createElement('p');
   trendNote.className = 'savings__note';
-  trendWrap.append(trendHead, trendHolder);
+  trendWrap.append(trendHead, trendHolder, trendNote);
 
   // **THE BODY IS TWO COLUMNS, AND WHICH PANEL GOES WHERE IS AN ARGUMENT ABOUT THE
   // PITCH, NOT ABOUT LAYOUT.** Stacked, this screen was 1572px tall in a 710px view: the
@@ -291,10 +314,14 @@ export function createSavings(mount, { store, onOpenRoom }) {
   utilHead.textContent = 'Room utilisation across the estate';
   const utilValue = document.createElement('p');
   utilValue.className = 'savings__util mono';
-  const utilNote = document.createElement('p');
-  utilNote.className = 'savings__note';
-  utilNote.textContent = `${UTILISATION_BASIS} ${NO_CAMERA_NOTE}`;
-  utilWrap.append(utilHead, utilValue);
+  // THE NO-CAMERA LINE IS NOT A DISCLAIMER AND IS NOT FOLDED. It is a promise about
+  // children in a school — doorway thermal or mmWave, no image, no recording — and it is
+  // sixty-four characters. The counting basis it used to travel with is methodology and
+  // goes into the disclosure; this stays where the utilisation figure is.
+  const utilPrivacy = document.createElement('p');
+  utilPrivacy.className = 'savings__note';
+  utilPrivacy.textContent = NO_CAMERA_NOTE;
+  utilWrap.append(utilHead, utilValue, utilPrivacy);
 
   // --- the buyer's own rate -------------------------------------------------
   const rateWrap = document.createElement('section');
@@ -324,7 +351,7 @@ export function createSavings(mount, { store, onOpenRoom }) {
 
   const rateNote = document.createElement('p');
   rateNote.className = 'savings__note';
-  rateNote.textContent = RATE_NOTE;
+  rateNote.textContent = RATE_QUALIFIER;
 
   rateWrap.append(rateHead, rateField, rateResult, rateNote);
   // **THE SPLIT IS "WHAT IS TRUE" ON THE LEFT, "WHAT IT IS WORTH" ON THE RIGHT.** The
@@ -343,14 +370,39 @@ export function createSavings(mount, { store, onOpenRoom }) {
 
   const provenance = document.createElement('p');
   provenance.className = 'savings__note';
-  provenance.textContent = ENERGY_PROVENANCE;
-  // Rule 1's sentence, and the no-camera basis it travels with, in one strip across the
-  // foot of the screen. Both are still on the screen their numbers are on; neither is a
-  // tooltip; and between them they now take one line instead of five.
+  provenance.textContent = ENERGY_QUALIFIER;
+
+  // **THIS SCREEN WAS SPENDING 488 PIXELS ON SEVEN PARAGRAPHS**, three of them variants of
+  // the same claim, in the space the rate field and the room list needed on a 720p
+  // projector. What stays visible is the two findings, the no-camera promise, the money's
+  // own qualifier and the provenance cut to a line. The five methodology notes are one
+  // control away, on this screen, reachable by pointer and by keyboard alike.
   const footer = document.createElement('div');
   footer.className = 'notes-strip savings__footer';
-  footer.append(trendNote, utilNote, provenance);
+  footer.append(provenance);
   root.append(footer);
+
+  const footnotes = createFootnotes(root, { label: 'Basis and assumptions', notes: [] });
+
+  /**
+   * Every methodology note this screen holds, in reading order.
+   *
+   * **ASSEMBLED PER RENDER, BECAUSE ONE OF THEM COUNTS SOMETHING.** The history note names
+   * how many reports are held, which changes on every interval — a disclosure built once at
+   * mount would state a stale count while the figure above it moved.
+   *
+   * @param {string} history the rolling-window sentence, which depends on the window
+   * @returns {string[]} the notes
+   */
+  function basisNotes(history) {
+    return [
+      EMPTY_ROOM_RULE,
+      RATE_NOTE,
+      UTILISATION_BASIS,
+      history,
+      ENERGY_PROVENANCE,
+    ];
+  }
 
   mount.append(root);
 
@@ -525,13 +577,23 @@ export function createSavings(mount, { store, onOpenRoom }) {
     );
     trendHolder.replaceChildren();
     if (spark) trendHolder.append(spark);
-    trendNote.textContent = energy.window.length < 2
+    // TOO LITTLE TO DRAW IS STILL SAID OUT LOUD. An empty chart whose explanation was
+    // folded away would read as a broken chart, so that one case stays on the panel and
+    // only the full provenance sentence goes into the disclosure.
+    // **THE WINDOW'S SIZE STAYS ON THE PANEL, IN REPORTS.** A chart with no stated extent
+    // reads as a time series, and this build has none — that is a Rule 1 claim about what
+    // exists behind the screen, not methodology about how it was counted. One line here;
+    // what a delivered system would keep instead, in the control at the foot.
+    const tooLittle = energy.window.length < 2;
+    trendNote.hidden = false;
+    trendNote.textContent = tooLittle
       ? `${energy.window.length} reports collected so far — not enough to draw a shape yet.`
-      : `${energy.window.length} `
-        + `${energy.window.length === 1 ? 'report' : 'reports'} of history, which is the `
-        + 'rolling window this build holds in memory. The delivered system keeps a series '
-        + 'in a time-series store; this one does not, and nothing here is drawn from a '
-        + 'period it has no readings for.';
+      : `${energy.window.length} reports of history — the window held in memory.`;
+    footnotes.update(basisNotes(`${energy.window.length} `
+      + `${energy.window.length === 1 ? 'report' : 'reports'} of history, which is the `
+      + 'rolling window this build holds in memory. The delivered system keeps a series '
+      + 'in a time-series store; this one does not, and nothing here is drawn from a '
+      + 'period it has no readings for.'));
 
     roomsList.replaceChildren();
     for (const room of showing.rooms.slice(0, 12)) {

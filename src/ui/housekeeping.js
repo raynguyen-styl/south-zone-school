@@ -17,6 +17,7 @@
  */
 
 import { DISPATCH_PROVENANCE } from '../data/dispatch.js';
+import { createFootnotes } from './footnote.js';
 
 /** How many rows the round shows before it stops being a round. */
 const VISIBLE_ROWS = 40;
@@ -32,6 +33,17 @@ const SERVICE_ASSUMPTION = 'Levels are modelled from a service history for this 
   + 'demonstration — most dispensers and bins were done yesterday, a few were missed — not '
   + 'from a measurement of any current round. The thresholds they are judged against are '
   + 'the operational levels stated in the platform.';
+
+/**
+ * The simulation claim for these levels, cut to a line.
+ *
+ * **"MODELLED" IS A RULE 1 WORD, NOT A METHODOLOGY WORD.** A dispenser reading that a
+ * reader takes for a measurement of this morning's round is the misrepresentation the rule
+ * exists to prevent. The rest of the sentence — which dispensers, judged against what — is
+ * methodology and folds away.
+ */
+const SERVICE_BRIEF = 'Levels are modelled from a service history for this demonstration, '
+  + 'not measured on a round.';
 
 /** What the ranking means, said once rather than implied by the order. */
 const RANK_BASIS = 'Ranked by how close each is to failing its purpose: a dispenser by how '
@@ -85,10 +97,15 @@ export function createHousekeeping(mount, { store, onOpenRoom, onRaiseRound }) {
 
   root.append(head);
 
-  const basis = document.createElement('p');
-  basis.className = 'hk__note';
-  basis.textContent = RANK_BASIS;
-  root.append(basis);
+  // THE RANKING BASIS MOVES OFF THE SURFACE; THE SIMULATION CLAIM DOES NOT. Three
+  // paragraphs were taking 351px on this rail — a cleaning supervisor's whole action list
+  // plus the button that dispatches it — to explain a ranking whose first row already names
+  // a school, a washroom and a severity word. What stays is the one line saying these
+  // levels are modelled rather than measured, because that is Rule 1 and not methodology.
+  const brief = document.createElement('p');
+  brief.className = 'hk__note';
+  brief.textContent = SERVICE_BRIEF;
+  root.append(brief);
 
   // --- the round ------------------------------------------------------------
   const list = document.createElement('ol');
@@ -101,19 +118,13 @@ export function createHousekeeping(mount, { store, onOpenRoom, onRaiseRound }) {
 
   root.append(list, empty);
 
-  // THE DISCLOSURES SIT SIDE BY SIDE, NOT STACKED. Both have to be on this screen —
-  // rule 1, and neither is a tooltip — but stacked in a narrow column on a wide screen
-  // they take four lines of height each, which pushed the round itself into a scroller. A
-  // strip is the same words, fully visible, in a third of the vertical space.
-  const notes = document.createElement('div');
-  notes.className = 'notes-strip';
-  for (const note of [SERVICE_ASSUMPTION, DISPATCH_PROVENANCE]) {
-    const p = document.createElement('p');
-    p.className = 'hk__note';
-    p.textContent = note;
-    notes.append(p);
-  }
-  root.append(notes);
+  // All three methodology notes behind one control, at the foot of the round rather than
+  // above it. The count in the label is what says three sentences were folded and not
+  // dropped, and the control is on this screen — not in a tooltip, and not in a README.
+  createFootnotes(root, {
+    label: 'Ranking basis and assumptions',
+    notes: [RANK_BASIS, SERVICE_ASSUMPTION, DISPATCH_PROVENANCE],
+  });
 
   mount.append(root);
 

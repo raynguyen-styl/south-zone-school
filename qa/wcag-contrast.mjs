@@ -337,6 +337,28 @@ const MAP_CAPTION_TEXT_PAIRS = [
   ['--text-secondary', '--surface-hover'],
 ];
 
+/**
+ * The basis disclosure, which is the app's only collapsed text.
+ *
+ * **A CONTROL NOBODY CAN READ IS A CONTROL NOBODY OPENS**, and the whole bargain of this
+ * change is that five folded sentences stay reachable. So the collapsed trigger is audited
+ * on every surface a rail mounts it on, and so is the note text inside the expanded panel —
+ * which sits on the sunken surface and is therefore a different pairing from the trigger
+ * above it.
+ */
+const FOOTNOTE_TEXT_PAIRS = [
+  // The trigger at rest, on the card and on the sunken panel.
+  ['--text-tertiary', '--surface-card'],
+  ['--text-tertiary', '--surface-sunken'],
+  // The trigger under the pointer, which lifts both the surface and the ink.
+  ['--text-secondary', '--surface-hover'],
+  // The notes themselves, inside the expanded panel.
+  ['--text-secondary', '--surface-sunken'],
+  // The room panel mounts one per condition row, on the raised surface.
+  ['--text-tertiary', '--surface-raised'],
+  ['--text-secondary', '--surface-raised'],
+];
+
 TEXT_PAIRS.push(
   ...JOB_TEXT_PAIRS,
   ...DISPATCH_TEXT_PAIRS,
@@ -345,6 +367,7 @@ TEXT_PAIRS.push(
   ...REPLAY_TEXT_PAIRS,
   ...BOOKING_TEXT_PAIRS,
   ...MAP_CAPTION_TEXT_PAIRS,
+  ...FOOTNOTE_TEXT_PAIRS,
 );
 
 /**
