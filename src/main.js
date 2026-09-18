@@ -314,6 +314,9 @@ function boot() {
     // layout — which is correct, it is a threshold crossing — and the store turns those
     // two facts into the block and floor the plan needs.
     onCondition: (condition) => openCampus(condition.campusId, condition.roomId),
+    // The header's theme control. `theme` is declared immediately below and is only ever
+    // read from inside this callback, which cannot run before the button exists.
+    onTheme: () => theme.cycle(),
   });
 
   const theme = createThemeControl({

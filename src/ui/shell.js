@@ -1,11 +1,17 @@
 /**
  * shell.js — the frame everything else is mounted into.
  *
- * The shell owns five regions and knows nothing about any of them beyond where they go:
- * header, rail, alert band, view, status bar. A view receives its region and a state
- * handle and nothing else — no access to the router, the clock, or its siblings. That
- * constraint is what makes the five views of Build Brief §5.2 independently replaceable
- * in the days before the pitch.
+ * The shell owns six regions and knows nothing about any of them beyond where they go:
+ * header, rail, alert band, conditions drawer, view, status bar. A view receives its
+ * region and a state handle and nothing else — no access to the router, the clock, or its
+ * siblings. That constraint is what makes the five views of Build Brief §5.2 independently
+ * replaceable in the days before the pitch.
+ *
+ * **THE DRAWER IS A SHELL REGION, NOT SOMETHING THE BAND APPENDS TO ITSELF.** The band
+ * repaints whenever what it would paint has changed, which is most ticks; a panel built
+ * inside it would be destroyed and rebuilt under the reader's pointer. It is also drawn
+ * over the VIEW rather than inside the band's row, and a region that spans two grid rows
+ * belongs to whoever owns the grid. So the shell makes it and hands it over.
  *
  * **THE BAND'S HEIGHT LIVES IN THE GRID, NOT IN THE BAND.** `--band-h` is a row of the
  * layout, so the region holds its size whether or not anything is active. See the
@@ -26,6 +32,7 @@ import { createAlertBand } from './alertBand.js';
  * @typedef {object} Shell
  * @property {HTMLElement} view    the region a view mounts into
  * @property {object} band         the alert band handle
+ * @property {(line: string) => void} setZone restates the scope on screen
  * @property {(id: string) => void} setSection  marks a section active
  * @property {(fields: Record<string, string>) => void} setStatus updates status fields
  * @property {(message: string, detail?: string) => void} showEmpty   nothing selected
@@ -40,9 +47,10 @@ import { createAlertBand } from './alertBand.js';
  * @param {string} options.zoneLine a factual description of the scope on screen
  * @param {(id: string) => void} options.onSection section chosen
  * @param {(c: object) => void} [options.onCondition] an alert chip activated
+ * @param {() => void} [options.onTheme] the header's theme control was pressed
  * @returns {Shell} the shell
  */
-export function createShell(root, { zoneLine, onSection, onCondition }) {
+export function createShell(root, { zoneLine, onSection, onCondition, onTheme }) {
   root.classList.add('shell');
   root.replaceChildren();
 
@@ -64,7 +72,36 @@ export function createShell(root, { zoneLine, onSection, onCondition }) {
   zone.className = 'shell__zone';
   zone.textContent = zoneLine;
 
-  header.append(brand, zone);
+  /*
+   * **THE THEME IS A BUTTON NOW, NOT A KEY YOU HAD TO BE TOLD ABOUT.**
+   *
+   * Light exists because the pitch room's projector is not ours, and it was reachable only
+   * by pressing `T` — a fact stated in tokens.css and in no place a viewer could see. A
+   * control whose discoverability depends on having read the source is not a control; it is
+   * a hope. The key still works, because a presenter who has learned it should not have it
+   * taken away mid-rehearsal, and because it is the faster of the two once you know it.
+   *
+   * IT IS NOT A SUN/MOON SWITCH, and not because that is a cliché: it cannot be. There are
+   * three choices and one of them is "whatever the machine says", which no two-state toggle
+   * can express. So it states the choice in words and cycles them.
+   */
+  const themeButton = document.createElement('button');
+  themeButton.type = 'button';
+  themeButton.className = 'theme-toggle';
+
+  const themeGlyph = document.createElement('span');
+  themeGlyph.className = 'theme-toggle__glyph';
+  themeGlyph.setAttribute('aria-hidden', 'true');
+  themeGlyph.textContent = '◐';
+
+  const themeText = document.createElement('span');
+  themeText.className = 'theme-toggle__label';
+  themeText.textContent = '—';
+
+  themeButton.append(themeGlyph, themeText);
+  themeButton.addEventListener('click', () => onTheme?.());
+
+  header.append(brand, zone, themeButton);
 
   // --- rail -----------------------------------------------------------------
   const railRegion = document.createElement('nav');
@@ -73,6 +110,15 @@ export function createShell(root, { zoneLine, onSection, onCondition }) {
   // --- band -----------------------------------------------------------------
   const bandRegion = document.createElement('div');
   bandRegion.className = 'shell__band';
+
+  // --- conditions drawer ----------------------------------------------------
+  // An <aside> because that is what it is: material related to the dashboard beside it,
+  // not a dialogue that must be dismissed before the dashboard can be used again.
+  const drawerRegion = document.createElement('aside');
+  drawerRegion.className = 'shell__drawer alert-drawer';
+  drawerRegion.id = 'conditions-drawer';
+  drawerRegion.setAttribute('aria-label', 'All active conditions');
+  drawerRegion.hidden = true;
 
   // --- view -----------------------------------------------------------------
   const view = document.createElement('main');
@@ -132,10 +178,13 @@ export function createShell(root, { zoneLine, onSection, onCondition }) {
   skip.href = '#view';
   skip.textContent = 'Skip to content';
 
-  root.append(skip, header, railRegion, bandRegion, view, status);
+  root.append(skip, header, railRegion, bandRegion, view, drawerRegion, status);
 
   const rail = createRail(railRegion, { onSelect: onSection });
-  const band = createAlertBand(bandRegion, { onActivate: onCondition });
+  const band = createAlertBand(bandRegion, {
+    onActivate: onCondition,
+    drawer: drawerRegion,
+  });
 
   /**
    * Renders a placeholder into the view region.
@@ -201,6 +250,15 @@ export function createShell(root, { zoneLine, onSection, onCondition }) {
       for (const [k, v] of Object.entries(fields)) {
         const el = statusFields.get(k);
         if (el) el.textContent = v;
+        // THE HEADER CONTROL AND THE STATUS READOUT SAY THE SAME WORD, FROM ONE SOURCE.
+        // Two places stating the theme is worth it — the status bar is where a reader
+        // already looks for what the session is doing, and the header is where the hand
+        // goes — but two places deriving it independently would eventually disagree.
+        if (k === 'theme') {
+          themeText.textContent = v;
+          themeButton.setAttribute('aria-label', `Theme: ${v}. Change theme`);
+          themeButton.title = 'Change theme (T)';
+        }
       }
     },
 

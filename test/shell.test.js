@@ -225,11 +225,14 @@ test('the quiet state says so in words, not as an empty strip', () => {
   }
 });
 
-test('overflow states its count and never hides a condition', () => {
+test('overflow states its count and opens the rest in the drawer', () => {
   const dom = installDom();
   try {
     const mount = globalThis.document.createElement('div');
-    const band = createAlertBand(mount, {});
+    const drawer = globalThis.document.createElement('aside');
+    drawer.id = 'conditions-drawer';
+    drawer.hidden = true;
+    const band = createAlertBand(mount, { drawer });
     band.update(Array.from({ length: 11 }, (_, i) => cond({
       id: `c${String(i).padStart(2, '0')}`,
       kind: 'security',
@@ -237,17 +240,89 @@ test('overflow states its count and never hides a condition', () => {
 
     assert.equal(mount.dataset.state, 'active');
     assert.equal(byClass(mount, 'alert-chip').length, 3, 'three chips fit');
+    assert.equal(drawer.hidden, true, 'the drawer starts shut');
 
     const more = byClass(mount, 'alert-band__more')[0];
     assert.ok(more, 'the band must offer the rest');
     assert.equal(more.textContent, '+8 more');
     assert.equal(more.getAttribute('aria-expanded'), 'false');
+    assert.equal(more.getAttribute('aria-controls'), 'conditions-drawer');
 
-    // The one failure an alert surface cannot have is knowing about a condition and not
-    // mentioning it.
+    // THE ONE FAILURE AN ALERT SURFACE CANNOT HAVE is knowing about a condition and not
+    // mentioning it. The band still shows three — its height is a grid row and always was
+    // — and the other eight are in the drawer rather than nowhere.
     more.dispatch('click');
-    assert.equal(byClass(mount, 'alert-chip').length, 11);
-    assert.equal(byClass(mount, 'alert-band__more')[0].textContent, 'Show fewer');
+    assert.equal(drawer.hidden, false, 'the drawer opens');
+    assert.equal(byClass(mount, 'alert-chip').length, 3, 'the band did not grow');
+    assert.equal(byClass(drawer, 'alert-drawer__item').length, 11, 'all eleven are listed');
+    assert.equal(byClass(mount, 'alert-band__more')[0].getAttribute('aria-expanded'), 'true');
+    assert.equal(byClass(mount, 'alert-band__more')[0].textContent, 'Hide list');
+
+    // A keyboard user who pressed the trigger has nowhere to be but inside the thing it
+    // opened, so opening moves focus there.
+    assert.equal(drawer.querySelector('.alert-drawer__close').focused, true);
+
+    // DoD 5 does not stop at the band's edge: every row states its severity as a word.
+    const words = byClass(drawer, 'alert-drawer__severity').map((n) => n.textContent);
+    assert.equal(words.length, 11);
+    assert.ok(words.every((w) => /^(CRITICAL|WARNING|NORMAL|STALE)$/.test(w)), words.join());
+
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+    assert.equal(drawer.hidden, true, 'and it closes the way it opened');
+    const reopened = byClass(mount, 'alert-band__more')[0];
+    assert.equal(reopened.textContent, '+8 more');
+    // AND FOCUS COMES BACK TO THE CONTROL THAT NOW EXISTS. Closing repaints the band, so
+    // the trigger is a new element; focusing the old one strands a keyboard user at the
+    // top of the document with no sign of where they were.
+    assert.equal(reopened.focused, true, 'focus returns to the repainted trigger');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('the drawer is shut once every condition fits on the band', () => {
+  const dom = installDom();
+  try {
+    const mount = globalThis.document.createElement('div');
+    const drawer = globalThis.document.createElement('aside');
+    drawer.hidden = true;
+    const band = createAlertBand(mount, { drawer });
+    band.update(Array.from({ length: 6 }, (_, i) => cond({ id: `c${i}`, kind: 'security' })));
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+    assert.equal(drawer.hidden, false);
+
+    // Closing it here hides nothing: three conditions fit on three chips, so the drawer
+    // has no overflow left to hold and the control that opens it is gone too.
+    band.update([cond({ id: 'a' }), cond({ id: 'b' }), cond({ id: 'c' })]);
+    assert.equal(drawer.hidden, true);
+    assert.equal(byClass(mount, 'alert-band__more').length, 0);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('activating a drawer row navigates to it and closes the drawer', () => {
+  const dom = installDom();
+  try {
+    const mount = globalThis.document.createElement('div');
+    const drawer = globalThis.document.createElement('aside');
+    drawer.hidden = true;
+    /** @type {string[]} */
+    const opened = [];
+    const band = createAlertBand(mount, { drawer, onActivate: (c) => opened.push(c.id) });
+    band.update(Array.from({ length: 11 }, (_, i) => cond({
+      id: `c${String(i).padStart(2, '0')}`,
+      kind: 'security',
+    })));
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+
+    byClass(drawer, 'alert-drawer__item')[4].dispatch('click');
+
+    // A drawer left open over the campus it just opened is a panel covering the answer it
+    // was asked for. And navigating is not acknowledging — the condition is untouched.
+    assert.equal(opened.length, 1);
+    assert.equal(drawer.hidden, true);
+    assert.equal(byClass(mount, 'alert-chip').length, 3);
   } finally {
     dom.restore();
   }

@@ -37,6 +37,18 @@
  */
 
 :root {
+  /*
+   * **THE NATIVE HALF OF A CONTROL FOLLOWS THE THEME TOO.**
+   *
+   * A select's arrow, a range thumb, a text caret and a number field's spinners are drawn
+   * by the browser, not by this file, and they take their colours from `color-scheme`
+   * rather than from anything a stylesheet can set. Left unstated it resolves from the
+   * viewer's OS: a laptop in dark mode rendered a dark arrow inside the light theme's
+   * white field, which is a hole in the light theme of exactly the kind this file exists
+   * to prevent — it simply was not one CSS could reach from the outside.
+   */
+  color-scheme: dark;
+
   /* ---- Surface ------------------------------------------------------------
    * Mission-control dark. `page` is the ground, `card` sits on it, `sunken` is
    * for wells and inputs, `raised` for anything that floats.
@@ -178,7 +190,27 @@
    * are how a stacking order becomes a thing nobody can reason about.
    */
   --z-raised: 1;
+  /* The conditions drawer. It floats over the view and the band but never over the skip
+     link, which must remain the first thing a keyboard reaches. */
+  --z-drawer: 5;
   --z-skip-link: 10;
+
+  /* ---- Elevation -----------------------------------------------------------
+   * THREE STEPS, AND EVERY ONE OF THEM IS TINTED.
+   *
+   * A pure-black shadow on a near-black page is a smudge, and on a near-white one it is a
+   * grey halo that reads as dirt. Each theme's shadows carry that theme's own ink, so a
+   * raised edge looks lit rather than stained — the same reason `--shadow-band` was
+   * already written twice rather than once.
+   *
+   * `sm` is a hairline lift for a resting card, `md` is a panel a reader can tell is above
+   * its neighbours, and `drawer` throws to the INLINE start because the drawer enters from
+   * the opposite edge and a shadow that fell downward would not say so.
+   */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 4px 12px -4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-drawer: -14px 0 36px -14px rgba(0, 0, 0, 0.78),
+    -1px 0 0 rgba(255, 255, 255, 0.05);
 
   /* ---- Type ---------------------------------------------------------------
    * Two families only. Every numeric uses the mono stack with tabular figures, so
@@ -201,7 +233,21 @@
   --weight-semibold: 600;
 
   --leading-tight: 1.2;
+  /* Between the two. A drawer row and a note paragraph are both short measures read at a
+     glance; 1.2 sets them too tight to scan and 1.5 spends height they do not have. */
+  --leading-snug: 1.35;
   --leading-normal: 1.5;
+
+  /*
+   * TRACKING IS A TOKEN NOW BECAUSE IT HAD BECOME A HABIT.
+   *
+   * `0.06em` on an uppercase label appeared in six rules and `0.04em` in one more, which is
+   * how a type scale stops being a scale. Uppercase needs opening up or it sets as a block;
+   * a large numeral needs closing up or it sets as a row of separate digits. Those are the
+   * only two adjustments this product makes, so they are the only two named.
+   */
+  --tracking-label: 0.06em;
+  --tracking-figure: -0.01em;
 
   /* ---- Space — 4px base --------------------------------------------------- */
   --space-1: 0.25rem;
@@ -216,6 +262,16 @@
   --radius-md: 6px;
   --radius-lg: 10px;
 
+  /*
+   * ONE HEIGHT FOR EVERY CONTROL A READER CAN TYPE IN OR CHOOSE FROM.
+   *
+   * The tariff field, the scope select and the onboarding inputs were each sized by their
+   * own padding and their own font, so a row holding two of them held two different
+   * heights. A form that does not line up reads as unfinished whatever else is right about
+   * it, and this is the screen a buyer is invited to type into.
+   */
+  --control-h: 2rem;
+
   /* ---- Layout metrics -----------------------------------------------------
    * Structural rather than decorative, but they live here for the same reason
    * every other value does: two files need the rail's width, and a second copy
@@ -229,13 +285,23 @@
   --rail-w: 72px;
   --header-h: 52px;
   --band-h: 76px;
-  /* How far the band may grow when the reader expands it. Capped so the view it sits
-     above is never reduced to a sliver. */
-  --band-h-expanded: 30vh;
-  /* How far an expanded basis disclosure may grow. A VIEWPORT FRACTION, FOLLOWING THE
-     BAND, because the thing it must not swallow is the evidence below it and that is
-     measured in screens rather than in pixels. Smaller than the band's share: a footnote
-     is never the more important of the two. */
+  /*
+   * **THE BAND NO LONGER GROWS AT ALL, AND `--band-h-expanded` IS GONE WITH THE RULE THAT
+   * USED IT.**
+   *
+   * It was the one sanctioned exception to the reserved-height rule above: `+N more` grew
+   * the grid row to 30vh so the rest of the conditions could wrap into it. At 49 active
+   * conditions that is not a band, it is a second screen laid over the first — the
+   * dashboard the reader came for was reduced to a strip while they read a list.
+   *
+   * The rest of the conditions live in a drawer now, which is drawn OVER the view instead
+   * of inside the layout, so the grid has exactly one shape and the band has exactly one
+   * height. The exception is not narrowed; it is removed.
+   */
+  --drawer-w: 27rem;
+  /* How far an expanded basis disclosure may grow. A VIEWPORT FRACTION, because the thing
+     it must not swallow is the evidence below it and that is measured in screens rather
+     than in pixels. */
   --footnote-h-expanded: 22vh;
   --status-h: 30px;
 }
@@ -244,6 +310,8 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
+    color-scheme: light;
+
     --surface-page: #f4f6f9;
     --surface-card: #ffffff;
     --surface-sunken: #e9edf3;
@@ -258,6 +326,12 @@
     --band-edge: #c5d4ea;
     --shadow-band: 0 6px 14px -6px rgba(20, 24, 31, 0.28),
       0 1px 0 rgba(20, 24, 31, 0.05);
+
+    --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
+    --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14),
+      0 1px 0 rgba(20, 24, 31, 0.04);
+    --shadow-drawer: -14px 0 36px -14px rgba(20, 24, 31, 0.24),
+      -1px 0 0 rgba(20, 24, 31, 0.06);
 
     --scroll-thumb: #c2c8d2;
     --scroll-thumb-hover: #a4acba;
@@ -304,6 +378,8 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
+
   --surface-page: #f4f6f9;
   --surface-card: #ffffff;
   --surface-sunken: #e9edf3;
@@ -317,6 +393,10 @@
   --surface-band: #eef3fb;
   --band-edge: #c5d4ea;
   --shadow-band: 0 6px 14px -6px rgba(20, 24, 31, 0.28), 0 1px 0 rgba(20, 24, 31, 0.05);
+  --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
+  --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14), 0 1px 0 rgba(20, 24, 31, 0.04);
+  --shadow-drawer: -14px 0 36px -14px rgba(20, 24, 31, 0.24),
+    -1px 0 0 rgba(20, 24, 31, 0.06);
 
   --scroll-thumb: #c2c8d2;
   --scroll-thumb-hover: #a4acba;

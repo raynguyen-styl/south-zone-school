@@ -359,7 +359,27 @@ const FOOTNOTE_TEXT_PAIRS = [
   ['--text-secondary', '--surface-raised'],
 ];
 
+/**
+ * The conditions drawer, which is where the band's overflow went.
+ *
+ * **A SEVERITY WORD ON A HOVERED ROW IS STILL A SEVERITY WORD.** The drawer is a list of
+ * rows and every row highlights under the pointer, so each of the four severity hues has
+ * to clear AA on the hover surface as well as on the card it rests on — and the hover
+ * surface is the one no previous screen put a severity word on. `--status-warn` in the
+ * light theme is the tight one; it is audited here rather than assumed.
+ */
+const DRAWER_TEXT_PAIRS = [
+  ['--text-primary', '--surface-hover'],
+  ['--status-alarm', '--surface-hover'],
+  ['--status-warn', '--surface-hover'],
+  ['--status-ok', '--surface-hover'],
+  ['--status-stale', '--surface-hover'],
+  // The head sits on the raised surface and states the counts in the tertiary ink.
+  ['--text-tertiary', '--surface-raised'],
+];
+
 TEXT_PAIRS.push(
+  ...DRAWER_TEXT_PAIRS,
   ...JOB_TEXT_PAIRS,
   ...DISPATCH_TEXT_PAIRS,
   ...ONBOARD_TEXT_PAIRS,

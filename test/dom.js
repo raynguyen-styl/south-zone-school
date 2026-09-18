@@ -78,6 +78,16 @@ export function createElement(tag) {
       return walkFrom(el);
     },
     replaceChildren(...nodes) { el.children = [...nodes]; },
+    /**
+     * Records that focus was asked for, and moves none.
+     *
+     * REAL FOCUS IS SMOKE'S JOB, as the note at the top of this file says — there is no
+     * layout here and nothing to paint a ring on. What a unit test can honestly check is
+     * that the code ASKED, which is the part that gets forgotten: a drawer that opens
+     * without moving focus strands a keyboard user outside it.
+     * @returns {void}
+     */
+    focus() { el.focused = true; },
     addEventListener(type, fn) {
       (el.listeners[type] ||= []).push(fn);
     },

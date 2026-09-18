@@ -144,7 +144,18 @@ export function createOnboarding(mount, { clusters, onSubmit }) {
     error.hidden = true;
     input.setAttribute('aria-describedby', error.id);
 
-    wrap.append(label, input, error);
+    // EVERY SELECT IN THE PRODUCT WEARS THE SAME CHEVRON. A <select> cannot carry a
+    // pseudo-element, so the one the rest of the app draws lives on a shell around it —
+    // the same shell the savings scope control uses. The select itself is untouched: it
+    // keeps its id, its class, its name and its options.
+    if (input.tagName === 'SELECT') {
+      const shell = document.createElement('span');
+      shell.className = 'select-shell select-shell--block';
+      shell.append(input);
+      wrap.append(label, shell, error);
+    } else {
+      wrap.append(label, input, error);
+    }
     form.append(wrap);
     fields.set(spec.key, { input, error });
   }

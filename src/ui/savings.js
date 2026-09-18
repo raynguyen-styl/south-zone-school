@@ -192,7 +192,14 @@ export function createSavings(mount, { store, onOpenRoom }) {
   scopeClear.className = 'button savings__scope-clear';
   scopeClear.textContent = 'Whole estate';
 
-  scope.append(scopeLabel, scopeSelect, scopeClear);
+  // A SHELL AROUND THE SELECT, AND NOTHING ELSE CHANGES. The chevron is drawn on this
+  // wrapper because a <select> cannot carry a pseudo-element of its own. The select keeps
+  // its id, its class and its options, so every label, query and handler still finds it.
+  const scopeShell = document.createElement('span');
+  scopeShell.className = 'select-shell';
+  scopeShell.append(scopeSelect);
+
+  scope.append(scopeLabel, scopeShell, scopeClear);
 
   // --- the figures ----------------------------------------------------------
   const head = document.createElement('div');

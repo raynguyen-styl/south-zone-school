@@ -17,8 +17,19 @@
  * and is re-exported from here — see the note on the re-export below.
  *
  * **THE COUNT IS NEVER HIDDEN.** A band with room for three chips and eleven conditions
- * says so and opens. The one thing an alert surface must never do is know about a
+ * says so and opens the rest. The one thing an alert surface must never do is know about a
  * condition and not mention it.
+ *
+ * **AND THE REST OPEN IN A DRAWER, NOT IN THE BAND.** `+N more` used to make the band grow
+ * to a 30vh cap and wrap its chips into it. At forty-nine active conditions that stopped
+ * being a band and became a second screen laid over the first, with the dashboard the
+ * reader came for squeezed into what was left — and chips, which are sized to be scanned
+ * three at a time, tiled into seven ragged rows.
+ *
+ * So the full list is a panel at the inline end of the shell, drawn OVER the view: one
+ * condition per row, ordered by the same `orderConditions`, each row the same address the
+ * chip beside it is. The band keeps its reserved height in every state there is, the grid
+ * keeps one shape, and the list gets a column it can actually be read down.
  *
  * A fourth, from DoD 3 and 5: every chip states its severity as a WORD. Colour is
  * decoration on top of the word, never the signal itself.
@@ -67,9 +78,10 @@ export function summarise(conditions) {
  * @param {HTMLElement} mount the reserved region in the shell grid
  * @param {object} [options] options
  * @param {(c: Condition) => void} [options.onActivate] open the thing a chip describes
+ * @param {HTMLElement} [options.drawer] the region the full list opens into
  * @returns {{update: (conditions: ReadonlyArray<Condition>) => void, element: HTMLElement}} the band
  */
-export function createAlertBand(mount, { onActivate } = {}) {
+export function createAlertBand(mount, { onActivate, drawer } = {}) {
   mount.classList.add('alert-band');
   // A live region, so a condition raised while the reader is looking elsewhere is
   // announced rather than silently appearing. `polite` rather than `assertive`: this
@@ -78,13 +90,21 @@ export function createAlertBand(mount, { onActivate } = {}) {
   mount.setAttribute('aria-label', 'Active conditions');
   mount.setAttribute('aria-live', 'polite');
 
-  let expanded = false;
+  let drawerOpen = false;
   /** Whether a mounted twin is scrubbed. The band never replays; it says so instead. */
   let replaying = false;
   /** @type {Condition[]} */
   let current = [];
   /** What is currently painted. Empty means nothing has been painted yet. */
   let painted = '';
+  /**
+   * What the DRAWER last painted, tracked separately from the band's.
+   *
+   * The drawer holds every condition rather than three, so repainting it on a tick it is
+   * not showing is forty-nine nodes rebuilt for nobody. Closed, it records that it is out
+   * of date and rebuilds when it is next opened; open, it repaints with the band.
+   */
+  let drawerPainted = null;
 
   /**
    * The one sentence the band says while a twin is scrubbed.
@@ -164,13 +184,182 @@ export function createAlertBand(mount, { onActivate } = {}) {
     return el;
   }
 
+  /**
+   * One row of the drawer: the same address a chip is, in a shape a list can be read down.
+   *
+   * A ROW IS NOT A CHIP. A chip is sized to be recognised in peripheral vision, three at a
+   * time, which is why it is a pill carrying its severity tint the whole way round. Forty-
+   * nine of those tile into a quilt. A row states the same four facts — severity word,
+   * campus, location, reading — in fixed columns, so the eye runs down the severity column
+   * instead of hunting each pill for where its word starts.
+   *
+   * @param {Condition} c the condition
+   * @returns {HTMLElement} the row
+   */
+  function drawerRow(c) {
+    const row = document.createElement('li');
+    row.className = 'alert-drawer__row';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'alert-drawer__item';
+    button.dataset.severity = c.severity;
+    if (c.stale) button.dataset.stale = 'true';
+
+    // THE WORD, ALWAYS, exactly as on the chip. DoD 5 does not stop at the band's edge.
+    const sev = document.createElement('span');
+    sev.className = 'severity__word alert-drawer__severity';
+    sev.textContent = c.stale ? 'STALE' : c.severity;
+
+    const where = document.createElement('span');
+    where.className = 'alert-drawer__where';
+    where.textContent = `${c.schoolName} · ${c.location}`;
+
+    const what = document.createElement('span');
+    what.className = 'alert-drawer__what';
+    what.textContent = c.summary;
+
+    button.append(sev, where, what);
+
+    if (c.acknowledged) {
+      const ack = document.createElement('span');
+      ack.className = 'alert-drawer__ack';
+      // Acknowledged is not cleared, here either. The row stays; it stops being unread.
+      ack.textContent = 'ACK';
+      button.append(ack);
+    }
+
+    button.setAttribute(
+      'aria-label',
+      `${sev.textContent}. ${c.schoolName}, ${c.location}. ${c.summary}.`
+      + `${c.acknowledged ? ' Acknowledged.' : ''}`,
+    );
+    // ACTIVATING A ROW NAVIGATES AND CLOSES. A drawer left open over the campus it just
+    // opened is a panel covering the answer it was asked for. Closing is not discarding:
+    // the band still states the count and `+N more` is in the same place it was.
+    button.addEventListener('click', () => {
+      setDrawer(false);
+      onActivate?.(c);
+    });
+
+    row.append(button);
+    return row;
+  }
+
+  /**
+   * Paints the drawer from the current conditions.
+   *
+   * Skipped entirely while the drawer is shut, which is most of the demonstration.
+   *
+   * @returns {void}
+   */
+  function renderDrawer() {
+    if (!drawer) return;
+    if (!drawerOpen) return;
+    const next = signature();
+    if (drawerPainted === next && drawer.children.length > 0) return;
+    drawerPainted = next;
+    drawer.replaceChildren();
+
+    const head = document.createElement('div');
+    head.className = 'alert-drawer__head';
+
+    const title = document.createElement('h2');
+    title.className = 'alert-drawer__title';
+    title.textContent = 'Active conditions';
+    head.append(title);
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'alert-drawer__close';
+    close.textContent = 'Close';
+    close.setAttribute('aria-label', 'Close the conditions list');
+    close.addEventListener('click', () => setDrawer(false));
+    head.append(close);
+
+    const counts = summarise(current);
+    const summary = document.createElement('p');
+    summary.className = 'alert-drawer__counts';
+    // THE SAME THREE COUNTS THE BAND STATES, never recombined into one. "Forty-nine
+    // active" and "forty-nine active, none seen" are different operational facts, and a
+    // silent sensor is neither of them.
+    const parts = [
+      `${counts.active} active`,
+      counts.unacknowledged > 0 ? `${counts.unacknowledged} unacknowledged` : 'all acknowledged',
+    ];
+    if (counts.stale > 0) parts.push(`${counts.stale} not reporting`);
+    summary.textContent = parts.join(' · ');
+    head.append(summary);
+
+    // THE DRAWER DOES NOT REPLAY EITHER, for the reason the band states at length: a
+    // condition is a breach sustained across reports, and that accumulation exists only
+    // now. A scrubbed twin beside an unqualified list of alarms would read as one moment.
+    if (replaying) head.append(replayNote());
+
+    const list = document.createElement('ul');
+    list.className = 'alert-drawer__list';
+    for (const c of current) list.append(drawerRow(c));
+
+    drawer.append(head, list);
+  }
+
+  /**
+   * Opens or closes the drawer, and keeps the band's trigger honest about it.
+   *
+   * NOT MODAL, AND THE FOCUS HANDLING SAYS SO. There is no trap and no scrim: the rail,
+   * the view and the band behind stay operable, because a reader comparing an alarm list
+   * against the map it came from should not have to close one to touch the other. Focus
+   * moves in on open because a keyboard user who pressed the trigger has nowhere else to
+   * be, and returns to the opener on close because that is where they left it.
+   *
+   * @param {boolean} open whether it should be open
+   * @returns {void}
+   */
+  function setDrawer(open) {
+    if (!drawer) return;
+    if (drawerOpen === open) return;
+    drawerOpen = open;
+    drawer.hidden = !open;
+
+    // **THE BAND REPAINTS FIRST, AND THE ORDER IS THE WHOLE BUG.**
+    //
+    // The trigger is what reports the state, so closing the drawer replaces that button
+    // with a new one. Focusing the old node first — which is what this did — put the ring
+    // on an element that was discarded a line later, and a keyboard user who pressed
+    // Escape was returned to the top of the document instead of to the control they had
+    // just operated. So: repaint, then find the control that now exists.
+    painted = '';
+    render();
+
+    if (open) {
+      renderDrawer();
+      /** @type {HTMLElement|null} */
+      const close = drawer.querySelector('.alert-drawer__close');
+      close?.focus();
+      return;
+    }
+    drawerPainted = null;
+    /** @type {HTMLElement|null} */
+    const trigger = mount.querySelector('.alert-band__more');
+    trigger?.focus();
+  }
+
+  // ESCAPE CLOSES IT, from anywhere inside, which is the key a presenter reaches for
+  // before they hunt for a control they have lost track of. The same gesture the basis
+  // disclosure already answers to, so there is one habit rather than two.
+  drawer?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    setDrawer(false);
+  });
+
   /** Renders the active state. */
   function renderActive() {
     mount.replaceChildren();
     mount.dataset.state = 'active';
-    // Read by the stylesheet: collapsed the chips share one row, expanded they wrap and
-    // the band scrolls. The band's height is a fixed grid row either way.
-    mount.dataset.expanded = String(expanded);
+    // Read by the stylesheet only to mark the trigger while the drawer is showing. The
+    // chips themselves have exactly one arrangement now: one row, always.
+    mount.dataset.drawerOpen = String(drawerOpen);
 
     const counts = summarise(current);
     const head = document.createElement('div');
@@ -206,22 +395,22 @@ export function createAlertBand(mount, { onActivate } = {}) {
 
     const list = document.createElement('div');
     list.className = 'alert-band__chips';
-    const shown = expanded ? current : current.slice(0, VISIBLE_CHIPS);
+    // ONE ROW, IN EVERY STATE. The band no longer has a second arrangement to switch to.
+    const shown = current.slice(0, VISIBLE_CHIPS);
     for (const c of shown) list.append(chip(c));
 
     const hidden = current.length - shown.length;
-    if (hidden > 0 || expanded) {
+    if (hidden > 0 || drawerOpen) {
       const more = document.createElement('button');
       more.type = 'button';
       more.className = 'alert-band__more';
-      // NEVER just truncate. The band knowing about a condition and not mentioning it
-      // is the one failure an alert surface cannot have.
-      more.textContent = expanded ? 'Show fewer' : `+${hidden} more`;
-      more.setAttribute('aria-expanded', String(expanded));
-      more.addEventListener('click', () => {
-        expanded = !expanded;
-        render();
-      });
+      // NEVER just truncate. The band knowing about a condition and not mentioning it is
+      // the one failure an alert surface cannot have — so the count of what is NOT shown
+      // is on the control that shows it.
+      more.textContent = drawerOpen ? 'Hide list' : `+${hidden} more`;
+      more.setAttribute('aria-expanded', String(drawerOpen));
+      if (drawer?.id) more.setAttribute('aria-controls', drawer.id);
+      more.addEventListener('click', () => setDrawer(!drawerOpen));
       head.append(more);
     }
 
@@ -243,17 +432,49 @@ export function createAlertBand(mount, { onActivate } = {}) {
    * @returns {string} the signature
    */
   function signature() {
-    return `${expanded}|${replaying}|${current.map(
+    return `${drawerOpen}|${replaying}|${current.map(
       (c) => `${c.id}:${c.severity}:${c.stale}:${c.acknowledged}:${c.summary}`,
     ).join('~')}`;
+  }
+
+  /**
+   * Whether the drawer's trigger currently holds focus.
+   *
+   * ONLY THE TRIGGER, AND NOT THE CHIPS. A chip is one particular condition; restoring
+   * focus to "the chip at the same index" after a repaint that reordered the band would
+   * put the ring on a different school without saying so, which is worse than losing it.
+   * The trigger is the one control in here that means the same thing on both sides of a
+   * repaint, so it is the one that can be given back.
+   *
+   * @returns {boolean} true when the band's own trigger is focused
+   */
+  function triggerHasFocus() {
+    try {
+      const active = document.activeElement;
+      return !!active && String(active.className).split(/\s+/).includes('alert-band__more');
+    } catch {
+      // No activeElement to read — a stub document, or a detached one. Nothing to restore.
+      return false;
+    }
   }
 
   function render() {
     const next = signature();
     if (next === painted && mount.children.length > 0) return;
     painted = next;
+    // A REPAINT MUST NOT COST A KEYBOARD USER THEIR PLACE. The band redraws whenever a
+    // reading changes, which is every report, and `renderActive` builds a new trigger each
+    // time — so a presenter who had tabbed to `+N more` and waited ten seconds was quietly
+    // returned to the top of the document. The signature guard above stops the repaints
+    // that change nothing; this handles the ones that legitimately change something.
+    const restore = triggerHasFocus();
     if (current.length === 0) renderQuiet();
     else renderActive();
+    if (restore) {
+      /** @type {HTMLElement|null} */
+      const trigger = mount.querySelector('.alert-band__more');
+      trigger?.focus();
+    }
   }
 
   render();
@@ -271,8 +492,11 @@ export function createAlertBand(mount, { onActivate } = {}) {
      */
     update(conditions) {
       current = orderConditions(conditions);
-      if (current.length <= VISIBLE_CHIPS) expanded = false;
+      // Nothing left to open the drawer FOR. Closing it is not hiding anything: every
+      // condition there is is already on the band.
+      if (current.length <= VISIBLE_CHIPS) setDrawer(false);
       render();
+      renderDrawer();
     },
 
     /**
@@ -286,6 +510,7 @@ export function createAlertBand(mount, { onActivate } = {}) {
       replaying = flag;
       mount.dataset.replaying = String(flag);
       render();
+      renderDrawer();
     },
   };
 }

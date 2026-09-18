@@ -20,21 +20,68 @@
     'rail   band'
     'rail   view'
     'status status';
+  /* The containing block for the conditions drawer, which is positioned against the shell
+     rather than the viewport so it stops at the header and the status bar. */
+  position: relative;
 }
 
-/* THE ONE EXCEPTION, AND IT IS THE READER'S OWN DOING.
+/*
+ * **THE EXCEPTION IS GONE, AND THE GRID NOW HAS EXACTLY ONE SHAPE.**
  *
- * Nothing the SIMULATION does resizes this row — that is the rule above and it holds. But
- * "+N more" is the reader asking to see the rest, and answering that request by scrolling
- * a 76-pixel strip means the fourth condition is cut through the middle of its text with
- * no visible affordance. So an explicit expand grows the row, to a cap, and beyond the
- * cap the band scrolls internally. Collapsing puts it back exactly where it was. */
-.shell:has(.alert-band[data-expanded='true']) {
-  grid-template-rows:
-    var(--header-h)
-    minmax(var(--band-h), var(--band-h-expanded))
-    minmax(0, 1fr)
-    var(--status-h);
+ * `+N more` used to grow the band's row to a 30vh cap so the remaining conditions could
+ * wrap into it. That was defensible at six conditions and indefensible at forty-nine: the
+ * band stopped being a band and became a second screen laid over the first, with the
+ * dashboard the reader came for squeezed into whatever was left.
+ *
+ * The rest of the conditions are in the drawer below, which is drawn OVER the view. So the
+ * band holds `--band-h` in every state there is, and the rule this file exists to state has
+ * no exception left to qualify it.
+ */
+
+/*
+ * THE CONDITIONS DRAWER — OVER THE VIEW, NEVER INSIDE THE LAYOUT.
+ *
+ * Absolutely positioned against the shell, so it spans exactly the rows between the header
+ * and the status bar: it can cover the dashboard but it can never cover the clock, the
+ * reporting interval or the simulation disclosure. Those three must be readable at every
+ * moment of the demonstration, including the moment somebody has the drawer open.
+ *
+ * IT OVERLAYS WITHOUT A SCRIM, DELIBERATELY. A modal dim would put the estate map behind
+ * frosted glass at the one moment a reader is reading an alarm list against it. Nothing
+ * here is modal: the rail still works, the band still updates, and the view behind stays
+ * legible and clickable.
+ *
+ * **IT DOES NOT SLIDE.** A drawer that eases in over 120ms is the convention and it is the
+ * wrong convention here: this panel carries forty-nine severity words and the rule beside
+ * `--motion-quick` is that nothing carrying a reading is animated, because a number that
+ * fades in is a number that was late. It is present or it is absent. `hidden` is therefore
+ * the whole mechanism — no transform to unwind, nothing left in the tab order, and nothing
+ * for `prefers-reduced-motion` to have to undo.
+ */
+.shell__drawer {
+  position: absolute;
+  inset-block: var(--header-h) var(--status-h);
+  inset-inline-end: 0;
+  z-index: var(--z-drawer);
+  width: min(var(--drawer-w), 100%);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-card);
+  border-inline-start: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-drawer);
+}
+
+/*
+ * **A CLASS SELECTOR BEATS THE USER AGENT'S `[hidden] { display: none }`** — the same trap
+ * `.footnote__panel` fell into and left a note about, sprung again by the `display: flex`
+ * above. A shut drawer stayed laid out: invisible, empty, and sitting over the trailing
+ * third of the view, where it swallowed every click aimed at the ranked list behind it.
+ *
+ * Found by the smoke check rather than by looking, because there was nothing to see.
+ */
+.shell__drawer[hidden] {
+  display: none;
 }
 
 .shell__header {
