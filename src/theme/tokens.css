@@ -154,6 +154,32 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
+  /* ---- Motion -------------------------------------------------------------
+   * ONE DURATION, AND IT IS SHORT ENOUGH NOT TO BE A DELAY.
+   *
+   * This is a control surface read at a glance during a seven-minute pitch, so motion
+   * exists to confirm that a thing is pressable and for nothing else. 120ms is the
+   * figure the skip link and the map marker already used; naming it stops the third and
+   * fourth use inventing their own.
+   *
+   * What is eased is only ever the appearance of a control: a fill, an edge, a label
+   * colour, a halo, a stroke weight. Nothing that carries a reading, a severity word or a
+   * count is animated — a number that fades in is a number that was late — and a press
+   * moves instantly, because a press is an answer rather than an invitation.
+   *
+   * `prefers-reduced-motion` reduces every one of these to nothing, in base.css.
+   */
+  --motion-quick: 120ms;
+  --motion-ease: ease-out;
+
+  /* ---- Depth ---------------------------------------------------------------
+   * TWO LAYERS, NAMED, BECAUSE THERE ARE ONLY TWO. A control floating over the map is
+   * one; the skip link, which must clear everything, is the other. Arbitrary numbers
+   * are how a stacking order becomes a thing nobody can reason about.
+   */
+  --z-raised: 1;
+  --z-skip-link: 10;
+
   /* ---- Type ---------------------------------------------------------------
    * Two families only. Every numeric uses the mono stack with tabular figures, so
    * digits keep their column as values update on the interval.

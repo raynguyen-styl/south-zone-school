@@ -386,6 +386,34 @@ NON_TEXT_PAIRS.push(
   ['--status-warn', '--status-warn-bg'],
 );
 
+/*
+ * THE HOVER AND PRESSED STATES, WHICH ARE STATES AND THEREFORE 1.4.11's BUSINESS.
+ *
+ * WCAG 1.4.11 governs anything that identifies a component OR ITS STATE, and a hover
+ * edge is exactly that: on the controls below it is the only thing that changes, so if
+ * it is invisible the control has no hover state at all. These were being drawn before
+ * this pass in one or two places and audited in none of them.
+ *
+ * The alert chip's hover halo is the interesting one. It is drawn in the chip's own
+ * severity hue, against the BAND's surface rather than a card's, because that is where a
+ * ring around a chip actually lands — and the band is the darkest tinted surface in the
+ * dark theme and the lightest in the light one.
+ */
+NON_TEXT_PAIRS.push(
+  // A hovered button's edge, over its resting fill and over the fill hover gives it.
+  ['--accent', '--surface-raised'],
+  ['--accent', '--surface-hover'],
+  ['--border-interactive', '--surface-hover'],
+  // The alert chip's halo, in each severity it can carry, on the band it sits in.
+  ['--status-warn', '--surface-band'],
+  ['--status-ok', '--surface-band'],
+  ['--status-stale', '--surface-band'],
+  ['--border-interactive', '--surface-band'],
+);
+
+// The map's zoom buttons tint to the accent well while held. The glyph on them is text.
+TEXT_PAIRS.push(['--text-primary', '--accent-bg']);
+
 /* ------------------------------------------------------------------- check */
 
 const failures = [];

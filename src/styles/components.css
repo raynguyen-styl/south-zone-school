@@ -10,6 +10,22 @@
  * STALE IS NOT A SHADE OF WARNING. A warning is a measurement outside a threshold; stale
  * is the absence of a measurement. They get different hues and different words because
  * conflating them is how a dead sensor gets read as a healthy one.
+ *
+ * **EVERY TRANSITION IN THIS FILE IS DECLARED ON `:hover`, NEVER ON THE RESTING RULE, AND
+ * THAT IS NOT A STYLE PREFERENCE.**
+ *
+ * Almost every property worth easing here — a background, a border, a text colour — is
+ * also a property that CHANGES WHEN THE THEME DOES. Put the transition on the resting rule
+ * and pressing `T` no longer switches the theme, it cross-fades it: the surfaces, the type
+ * and the map snap over, and a dozen chips, rows and buttons arrive 120ms later. That was
+ * measured, on the one gesture the pitch depends on having in reserve for a bad projector.
+ *
+ * On `:hover`, the rule only exists while the pointer is on the element, so the fade is
+ * only ever the fade the pointer asked for. Leaving snaps back, which is the right trade
+ * on a control surface: the affordance may take a moment to arrive, the reading may not.
+ *
+ * `stroke-width` on a floor-plan room is the one exception, and it is one because it is
+ * the one animated property that is the same in both themes.
  */
 
 /* --- brand ---------------------------------------------------------------- */
@@ -49,6 +65,16 @@
 .rail__item:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* A PRESS THAT LOOKS LIKE A PRESS. One pixel down, and only while the pointer is held —
+   on a borrowed laptop with an unfamiliar trackpad, a presenter needs to know the click
+   landed before the view has finished changing. */
+.rail__item:active {
+  transform: translateY(1px);
 }
 
 /*
@@ -233,6 +259,44 @@
   border-style: dashed;
 }
 
+/*
+ * THE CHIPS ARE BUTTONS AND NOTHING SAID SO.
+ *
+ * Every chip in the band opens the campus twin at the room it names — it is the first
+ * thing the pitch clicks — and it had no hover state at all. The affordance cannot be a
+ * background change, because the background IS the severity tint and overwriting it
+ * would trade DoD 5 for a mouse cue. So it is a 1px halo in the chip's OWN severity
+ * colour: the edge reads heavier, the hue is the one already there, nothing is recoloured
+ * and a colour-blind reader loses nothing they had.
+ *
+ * The halo fits inside the band's padding, so a hovered chip does not shift its
+ * neighbours or get cut off against the band's edge.
+ */
+.alert-chip:hover {
+  box-shadow: 0 0 0 1px var(--border-interactive);
+  transition: box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+.alert-chip[data-severity='CRITICAL']:hover {
+  box-shadow: 0 0 0 1px var(--status-alarm);
+}
+
+.alert-chip[data-severity='WARNING']:hover {
+  box-shadow: 0 0 0 1px var(--status-warn);
+}
+
+.alert-chip[data-severity='NORMAL']:hover {
+  box-shadow: 0 0 0 1px var(--status-ok);
+}
+
+.alert-chip[data-stale='true']:hover {
+  box-shadow: 0 0 0 1px var(--status-stale);
+}
+
+.alert-chip:active {
+  transform: translateY(1px);
+}
+
 .alert-chip__severity,
 .severity__word {
   font-family: var(--font-mono);
@@ -343,15 +407,61 @@
   font-size: var(--text-sm);
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background: var(--surface-hover);
+  border-color: var(--accent);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
 }
 
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/*
+ * A DISABLED BUTTON HAS TO LOOK DISABLED, and this one did not.
+ *
+ * `Live` on the campus twin is `disabled` whenever the twin is already live — which is
+ * every moment of the demo except the twenty seconds somebody is scrubbing. It rendered
+ * at full opacity, kept `cursor: pointer`, and lit up on hover: a dead control that
+ * invited the press it would ignore. The same treatment the `.btn` family already used,
+ * so the two button systems state the same thing the same way.
+ *
+ * `Whole estate` on savings used to state it a third way — 0.5 and `not-allowed` — and
+ * its own rule is gone, because one fact should not have three appearances.
+ */
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/*
+ * **THE HOVER RULE ABOVE USED TO WIN THIS ARGUMENT, AND THE RESULT WAS UNREADABLE.**
+ *
+ * `.button:hover` is two classes; `.button--primary` is one. So hovering a primary
+ * button replaced the accent fill with `--surface-hover` and left the text at
+ * `--accent-contrast` — white on near-white in the light theme, near-black on near-black
+ * in the dark one. Both measure under 1.5:1, and they are the only two buttons in the
+ * product that create a record: `Raise the round` on housekeeping, which opens a job per
+ * stop, and `Add campus` on the portfolio, which onboards campus 49 on stage.
+ *
+ * The fix is to give the primary weight its own hover at equal specificity, brightening
+ * the accent rather than abandoning it — the same gesture `.btn--primary` already makes,
+ * so the two families agree.
+ */
 .button--primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: var(--weight-medium);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: brightness(1.08);
+  transition: filter var(--motion-quick) var(--motion-ease);
 }
 
 /* --- placeholders ----------------------------------------------------------
@@ -588,7 +698,7 @@
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
-  z-index: 1;
+  z-index: var(--z-raised);
   display: flex;
   gap: 1px;
   border: 1px solid var(--border-subtle);
@@ -611,6 +721,14 @@
 
 .campus-map__zoom-button:hover {
   background: var(--surface-hover);
+  color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+.campus-map__zoom-button:active {
+  background: var(--accent-bg);
   color: var(--text-primary);
 }
 
@@ -655,7 +773,7 @@
   fill: var(--surface-card);
   stroke: var(--border-interactive);
   stroke-width: 2;
-  transition: r 120ms ease-out;
+  transition: r var(--motion-quick) var(--motion-ease);
 }
 
 .campus-map__ring {
@@ -764,6 +882,22 @@
 .portfolio__row[data-highlight='true'] .portfolio__row-button,
 .portfolio__row-button:hover {
   background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
+}
+
+/*
+ * **THE RING IS DRAWN INSIDE THE ROW, BECAUSE OUTSIDE IT WAS BEING CUT OFF.**
+ *
+ * A row button is exactly as wide as the scroller it sits in, and the scroller clips —
+ * it has to, it is the thing that scrolls. So the default +2px offset put the ring's left
+ * edge 4px outside the clip and the reader saw two horizontal bars where a ring should
+ * be, on the list DoD 6 is about. A negative offset puts the whole ring on screen, which
+ * is the same trick the map's zoom strip already uses. Measured: the ring needed 4px to
+ * the left of a boundary that had 0.
+ */
+.portfolio__row-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 .portfolio__row .severity__word {
@@ -855,9 +989,13 @@
   min-height: 0;
 }
 
+/* BASELINE, NOT TOP. The two sides of this row are set at different sizes — the campus
+   name at --text-lg, the condition and job counts at --text-xs — so aligning their TOP
+   edges left the counts floating four pixels above the name's baseline and reading as a
+   separate, higher row. On a baseline they sit on the same line, which is what they are. */
 .twin__head {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
@@ -952,6 +1090,18 @@
 .twin__floor:hover,
 .twin__domain:hover {
   background: var(--surface-hover);
+  color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* Inside a scroller, and as wide as it — the ring goes inward for the same reason the
+   ranked list's does. */
+.twin__floor:focus-visible,
+.twin__domain:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 /* Active state carries a bar as well as a tint — shape, not only colour. DoD 5. */
@@ -1016,6 +1166,7 @@
   fill: var(--surface-card);
   stroke: var(--border-strong);
   stroke-width: 1.5;
+  transition: stroke-width var(--motion-quick) var(--motion-ease);
 }
 
 /* The severity wedge. Hidden by default so 40 quiet rooms carry no ink. */
@@ -1089,6 +1240,24 @@
 
 .floor-plan__room[data-selected='true'] .floor-plan__rect {
   stroke: var(--accent);
+  stroke-width: 3;
+}
+
+/*
+ * EVERY ROOM ON THIS PLAN OPENS A PANEL, AND NONE OF THEM SAID SO.
+ *
+ * The plan is the centre of the campus twin and its rooms carry `role="button"` and a
+ * pointer cursor — but the cursor was the only thing that changed, and a cursor is not
+ * visible on a projector at the back of a room. The cue is the EDGE getting heavier, not
+ * the fill getting lighter, because the fill is the severity tint: a room that goes pale
+ * under the pointer is a room whose CRITICAL just got quieter. Weight is free here; hue
+ * is spoken for.
+ *
+ * LAST, DELIBERATELY. The per-state rules above set their own stroke widths at the same
+ * specificity, so a hover rule written before them would have done nothing at all on the
+ * critical rooms — the only ones anybody points at.
+ */
+.floor-plan__room:hover .floor-plan__rect {
   stroke-width: 3;
 }
 
@@ -1356,6 +1525,13 @@
 .btn:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--accent);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:focus-visible {
@@ -1375,8 +1551,9 @@
   color: var(--accent-contrast);
 }
 
-.btn--primary:hover {
+.btn--primary:hover:not(:disabled) {
   filter: brightness(1.08);
+  transition: filter var(--motion-quick) var(--motion-ease);
 }
 
 /* --- acknowledging ---------------------------------------------------------- */
@@ -1621,11 +1798,16 @@
  * and pushed the route itself into a scroller that hid half the stops. Beside them it is
  * the same sentence in the space that was already empty, and the visual grouping is
  * better: the assumption reads as a note on the numbers rather than on the screen. */
+/* BOTTOM-ALIGNED, LIKE SAVINGS. The figures are a value over a label; the assumption is
+   one or two lines of prose. Centred, the assumption's last line fell between the figure's
+   value and its label and belonged to neither. Aligned to the bottom, its last line sits on
+   the figure labels' baseline — and it stays there however the sentence rewraps, which
+   `align-items: center` could not promise. The three figure rails now agree. */
 .dispatch__head {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-4) var(--space-6);
   padding: var(--space-4);
@@ -1708,6 +1890,13 @@
 .dispatch__trade:hover {
   background: var(--surface-hover);
   border-color: var(--border-interactive);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
+}
+
+.dispatch__trade:active {
+  transform: translateY(1px);
 }
 
 .dispatch__trade:focus-visible {
@@ -1819,6 +2008,7 @@
 .dispatch-stop[data-highlight='true'],
 .dispatch-stop:hover {
   background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 
 .dispatch-stop[data-severity='CRITICAL'] {
@@ -2017,9 +2207,12 @@
   margin-left: auto;
 }
 
+/* --radius-lg, LIKE EVERY OTHER TOP-LEVEL PANEL. This sits directly in the portfolio
+   view, beside the map and the ranked list, and it was the only one of the three with a
+   6px corner while they had 10 — visible the moment it opens, which is on stage. */
 .onboard {
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-raised);
   padding: var(--space-4);
   margin-bottom: var(--space-4);
@@ -2088,6 +2281,12 @@
   border-radius: var(--radius-sm);
   padding: var(--space-2);
   min-width: 0;
+}
+
+/* A field says it is a field under the pointer as well as under the caret. */
+.onboard__input:hover:not([data-invalid='true']) {
+  border-color: var(--border-interactive);
+  transition: border-color var(--motion-quick) var(--motion-ease);
 }
 
 .onboard__input:focus-visible {
@@ -2199,11 +2398,13 @@
   height: 100%;
 }
 
+/* Bottom-aligned for the same reason dispatch and savings are: the action belongs to the
+   figures beside it, and centring it left it floating eleven pixels above their labels. */
 .hk__head {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-6);
   padding: var(--space-4);
   background: var(--surface-card);
@@ -2347,11 +2548,13 @@
 
 .hk__row-button:hover {
   background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 
+/* Inward, like the ranked list: the button fills its row and the round scrolls. */
 .hk__row-button:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 .hk__row-what {
@@ -2603,11 +2806,16 @@
 
 .savings__room-button:hover {
   background: var(--surface-hover);
+  border-color: var(--border-interactive);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
 }
 
+/* Inward: on a tall screen the room list is the only thing that scrolls, and it clips. */
 .savings__room-button:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 .savings__room-watts {
@@ -2627,6 +2835,25 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-secondary);
+}
+
+/*
+ * AN EMPTY LIST LOOKS LIKE A DELIBERATE STATE, NOT A PANEL THAT DID NOT RENDER.
+ *
+ * `.placeholder` already makes this argument for the whole view — empty and failed have
+ * to be tellable apart across a meeting room — and the same argument holds one level
+ * down. The wording was always right; it was set as loose prose where a list had been,
+ * which reads as a panel that gave up rather than one reporting nothing to report.
+ * The dashed edge is the product's existing sign for "nothing here", borrowed rather
+ * than invented, and it costs no new token.
+ */
+.savings__empty,
+.dispatch__empty {
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  line-height: var(--leading-normal);
 }
 
 .savings__util {
@@ -2656,6 +2883,11 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+.savings__rate-input:hover {
+  border-color: var(--accent);
+  transition: border-color var(--motion-quick) var(--motion-ease);
 }
 
 .savings__rate-input:focus-visible {
@@ -2702,16 +2934,17 @@
   color: var(--text-primary);
   font-family: inherit;
   font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.savings__scope-select:hover {
+  border-color: var(--accent);
+  transition: border-color var(--motion-quick) var(--motion-ease);
 }
 
 .savings__scope-select:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
-}
-
-.savings__scope-clear:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* The range, beside the total it qualifies. Full text weight, not a footnote: it is the
@@ -2793,6 +3026,9 @@
 .footnote__trigger:hover {
   background: var(--surface-hover);
   color: var(--text-secondary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
 }
 
 .footnote__trigger:focus-visible {
@@ -2993,10 +3229,14 @@
 
 /* The twin itself carries the state too, so a screenshot taken mid-scrub cannot be
  * mistaken for a screenshot of the estate now. */
+/* **THE RADIUS STAYS WHAT IT WAS.** An outline follows the element's own corner, so the
+   rule that drew this marker also reset the panel from --radius-lg to --radius-sm — and
+   the largest panel on the campus twin snapped its corners from 10px to 3px at the moment
+   the presenter started scrubbing, which is exactly when everyone is looking at it. The
+   marker needs an outline, not a different panel. */
 .twin[data-replaying='true'] .twin__plan {
   outline: 2px solid var(--status-warn);
   outline-offset: var(--space-2);
-  border-radius: var(--radius-sm);
 }
 
 /* Said under a condition list while the readings above it are being replayed. */
