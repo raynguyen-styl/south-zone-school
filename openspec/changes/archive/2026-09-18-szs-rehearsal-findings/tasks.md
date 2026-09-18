@@ -68,18 +68,27 @@ Spec: `map-legibility`, third requirement. Design decision 4. Droppable.
 - [x] 5.8 Add a check that a zoom level survives several repaints, and that a zoomed map still has 48 markers and a correct scale bar. **Both went into `qa/smoke.mjs` and neither could be a `node --test` case:** `createCampusMap` needs a DOM, a layout and a real `getBoundingClientRect`, and the two properties that matter are measurements — a marker's size on the glass, and a `viewBox` surviving an arriving report. The block navigates with `interval=1` on purpose, because at the default ten minutes no report would arrive inside the window it waits and the check would pass having measured nothing
 - [x] 5.9 Boot and walk on both rails, including a zoom held while the estate reports
 
-## 6. Group E — the zone gets a coastline
+## 6. Group E — the zone gets a coastline — DROPPED
 
-Spec: `map-legibility`, fourth requirement. Design decision 6. **Blocked and droppable.**
+Spec: `map-legibility`, fourth requirement. Design decision 6. **Dropped on 18-Sep-2026
+by the user's decision**, on the reasoning 6.1 and 6.2 were written to force: the licence
+read and the third-party attribution obligation are not worth carrying into a bid three
+days before it is pitched.
 
-- [ ] 6.1 **BLOCKED — needs a fetch and a licence read, which cannot be done from inside this repository.** Obtain a public Singapore coastline dataset and read its licence. data.gov.sg / Singapore Land Authority and OpenStreetMap carry different attribution obligations. Whoever runs this is the person with network access — flag to the user before starting the group
-- [ ] 6.2 If the licence is unclear or the data cannot be verified, **stop here and drop the group**; the map keeps the sentence it already carries admitting the coastline is absent
-- [ ] 6.3 Simplify the geometry to what is legible at this scale, keeping the file small enough to bundle, and commit it under `src/data/`
-- [ ] 6.4 Add `src/data/coastline.js` with a `COASTLINE_PROVENANCE` constant naming the dataset and its licence, following the pattern every other module in `src/data/` uses
-- [ ] 6.5 Render it as SVG paths through `projection.project()`, beneath the marker layer, so the outline and the markers cannot disagree about where a place is
-- [ ] 6.6 Style it so no part can be mistaken for a severity mark, and keep the severity marks the only coloured signal on the map
-- [ ] 6.7 Put the licence's required attribution with the map, and remove or reword the existing sentence about the coastline being absent
-- [ ] 6.8 Add the coastline's pairing to `qa/wcag-contrast.mjs` in both themes, and confirm no marker state became harder to distinguish against it
+**The spec requirement stands and is satisfied by the other branch of its own SHALL** —
+"If no such dataset is available, the map SHALL draw no geography and SHALL continue to
+state that the coastline is absent." The map carries that sentence today. So this is a
+path not taken rather than a requirement left unmet, and the map is not lying about
+anything by not having a coastline.
+
+- [~] 6.1 DROPPED — **BLOCKED — needs a fetch and a licence read, which cannot be done from inside this repository.** Obtain a public Singapore coastline dataset and read its licence. data.gov.sg / Singapore Land Authority and OpenStreetMap carry different attribution obligations. Whoever runs this is the person with network access — flag to the user before starting the group
+- [~] 6.2 DROPPED — If the licence is unclear or the data cannot be verified, **stop here and drop the group**; the map keeps the sentence it already carries admitting the coastline is absent
+- [~] 6.3 DROPPED — Simplify the geometry to what is legible at this scale, keeping the file small enough to bundle, and commit it under `src/data/`
+- [~] 6.4 DROPPED — Add `src/data/coastline.js` with a `COASTLINE_PROVENANCE` constant naming the dataset and its licence, following the pattern every other module in `src/data/` uses
+- [~] 6.5 DROPPED — Render it as SVG paths through `projection.project()`, beneath the marker layer, so the outline and the markers cannot disagree about where a place is
+- [~] 6.6 DROPPED — Style it so no part can be mistaken for a severity mark, and keep the severity marks the only coloured signal on the map
+- [~] 6.7 DROPPED — Put the licence's required attribution with the map, and remove or reword the existing sentence about the coastline being absent
+- [~] 6.8 DROPPED — Add the coastline's pairing to `qa/wcag-contrast.mjs` in both themes, and confirm no marker state became harder to distinguish against it
 
 ## 7. Verification
 
@@ -93,15 +102,19 @@ counts as of the close of `szs-brief-parity`; each must rise or hold, never fall
 - [x] 7.5 Measured layout sweep at 1280x720, 1440x900 and 1600x1000 in both themes, all five rails: **zero page scroll in either axis at every size, zoomed and unzoomed**, and no console error. Also swept 1024x700, where the map pane collapses to 918x156 and `preserveAspectRatio` letterboxes the drawing to 236 px wide — the anchored zoom still holds a campus under the pointer to within 1.14 px there, which is the case `drawnRect()` exists for. The controls add no layout height, being positioned rather than in the flow, and no campus sits under them at the full zone on either rail
 - [x] 7.6 Rule 6 — walked all five rails in both themes against the built bundle. **The replay window running out was driven for real:** parked on the oldest of 24 held reports, waited for that report to fall out, and the control returned to live saying "The report being replayed has left memory — this build holds 24 reports and drops the oldest as each new one arrives" followed by the ClickHouse answer. Drill-down verified from the ranked row, the portfolio marker, the alert-band chip and the dispatch marker; the smoke run pins the first and third. **Not verified: a legible screenshot.** The browser pane renders at 475x184 here and scales an emulated viewport down to fit, so every visual claim above is a measurement rather than something I looked at
 
-## 8. Carried forward, not dropped
+## 8. Carried forward — every box resolved or rehoused before archiving
 
-Open at the close of this change's planning and still open. Listed so the next reader
-finds them stated rather than rediscovering them.
+Closed out on 18-Sep-2026. **A carried item in an archived change is a lost item**, so each
+one below is either answered here or names the live change that now owns it.
 
-- [ ] 8.1 Whether the replay anchor should survive a rail change — design open question 1, deliberately answered "no" for now; revisit if a rehearsal shows a presenter losing their place
-- [ ] 8.2 The exact wording of the aged-out sentence — design open question 2, worth drafting against Build Brief §15's own words before it is typed
-- [ ] 8.3 Whether a dispatch marker opens its first job's room or the campus's worst condition — design open question 4, decided as the first job and written into the spec, so a later reversal is a spec change and not a quiet one
-- [ ] 8.4 **Blocked on Vincent:** whether to reframe the Dispatch screen as the morning plan asked for at 06:00, with an explicit generate action. Raised before `szs-brief-parity` and never answered; unchanged by this change
-- [ ] 8.5 **Carried from `szs-uat-deployment`, groups 7-8, 12 open boxes:** no git remote, the `stylpoc.com` hostname question for Vincent, who runs the deploy, host port 8300 never measured, the deploy itself, and the projector check. Docker Desktop is not currently running, so 8300 remains unmeasured
-- [ ] 8.6 `szs-brief-parity` is committed and **not archived**; `openspec/specs/` is still empty, which is why this change's `trace-replay` delta cites the unarchived change as the location of its base spec
-- [ ] 8.7 The washroom cluster view and the floor-plan energy overlay remain deliberate omissions with reasons recorded; not reopened here
+- [x] 8.1 Whether the replay anchor should survive a rail change — design open question 1. **Answered: no.** Leaving the twin returns to live. A presenter who changes rail has changed subject, and a slider found parked three reports back on returning would be a worse surprise than re-scrubbing. Revisit only if a rehearsal shows someone losing their place
+- [x] 8.2 The exact wording of the aged-out sentence — design open question 2. **Written and driven in a real browser:** "The report being replayed has left memory — this build holds 24 reports and drops the oldest as each new one arrives. Returned to live." followed by the ClickHouse sentence. States the limit, the mechanism and the delivered answer, in that order, which is Build Brief §15's own predicted question answered rather than hedged
+- [x] 8.3 Whether a dispatch marker opens its first job's room or the campus's lead condition — design open question 4. **Decided as the first job, written into the `condition-drill-down` spec with the fallback split into two scenarios**, so a later reversal is a spec change and not a quiet one
+- [x] 8.4 **Rehoused, still blocked on Vincent:** whether to reframe Dispatch as the morning plan asked for at 06:00, with an explicit generate action. Raised before `szs-brief-parity` and never answered. Moved to `szs-uat-deployment`, which is the change that now holds everything waiting on a person rather than on code
+- [x] 8.5 **Rehoused:** the deployment items — no git remote, the `stylpoc.com` hostname question, who runs the deploy, host port 8300 never measured, the deploy itself, the projector check. These belong to `szs-uat-deployment` groups 7-8 and are tracked there, not here
+- [x] 8.6 `szs-brief-parity` unarchived and `openspec/specs/` empty. **Fixed as part of this close-out:** `szs-brief-parity` is archived first, because it is the change that ADDS the `trace-replay` base requirements this change MODIFIES — archiving in the other order would have produced a spec holding a modification with nothing to modify
+- [x] 8.7 The washroom cluster view and the floor-plan energy overlay remain deliberate omissions with reasons recorded; not reopened here
+
+## 9. Known and not addressed here
+
+- [x] 9.1 **Eleven changes remain unarchived** besides the two closed in this pass: `szs-project-foundation`, `szs-sensor-taxonomy`, `szs-school-roster`, `szs-campus-model`, `szs-portfolio-view`, `szs-campus-twin`, `szs-alarms-and-work-orders`, `szs-housekeeping-and-savings`, `szs-morning-dispatch`, `szs-security-access`, `szs-zero-code-onboarding`. Each ADDS base requirements for capabilities this change does not touch. Stated rather than attempted: archiving thirteen changes in order is a spec-tree rewrite, and three days before a pitch is the wrong moment to do one for no on-screen gain
