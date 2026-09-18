@@ -666,6 +666,80 @@ async function main() {
       replay.returnedWhere,
     );
 
+    // ---- THE CONTROL MUST NOT MOVE WHEN THE READOUT DOES ------------------
+    //
+    // **A BUG A PRESENTER SAW AND NO TEST COULD.** `LIVE · 06:50` becomes `REPLAY · 06:40 ·
+    // 1 report back` — twenty characters wider — and the track is the flexible item in that
+    // row, so it surrendered the difference and the thumb slid under the hand still holding
+    // it. Every value on screen was correct throughout, which is exactly why the unit tests
+    // were silent: this is geometry, and only a browser can measure it.
+    //
+    // Measured at every position rather than just one, because the count of reports is part
+    // of the string and `1 report` is not the width of `23 reports`.
+    const geometry = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const range = () => document.querySelector('.replay__range');
+      const snap = () => {
+        const track = range().getBoundingClientRect();
+        const row = document.querySelector('.replay__row').getBoundingClientRect();
+        return {
+          w: Math.round(track.width),
+          left: Math.round(track.left),
+          top: Math.round(track.top),
+          rowH: Math.round(row.height),
+          where: document.querySelector('.replay__where').textContent,
+        };
+      };
+
+      const seen = [snap()];
+      for (const value of [1, 3, range().max]) {
+        range().value = String(value);
+        range().dispatchEvent(new Event('input', { bubbles: true }));
+        await sleep(160);
+        seen.push(snap());
+      }
+      document.querySelector('.replay__live').click();
+      await sleep(160);
+      seen.push(snap());
+
+      const uniq = (key) => new Set(seen.map((x) => x[key])).size;
+      const reserve = document.querySelector('.replay__where-reserve');
+      return {
+        positions: seen.length,
+        widths: seen.map((x) => x.w),
+        readouts: seen.map((x) => x.where),
+        steady: uniq('w') === 1 && uniq('left') === 1 && uniq('top') === 1
+          && uniq('rowH') === 1,
+        // The readout genuinely changed, or the check above proves nothing at all.
+        readoutMoved: uniq('where') > 1,
+        trackUsable: seen.every((x) => x.w > 40),
+        // The ruler is present, invisible, and out of the accessibility tree.
+        rulerHidden: reserve !== null
+          && getComputedStyle(reserve).visibility === 'hidden'
+          && reserve.getAttribute('aria-hidden') === 'true',
+        rulerText: reserve?.textContent ?? '',
+      };
+    });
+
+    check(
+      'the slider does not move or resize as the readout changes width',
+      geometry.steady && geometry.readoutMoved,
+      geometry.steady
+        ? `${geometry.widths[0]}px across ${geometry.positions} positions, `
+          + `readout ${geometry.readouts[0]} -> ${geometry.readouts[1]}`
+        : `THE TRACK MOVED: ${geometry.widths.join(', ')}`,
+    );
+    check(
+      'and reserving that width does not starve the track',
+      geometry.trackUsable,
+      `narrowest ${Math.min(...geometry.widths)}px`,
+    );
+    check(
+      'the width is held by a hidden ruler, not announced as a second readout',
+      geometry.rulerHidden,
+      geometry.rulerText || 'no ruler found',
+    );
+
     // 8c — BOOKED AGAINST OCCUPIED. Build Brief §5, §8, §9, §13 and §14 all ask for this
     // comparison, and it is the plainest demonstration the twin makes of why the taxonomy
     // groups by operational decision: a booking and a headcount come from different

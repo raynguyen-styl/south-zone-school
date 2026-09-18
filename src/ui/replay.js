@@ -81,6 +81,30 @@ function clock(ms) {
 }
 
 /**
+ * The readout, as a pure function of the position and a formatted instant.
+ *
+ * **EXTRACTED SO THE CONTROL CAN RESERVE ITS OWN WIDEST WIDTH FROM THE SAME FUNCTION THAT
+ * WRITES IT.** The readout used to be composed inline, which left nothing able to answer
+ * "how wide can this get?" — so the slot was content-sized, the track absorbed the
+ * difference, and leaving live moved the thumb the presenter was holding. A reservation
+ * derived from a hand-counted string would have been a second copy of this format, wrong
+ * the first time the wording changed.
+ *
+ * Takes a formatted time rather than an instant, so the reservation can ask for the widest
+ * case without this module constructing a date — `main.js` is the only module that reads a
+ * clock, and a width shim is not a reason to break that.
+ *
+ * @param {number} offset reports back; 0 is live
+ * @param {string} time the instant as hh:mm, or empty when there is none
+ * @returns {string} the readout
+ */
+export function whereText(offset, time) {
+  if (offset === 0) return `LIVE${time ? ` · ${time}` : ''}`;
+  return `REPLAY · ${time ? `${time} · ` : ''}`
+    + `${offset} report${offset === 1 ? '' : 's'} back`;
+}
+
+/**
  * Builds the replay control.
  *
  * @param {HTMLElement} mount where to put it
@@ -112,15 +136,39 @@ export function createReplay(mount, { onScrub }) {
   // the present to be.
   input.dir = 'rtl';
 
+  // **THE READOUT SITS IN A SLOT WIDE ENOUGH FOR ITS OWN WORST CASE.** "LIVE · 06:50" is
+  // twenty characters narrower than "REPLAY · 06:40 · 23 reports back", and the track is
+  // the flexible item in this row — so leaving live used to shrink the track under the
+  // thumb the presenter was still holding, and the thumb jumped. Reserving the width here
+  // is what makes the track a fixed length, which is the only way the thumb can mean a
+  // position rather than a fraction of whatever the label happens to be saying.
+  //
+  // A HIDDEN TWIN RATHER THAN A `min-width` IN `ch`. The row is monospace with tabular
+  // figures, so a character count would very nearly work — and would be wrong by a hair
+  // because of `letter-spacing`, wrong again in the light theme if a font ever differs,
+  // and wrong entirely the first time somebody rewords the readout. The twin is measured
+  // by the browser in the real font, and it is built by the same function as the readout.
+  const slot = document.createElement('span');
+  slot.className = 'replay__where-slot';
+
+  const reserve = document.createElement('span');
+  reserve.className = 'replay__where-reserve mono';
+  // Hidden from assistive technology: it is a ruler, not a reading. The readout beside it
+  // carries the real string, and a screen reader announcing both would report the twin's
+  // placeholder instant as though it were the one on screen.
+  reserve.setAttribute('aria-hidden', 'true');
+
   const where = document.createElement('span');
   where.className = 'replay__where mono';
+
+  slot.append(reserve, where);
 
   const liveButton = document.createElement('button');
   liveButton.type = 'button';
   liveButton.className = 'button replay__live';
   liveButton.textContent = 'Live';
 
-  row.append(label, input, where, liveButton);
+  row.append(label, input, slot, liveButton);
 
   const note = document.createElement('p');
   note.className = 'replay__note';
@@ -164,17 +212,31 @@ export function createReplay(mount, { onScrub }) {
    * @param {object} state the state
    * @param {number} state.offset reports back; 0 is live
    * @param {number} state.depth reports retained
+   * @param {number} [state.capacity] the most reports that can ever be retained
    * @param {number|null} state.at the instant being shown, or null
    * @param {boolean} [state.aged] true when an anchored report has just left memory
    * @returns {void}
    */
   function update({
-    offset, depth: d, at, aged = false,
+    offset, depth: d, capacity, at, aged = false,
   }) {
     depth = d;
     const usable = depth > 1;
 
     root.dataset.replaying = String(offset > 0);
+    // **THE RESERVATION IS THE CEILING, NOT THE CURRENT DEPTH.** The widest readout this
+    // control can ever show is the deepest offset the window allows, which is a fact known
+    // before the first report lands. Sizing from `depth` instead would have been right at
+    // every instant and wrong between two of them: the slot would gain a character the
+    // moment the count crossed from `9 reports back` to `10`, and the track — this row's
+    // flexible item — would give up that character while somebody was holding the thumb.
+    //
+    // `00:00` is a stand-in of the correct width because the row is tabular: every hh:mm
+    // occupies the same space, so the only part that has to be real is the digit count.
+    // Falls back to the depth when no ceiling is passed, which keeps the control usable
+    // on its own; the application always passes one.
+    const widest = Math.max(1, (capacity ?? depth) - 1);
+    reserve.textContent = whereText(widest, '00:00');
     input.disabled = !usable;
     input.max = String(Math.max(0, depth - 1));
     input.value = String(offset);
@@ -189,9 +251,7 @@ export function createReplay(mount, { onScrub }) {
 
     // A WORD, NOT A COLOUR. DoD 5, and this is the one element on the twin whose entire
     // job is to be read from the back of the room.
-    where.textContent = offset === 0
-      ? `LIVE${at === null ? '' : ` · ${clock(at)}`}`
-      : `REPLAY · ${at === null ? '' : `${clock(at)} · `}${offset} report${offset === 1 ? '' : 's'} back`;
+    where.textContent = whereText(offset, at === null ? '' : clock(at));
 
     // THE AGED-OUT SENTENCE OUTLIVES THE REPAINT THAT RAISED IT. The view returns to live
     // in the same repaint, so a notice derived from "are we replaying" would be gone

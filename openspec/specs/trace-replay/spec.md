@@ -69,6 +69,16 @@ control is for.
 - **THEN** the wall-clock instant stated beside the control is the instant of the report
   being shown, and it changes only when the presenter moves the control
 
+#### Scenario: The control itself does not move or resize as its readout changes
+
+- **WHEN** the readout changes between any two positions, including between live and the
+  first report back, where the wording grows by around twenty characters
+- **THEN** the slider keeps the same width, the same position on the screen and the same
+  row height, so the thumb under a presenter's hand does not move on its own
+- **AND** the space held for the readout is the width of the widest readout the retained
+  window allows, which is known before the first report arrives and does not grow as the
+  window fills
+
 ### Requirement: Replay never presents reconstructed alarms as historical fact
 
 While the view is at a historical position, the application MUST NOT display a set of

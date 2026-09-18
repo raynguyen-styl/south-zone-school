@@ -17,7 +17,7 @@ import { createEngine, WINDOW } from '../src/sim/engine.js';
 import { allDeviations } from '../src/sim/scenarios.js';
 import { createStore } from '../src/state/store.js';
 import { createAlertBand } from '../src/ui/alertBand.js';
-import { createReplay } from '../src/ui/replay.js';
+import { createReplay, whereText } from '../src/ui/replay.js';
 import { byClass, installDom, textOf } from './dom.js';
 
 const SEED = 7;
@@ -135,6 +135,80 @@ test('the control says so when there is not enough history to scrub', () => {
     // Said where somebody would otherwise assume a database query. Rule 1.
     assert.match(textOf(mount), /ClickHouse/);
     assert.match(textOf(mount), /no network request/i);
+  } finally {
+    dom.restore();
+  }
+});
+
+/**
+ * The readout's width, which is the geometry of the control and not its wording.
+ *
+ * **THE BUG THIS PINS WAS VISIBLE TO A PRESENTER AND INVISIBLE TO EVERY TEST.** Leaving
+ * live swaps `LIVE · 06:50` for `REPLAY · 06:40 · 1 report back` — twenty characters wider.
+ * The track is the flexible item in that row, so the track gave up the difference and the
+ * thumb moved sideways under the hand holding it. Nothing about the values was wrong, so
+ * nothing failed.
+ *
+ * The fix reserves the widest readout in a hidden twin built by this same function, which
+ * is why the function is exported. These cases pin the two properties the reservation
+ * depends on: the formatter is pure, and the widest string is the deepest offset.
+ */
+test('the readout is a pure function of the position, so a ruler can be built from it', () => {
+  assert.equal(whereText(0, '06:50'), 'LIVE · 06:50');
+  assert.equal(whereText(0, ''), 'LIVE', 'no instant yet, and no orphan separator');
+  assert.equal(whereText(1, '06:40'), 'REPLAY · 06:40 · 1 report back');
+  assert.equal(whereText(3, '06:20'), 'REPLAY · 06:20 · 3 reports back');
+  assert.equal(whereText(1, ''), 'REPLAY · 1 report back');
+
+  // Pure: same arguments, same answer, no clock read and no state kept. This is what lets
+  // the control ask "how wide can I get?" without constructing a date — `main.js` is the
+  // only module that reads a clock, and a width shim is not a reason to break that.
+  assert.equal(whereText(3, '06:20'), whereText(3, '06:20'));
+});
+
+test('the deepest offset in the window is the widest the readout can ever be', () => {
+  // Every hh:mm is the same width in a tabular row, so width is decided by the count alone
+  // — and the count is longest at the far end of the window.
+  const deepest = whereText(WINDOW - 1, '00:00');
+  for (let offset = 0; offset < WINDOW; offset += 1) {
+    assert.ok(
+      whereText(offset, '12:34').length <= deepest.length,
+      `offset ${offset} is wider than the reservation`,
+    );
+  }
+});
+
+test('the reservation is sized from the window ceiling, not from the depth so far', () => {
+  const dom = installDom();
+  try {
+    const mount = globalThis.document.createElement('div');
+    const replay = createReplay(mount, { onScrub: () => {} });
+    const ruler = () => byClass(mount, 'replay__where-reserve')[0];
+
+    // Six reports in, the same ceiling as when the window is full. A ruler sized from the
+    // depth would read `5 reports back` here and `23 reports back` later, and the track
+    // would surrender a character on the tick that crossed nine.
+    replay.update({
+      offset: 0, depth: 6, capacity: WINDOW, at: MORNING.getTime(),
+    });
+    const early = ruler().textContent;
+
+    replay.update({
+      offset: 4, depth: WINDOW, capacity: WINDOW, at: MORNING.getTime() - 4 * INTERVAL_MS,
+    });
+    assert.equal(ruler().textContent, early, 'the ruler moved as the window filled');
+    assert.match(early, new RegExp(`${WINDOW - 1} reports back`));
+
+    // A ruler is not a reading. A screen reader announcing it would report the stand-in
+    // instant as though it were the one on screen.
+    assert.equal(ruler().getAttribute('aria-hidden'), 'true');
+
+    // And the readout itself still holds only the readout, because the smoke check and the
+    // test above both read its textContent.
+    assert.equal(
+      byClass(mount, 'replay__where')[0].textContent,
+      whereText(4, byClass(mount, 'replay__where')[0].textContent.slice(9, 14)),
+    );
   } finally {
     dom.restore();
   }

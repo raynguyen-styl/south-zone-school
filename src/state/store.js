@@ -689,6 +689,25 @@ export function createStore({ engine }) {
     },
 
     /**
+     * The most reports `retained()` can ever return.
+     *
+     * **THE CEILING, WHICH IS A DIFFERENT FACT FROM THE DEPTH.** `retained()` climbs from
+     * the pre-roll to this and then stops; this is known before the first report arrives.
+     * The replay control needs it to reserve the width of its own widest readout, because
+     * a slot sized from the current depth would gain a character the moment the count
+     * crossed from nine to ten reports back — and the track is that row's flexible item,
+     * so the slider would shrink by a character under a presenter's thumb.
+     *
+     * Exposed here rather than imported into the control, because the engine's window is
+     * the store's business and no module under `ui/` has any reason to know about `sim/`.
+     *
+     * @returns {number} the engine's in-memory window, in reports
+     */
+    capacity() {
+      return TICK_WINDOW;
+    },
+
+    /**
      * How many reports this store has taken, ever.
      *
      * **NOT `retained()`, AND THE DIFFERENCE IS WHAT ANCHORING RESTS ON.** `retained()`

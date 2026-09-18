@@ -2896,6 +2896,12 @@
 
 .replay__row {
   display: flex;
+  /* WRAPS RATHER THAN STARVES. The readout's slot is a fixed 213px reservation, so on a
+     pane narrower than about 440px the track was being squeezed to zero and the slider
+     stopped existing. Wrapping drops the Live button, then the readout, onto a second line
+     and leaves the track usable — a two-line control beats a control with no track. The
+     supported sizes never reach it: at 1280x720 the track is 252px. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
@@ -2910,8 +2916,11 @@
 }
 
 .replay__range {
-  flex: 1 1 auto;
-  min-width: 0;
+  /* A FLOOR, NOT `min-width: 0`. A range input squeezed to nothing is not a degraded
+     control, it is an absent one, and it took a fixed-width sibling to expose that the
+     old value allowed it. */
+  flex: 1 1 10rem;
+  min-width: 6rem;
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -2926,13 +2935,45 @@
   outline-offset: var(--focus-ring-offset);
 }
 
-.replay__where {
+/* **THE SLOT IS AS WIDE AS THE WIDEST THING THE READOUT CAN SAY**, so the track beside it
+   is a fixed length. The track is this row's flexible item: without the reservation,
+   leaving live grew the label by twenty characters, the track shrank by the same amount,
+   and the thumb the presenter was still holding moved on its own.
+
+   A ONE-CELL GRID WITH BOTH CHILDREN IN IT, rather than absolute positioning — the slot's
+   height still comes from its content, so the row's vertical rhythm is unchanged and there
+   is no transform to keep in step with the type scale. */
+.replay__where-slot {
   flex: 0 0 auto;
+  display: grid;
+}
+
+.replay__where-slot > * {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+/* The ruler. Hidden but laid out, which is the whole point — `display: none` would reserve
+   nothing and `opacity: 0` would still take the pointer. */
+.replay__where-reserve {
+  visibility: hidden;
+}
+
+/* TYPOGRAPHY ON BOTH, FROM ONE PLACE. The twin only measures correctly if it is set in
+   exactly the font, size, weight and letter-spacing of the text it is standing in for, so
+   these cannot be allowed to drift apart into two rules. */
+.replay__where,
+.replay__where-reserve {
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
   letter-spacing: 0.04em;
-  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+.replay__where {
+  justify-self: end;
+  align-self: center;
+  color: var(--text-secondary);
 }
 
 .replay[data-replaying='true'] .replay__where {

@@ -314,7 +314,7 @@ export function createCampusTwin(mount, {
     }
 
     replay.update({
-      offset, depth, at: store.tickAt(offset), aged,
+      offset, depth, capacity: store.capacity(), at: store.tickAt(offset), aged,
     });
     onReplay?.(offset > 0);
     // The marker on the twin itself, so a screenshot taken mid-scrub cannot be mistaken
