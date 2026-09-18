@@ -20,11 +20,12 @@ import {
 import {
   metricsFor, ROOM_QUIET_W, stateSeverity, thresholdsFor,
 } from '../data/thresholds.js';
-import { stateOf } from '../sim/engine.js';
+import { conditionsFrom, stateOf, WINDOW as TICK_WINDOW } from '../sim/engine.js';
 import { matchesRollup, ROLLUP_WILDCARD, sensorTypeById } from '../data/taxonomy.js';
 import {
   deviceThing, facilityThing, rollUpFacility, rollUpRoom, roomThing, STALE, STATUS_ORDER,
 } from '../data/twin.js';
+import { bookingStateOf } from '../data/timetable.js';
 import { orderConditions } from '../ui/alertBand.js';
 import { createAlarms } from './alarms.js';
 import { createWorkOrders, isOpen } from './workOrders.js';
@@ -118,6 +119,75 @@ function windowOf(history, metric) {
 }
 
 /**
+ * How many reports the platform is holding for a campus.
+ *
+ * The longest history among its devices, which — while every device reports on every
+ * tick — is also every device's history. See `readingAt` for the case where it is not.
+ *
+ * @param {object} registry the campus registry
+ * @param {Map<string, object>} states device state by topic
+ * @returns {number} the number of retained reports
+ */
+function retainedDepth(registry, states) {
+  let depth = 0;
+  for (const d of registry.devices) {
+    const n = states.get(d.topic)?.history.length ?? 0;
+    if (n > depth) depth = n;
+  }
+  return depth;
+}
+
+/**
+ * A device's reading `offset` reports before the newest, or null if the platform cannot
+ * say what it read then.
+ *
+ * **THE GUARD IS THE WHOLE FUNCTION, AND IT IS DoD 3 APPLIED TO A SCRUBBED VIEW.** A
+ * device that has not reported on every retained tick holds a SHORTER array, and nothing
+ * held says which reports it missed — so its entry at index n is not the same instant as
+ * its neighbour's entry at index n. Returning the value anyway would put a reading from
+ * some earlier moment on screen beside readings from this one, which is the failure a
+ * silent sensor rendering as a flat zero is the famous case of.
+ *
+ * Offset 0 is the live instant and returns `state.last` unchanged, so every existing
+ * caller is byte-identical.
+ *
+ * @param {object|undefined} state the device state
+ * @param {number} offset reports before the newest; 0 is live
+ * @param {number} depth the campus's retained depth
+ * @returns {Record<string, number>|null} the reading, or null for "cannot say"
+ */
+function readingAt(state, offset, depth) {
+  if (!state) return null;
+  if (offset === 0) return state.last;
+  if (state.history.length !== depth) return null;
+  const i = state.history.length - 1 - offset;
+  return i >= 0 ? state.history[i] : null;
+}
+
+/**
+ * The severity a single reading carries against its own limits.
+ *
+ * **NOT AN ALARM, AND THE DIFFERENCE IS THE POINT.** `conditionsFrom` reports that a
+ * reading is outside a limit; an alarm additionally requires the breach to have SUSTAINED
+ * across reports, and that accumulation exists only at the live instant. This is what a
+ * scrubbed floor plan can honestly colour by: what the readings were, against the limits,
+ * at that moment.
+ *
+ * @param {object} device the device
+ * @param {Record<string, number>|null} reading its reading at the scrubbed position
+ * @param {Date} at the instant, for rules that need one
+ * @returns {string} the worst severity, or 'NORMAL'
+ */
+function severityOfReading(device, reading, at) {
+  if (!reading) return 'NORMAL';
+  let worst = 'NORMAL';
+  for (const c of conditionsFrom(device, reading, at)) {
+    if (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(worst)) worst = c.severity;
+  }
+  return worst;
+}
+
+/**
  * Creates the application state.
  *
  * @param {object} options options
@@ -129,6 +199,16 @@ export function createStore({ engine }) {
   let conditions = [];
   /** @type {Map<string, object>} */
   const campusStatus = new Map();
+  /**
+   * The instant of each retained tick, oldest first.
+   *
+   * Matches the engine's own reading window, so index i here is the moment of index i in
+   * a device's history — for every device that reported on every one of those ticks. The
+   * ones that did not are handled by `readingAt`, which declines to place them.
+   *
+   * @type {number[]}
+   */
+  const ticks = [];
 
   // TWO LEDGERS, SIDE BY SIDE, THAT NEVER WRITE TO EACH OTHER. The store is the only
   // place both are visible, and even here nothing reads one to decide something about
@@ -314,6 +394,12 @@ export function createStore({ engine }) {
      * @returns {void}
      */
     tick(at) {
+      // THE INSTANTS ARE RECORDED HERE BECAUSE THIS IS WHERE THEY ARRIVE. A replayed
+      // reading has to be judged against the moment it was taken — a lighting schedule
+      // reads differently at 07:00 and at 14:00 — and the readings themselves carry no
+      // timestamp. Kept in step with the engine's own history window.
+      ticks.push(at.getTime());
+      while (ticks.length > TICK_WINDOW) ticks.shift();
       conditions = orderConditions(engine.tick(at));
       // The alarm ledger is reconciled against what the engine is reporting NOW. This is
       // the only writer of ACTIVE and CLEARED in the whole application, and it is the
@@ -335,27 +421,41 @@ export function createStore({ engine }) {
      * @param {string} campusId the campus
      * @returns {Array<object>} the rooms
      */
-    rooms(campusId) {
+    rooms(campusId, offset = 0) {
       const registry = engine.registries.get(campusId);
       if (!registry) return [];
       const states = engine.devices();
+      const depth = offset === 0 ? 0 : retainedDepth(registry, states);
+      const at = new Date(ticks[ticks.length - 1 - offset] ?? 0);
 
       return registry.rooms.map((room) => {
         const devices = registry.devices.filter((d) => d.roomId === room.id);
-        const mine = conditions.filter((c) => c.roomId === room.id && c.campusId === campusId);
+        // AT A SCRUBBED POSITION THERE ARE NO CONDITIONS TO ATTACH. A condition is a
+        // breach that has sustained across reports, and that accumulation exists only at
+        // the live instant — so the scrubbed plan is coloured from the readings against
+        // their limits, and the alert band keeps showing the live set and says so.
+        const mine = offset === 0
+          ? conditions.filter((c) => c.roomId === room.id && c.campusId === campusId)
+          : [];
         const stale = devices.filter((d) => {
           const state = states.get(d.topic);
           if (!state) return false;
+          if (offset > 0) return readingAt(state, offset, depth) === null;
           return state.missedReports >= sensorTypeById(d.type).staleAfterMissed;
         }).length;
 
-        const worst = mine
-          .filter((c) => !c.stale)
-          .reduce(
-            (acc, c) => (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(acc)
-              ? c.severity : acc),
-            'NORMAL',
-          );
+        const worst = offset > 0
+          ? devices.reduce((acc, d) => {
+            const s = severityOfReading(d, readingAt(states.get(d.topic), offset, depth), at);
+            return STATUS_ORDER.indexOf(s) > STATUS_ORDER.indexOf(acc) ? s : acc;
+          }, 'NORMAL')
+          : mine
+            .filter((c) => !c.stale)
+            .reduce(
+              (acc, c) => (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(acc)
+                ? c.severity : acc),
+              'NORMAL',
+            );
 
         return {
           room,
@@ -382,12 +482,14 @@ export function createStore({ engine }) {
      * @param {string} roomId the room
      * @returns {object|null} the room, or null
      */
-    room(campusId, roomId) {
+    room(campusId, roomId, offset = 0) {
       const registry = engine.registries.get(campusId);
       if (!registry) return null;
       const room = registry.rooms.find((r) => r.id === roomId);
       if (!room) return null;
       const states = engine.devices();
+      const depth = offset === 0 ? 0 : retainedDepth(registry, states);
+      const at = new Date(ticks[ticks.length - 1 - offset] ?? 0);
 
       const devices = registry.devices
         .filter((d) => d.roomId === roomId)
@@ -395,14 +497,20 @@ export function createStore({ engine }) {
           const state = states.get(d.topic);
           const type = sensorTypeById(d.type);
           const missed = state ? state.missedReports : 0;
-          const stale = missed >= type.staleAfterMissed;
-          const mine = conditions.filter((c) => c.id.startsWith(`${d.topic}:`));
+          const reading = readingAt(state, offset, depth);
+          // At a scrubbed position "stale" means the platform cannot place this device at
+          // that moment, which is the same sentence it makes about a silent one: it does
+          // not know, and it will not guess.
+          const stale = offset > 0 ? reading === null : missed >= type.staleAfterMissed;
+          const mine = offset === 0
+            ? conditions.filter((c) => c.id.startsWith(`${d.topic}:`))
+            : [];
 
           // ---- DoD 3 --------------------------------------------------------
           // A STALE DEVICE CARRIES NO READING. Not the last value with a flag beside
           // it, not a zero, not a null that a view will render as "0". The keys are
           // absent, so there is nothing for a template to accidentally print.
-          if (stale || !state || !state.last) {
+          if (stale || !state || !reading) {
             return {
               device: d,
               type,
@@ -416,7 +524,7 @@ export function createStore({ engine }) {
 
           // A DISCRETE DEVICE REPORTS A STATE, NOT A NUMBER. "engaged" is the reading;
           // rendering it as 1 would be technically true and useless to a caretaker.
-          const discrete = type.kind === 'discrete' ? stateOf(d, state.last) : null;
+          const discrete = type.kind === 'discrete' ? stateOf(d, reading) : null;
           if (discrete) {
             return {
               device: d,
@@ -425,19 +533,28 @@ export function createStore({ engine }) {
               reporting: true,
               missed,
               state: discrete,
-              severity: stateSeverity(d.type, discrete),
+              severity: offset > 0
+                ? severityOfReading(d, reading, at)
+                : stateSeverity(d.type, discrete),
               conditions: mine,
               window: [],
             };
           }
 
-          const headline = headlineOf(d, state.last);
+          const headline = headlineOf(d, reading);
           return {
             device: d,
             type,
             topic: d.topic,
             reporting: true,
             missed,
+            // BOOKED AGAINST OCCUPIED, ON THE ONE DEVICE THAT CAN ANSWER BOTH HALVES.
+            // Null for every other sensor type, and null for a counter whose reading the
+            // platform does not have — a room the platform cannot place is outside the
+            // comparison, not empty.
+            booking: d.type === 'people-count'
+              ? bookingStateOf(d.topic, at, reading.headcount)
+              : null,
             metric: headline ? headline.metric : null,
             value: headline ? headline.value : null,
             unit: headline && headline.thresholds ? headline.thresholds.unit : type.unit,
@@ -446,9 +563,15 @@ export function createStore({ engine }) {
             // So the number that crossed the limit is the number that is coloured. A
             // panel whose condition list says CRITICAL while every reading below it is
             // rendered plain makes the reader hunt for the offending device.
-            severity: worstOf(mine),
+            severity: offset > 0 ? severityOfReading(d, reading, at) : worstOf(mine),
             conditions: mine,
-            window: windowOf(state.history, headline ? headline.metric : null),
+            // TRUNCATED AT THE SCRUBBED POSITION. A sparkline that runs past the moment
+            // being replayed shows the presenter the future of the thing they are
+            // narrating, which reads as a glitch and is one.
+            window: windowOf(
+              offset > 0 ? state.history.slice(0, state.history.length - offset) : state.history,
+              headline ? headline.metric : null,
+            ),
           };
         });
 
@@ -470,11 +593,24 @@ export function createStore({ engine }) {
         where: registry.blocks.find((b) => b.id === room.blockId)?.label ?? room.blockId,
         level: room.level,
         devices,
-        status: worst,
+        // While scrubbed the room is coloured by what its readings were against their
+        // limits, not by the alarm set — which belongs to the live instant and stays
+        // there. The panel says which of the two it is showing.
+        status: offset > 0
+          ? devices.reduce(
+            (acc, d) => (STATUS_ORDER.indexOf(d.severity ?? 'NORMAL') > STATUS_ORDER.indexOf(acc)
+              ? (d.severity ?? 'NORMAL') : acc),
+            'NORMAL',
+          )
+          : worst,
         stale: devices.filter((d) => !d.reporting).length,
+        // THE CONDITION LIST IS ALWAYS THE LIVE ONE, AND `conditionsAreLive` is how the
+        // panel knows to say so. Emptying it while scrubbed would read as "nothing was
+        // wrong then", which is a claim about the past that nothing held supports.
         conditions: conditions
           .filter((c) => c.roomId === roomId && c.campusId === campusId)
           .map(withAlarm),
+        conditionsAreLive: offset > 0,
         // A SEPARATE LIST, NEVER MERGED INTO THE ONE ABOVE. The room panel draws them as
         // two sections for the same reason they are two fields here.
         workOrders: workOrders.forRoom(campusId, roomId),
@@ -503,6 +639,37 @@ export function createStore({ engine }) {
      * The ordered conditions, each carrying its alarm lifecycle.
      * @returns {Array<object>} the conditions
      */
+    /**
+     * The instant of the report `offset` positions back, or null if it is not held.
+     *
+     * The readings carry no timestamp of their own — see `readingAt` — so the moment a
+     * replayed reading belongs to comes from here, recorded when the tick arrived.
+     *
+     * @param {number} offset reports back; 0 is the newest
+     * @returns {number|null} the instant in ms, or null
+     */
+    tickAt(offset) {
+      const i = ticks.length - 1 - offset;
+      return i >= 0 && i < ticks.length ? ticks[i] : null;
+    },
+
+    /**
+     * How many reports a presenter can scrub back through at a campus.
+     *
+     * **THE NUMBER THE CONTROL PUTS ON SCREEN.** It is the engine's in-memory window, not
+     * a database depth, and the replay control states it for exactly that reason: the
+     * delivered system replays any day from ClickHouse, and this build holds what is in
+     * this browser.
+     *
+     * @param {string} campusId the campus
+     * @returns {number} retained reports, 0 when the campus is unknown
+     */
+    retained(campusId) {
+      const registry = engine.registries.get(campusId);
+      if (!registry) return 0;
+      return retainedDepth(registry, engine.devices());
+    },
+
     conditions: () => conditions.map(withAlarm),
 
     // ---- the alarm lifecycle ------------------------------------------------
@@ -723,13 +890,25 @@ export function createStore({ engine }) {
      * Absence of a report is not a report of absence — the same sentence as DoD 3, applied
      * to a conclusion rather than to a value.
      *
+     * **THE CAMPUS BOUNDARY IS KEPT, NOT DISCARDED.** This accumulation already walks one
+     * campus at a time and already has the campus in hand; every earlier version threw that
+     * away at the closing brace and left the screen with a single estate number. Build Brief
+     * §18 closes the Definition of Done with the opposite habit — *quote the range, not the
+     * average of one* — and §19's third acceptance sentence asks for one school's own
+     * numbers by name. Both are answered by keeping what is already being computed.
+     *
      * @returns {object} the estate's energy picture
      */
     energy() {
+      // The instant the last report landed on. Read from the ticks this store has kept —
+      // never from a clock, because `main.js` is the only module that reads one.
+      const at = new Date(ticks[ticks.length - 1] ?? 0);
       let drawW = 0;
       let wastedW = 0;
       /** @type {Array<object>} */
       const wasted = [];
+      /** @type {Array<object>} */
+      const campuses = [];
       let seats = 0;
       let occupied = 0;
       let roomsCounted = 0;
@@ -766,6 +945,7 @@ export function createStore({ engine }) {
               ?? { watts: 0, head: null, counted: false };
             entry.head = state.last.headcount ?? 0;
             entry.counted = true;
+            entry.topic = d.topic;
             byRoom.set(d.roomId, entry);
             if (d.capacity) {
               seats += d.capacity;
@@ -775,28 +955,65 @@ export function createStore({ engine }) {
           }
         }
 
+        let campusDrawW = 0;
+        let campusWastedW = 0;
+        let campusRooms = 0;
+        let campusWastedRooms = 0;
+
         for (const [roomId, entry] of byRoom) {
+          if (entry.watts > 0) {
+            campusDrawW += entry.watts;
+            campusRooms += 1;
+          }
           // `counted` is the whole guard: a room with no people-counting sensor, or one
           // whose counter has gone quiet, never reaches here with `counted` true.
           if (!entry.counted || entry.head !== 0) continue;
           if (entry.watts <= ROOM_QUIET_W) continue;
           const room = registry.rooms.find((r) => r.id === roomId);
           wastedW += entry.watts;
+          campusWastedW += entry.watts;
+          campusWastedRooms += 1;
           wasted.push({
             campusId,
             campusName: campus.name,
             roomId,
             location: room ? room.label : roomId,
             watts: entry.watts,
+            // BOOKED AND EMPTY IS A DIFFERENT SENTENCE FROM MERELY EMPTY. A room drawing
+            // power outside its booked periods is a switch nobody turned off; a room
+            // drawing power INSIDE a booked period with nobody in it is a class that did
+            // not happen, which is a conversation with the school rather than with a
+            // caretaker. The wasted figure is the same either way; what to do about it is
+            // not, which is why the count is carried and not inferred on the screen.
+            booked: bookingStateOf(entry.topic, at, entry.head)?.id === 'booked-empty',
           });
         }
+
+        // A campus with nothing drawing is not a campus with a zero; it is a campus with
+        // nothing to say, and it is left out rather than listed at nought.
+        if (campusRooms === 0) continue;
+        campuses.push({
+          campusId,
+          campusName: campus.name,
+          drawW: campusDrawW,
+          rooms: campusRooms,
+          // NULL, NOT ZERO. A campus where nobody left anything on is a good outcome and
+          // the screen says so in words; printing `0 kW wasted` in a range of wasted
+          // figures reads as a measurement when it is an absence of one.
+          wastedW: campusWastedRooms === 0 ? null : campusWastedW,
+          wastedRooms: campusWastedRooms === 0 ? null : campusWastedRooms,
+        });
       }
+
+      campuses.sort((a, b) => (b.wastedW ?? -1) - (a.wastedW ?? -1)
+        || a.campusName.localeCompare(b.campusName));
 
       wasted.sort((a, b) => b.watts - a.watts || a.campusName.localeCompare(b.campusName));
       return {
         drawW,
         wastedW,
         wasted,
+        campuses,
         // REPORTS, NOT MINUTES. The demo clock moves; a label in minutes would be wrong at
         // any other speed, for the same reason staleness is counted in reports.
         window: window.filter((v) => Number.isFinite(v)),

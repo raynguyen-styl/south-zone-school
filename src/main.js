@@ -332,6 +332,9 @@ function boot() {
    * @returns {void}
    */
   function mountSection(id) {
+    // Whatever is mounted next cannot be scrubbed, so the band goes back to its ordinary
+    // wording rather than carrying a warning about a view that is no longer on screen.
+    shell.band.setReplaying(false);
     const meta = SECTIONS.find((s) => s.id === id);
     try {
       if (id === 'portfolio') {
@@ -362,6 +365,10 @@ function boot() {
             selection.roomId = roomId;
             syncUrl();
           },
+          // The band lives above every section, so the twin has to tell it. A band that
+          // kept its ordinary wording while the plan beneath it showed an earlier report
+          // would let a reader take the two as one moment.
+          onReplay: (flag) => shell.band.setReplaying(flag),
         });
         return;
       }
@@ -557,6 +564,16 @@ function boot() {
       && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) {
       return;
     }
+    // --- replay, when a campus twin is the mounted section ---------------------
+    // Arrows step one report; Escape returns to the live instant. A presenter who cannot
+    // get back to live has lost the demo, so the way back is a key everybody already
+    // reaches for rather than a second letter to remember.
+    if (mounted && typeof mounted.scrub === 'function') {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); mounted.scrub(1); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); mounted.scrub(-1); return; }
+      if (e.key === 'Escape') { e.preventDefault(); mounted.live(); return; }
+    }
+
     if (e.key.toLowerCase() !== REFIRE_KEY) return;
     e.preventDefault();
     // Re-fires the scripted faults, so a presenter can replay a moment they talked over

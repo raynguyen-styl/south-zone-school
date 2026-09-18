@@ -259,6 +259,58 @@ const ROUND_TEXT_PAIRS = [
   // The buyer's own rate, typed into a sunken field on a card.
   ['--text-primary', '--surface-sunken'],
   ['--text-secondary', '--surface-sunken'],
+  // THE SPREAD SENTENCE AND THE SCOPE CONTROL, Build Brief §18's closing habit. The
+  // sentence is body weight rather than a footnote because it is the line that stops one
+  // school's figure being read as the zone's, and the school name in the select is the
+  // only place a campus is named on this screen before the arithmetic quotes it.
+  ['--text-primary', '--surface-page'],
+  ['--text-tertiary', '--surface-page'],
+  // The booked-against-occupied sentence, under the spread. It changes who the reader
+  // should talk to rather than how urgent the figure is, so it carries no status hue and
+  // has to hold at body weight on the page itself.
+  ['--text-secondary', '--surface-page'],
+];
+
+/**
+ * The booked-against-occupied row on the campus twin, Build Brief §5, §8, §9, §13 and §14.
+ *
+ * **NO STATUS HUE IS MEASURED HERE, BECAUSE NONE IS USED.** A room booked and empty is a
+ * timetabling observation and not a fault; colouring it would teach a reader to discount
+ * the colour that does mean something. The state and its explanation are therefore plain
+ * text on the room panel's card, which is the pairing that has to clear AA.
+ */
+const BOOKING_TEXT_PAIRS = [
+  ['--text-primary', '--surface-card'],
+  ['--text-secondary', '--surface-card'],
+];
+
+/**
+ * The replay control, which is the one element on the twin whose job is to be read from
+ * the back of the room while somebody is talking over it.
+ *
+ * **THE CONTROL CHANGES COLOUR WHEN IT IS SCRUBBED, AND THE WORD IT CARRIES CHANGES WITH
+ * IT.** `REPLAY` is drawn in the warning hue on the warning-tinted panel, which is the
+ * one pairing in this application where a hue sits on its own tint and still has to carry
+ * a WORD rather than a state. If that combination fails, DoD 5 fails on the screen a
+ * buyer is most likely to photograph.
+ *
+ * The extent sentence underneath it — the one naming ClickHouse — is the disclosure that
+ * keeps the control honest, so it is measured on both the resting panel and the scrubbed
+ * one rather than assumed from the resting case.
+ */
+const REPLAY_TEXT_PAIRS = [
+  // Resting: the label, the position and the note on the sunken panel.
+  ['--text-tertiary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+  // Scrubbed: the panel takes the warning tint and every word on it moves with it.
+  ['--status-warn', '--status-warn-bg'],
+  ['--text-tertiary', '--status-warn-bg'],
+  ['--text-secondary', '--status-warn-bg'],
+  ['--text-primary', '--status-warn-bg'],
+  // "SHOWING NOW — not the report being replayed", on the band's own surface.
+  ['--status-warn', '--surface-band'],
+  // The room panel's caveat, under the condition list on a card.
+  ['--text-secondary', '--surface-card'],
 ];
 
 TEXT_PAIRS.push(
@@ -266,6 +318,8 @@ TEXT_PAIRS.push(
   ...DISPATCH_TEXT_PAIRS,
   ...ONBOARD_TEXT_PAIRS,
   ...ROUND_TEXT_PAIRS,
+  ...REPLAY_TEXT_PAIRS,
+  ...BOOKING_TEXT_PAIRS,
 );
 
 /**
@@ -277,6 +331,11 @@ TEXT_PAIRS.push(
 NON_TEXT_PAIRS.push(
   ['--accent', '--surface-sunken'],
   ['--accent-contrast', '--accent'],
+  // The replay outline around the floor plan, and the border of the scrubbed control.
+  // Both exist so a screenshot taken mid-scrub cannot be mistaken for one of the estate
+  // now, which only works if the boundary is actually visible.
+  ['--status-warn', '--surface-card'],
+  ['--status-warn', '--status-warn-bg'],
 );
 
 /* ------------------------------------------------------------------- check */

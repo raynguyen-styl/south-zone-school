@@ -148,6 +148,25 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
 
     row.append(label, value, limit, spark, state);
 
+    // BOOKED AGAINST OCCUPIED, IN WORDS, ON THE ROW THAT CAN ANSWER BOTH HALVES. Build
+    // Brief §5, §8, §9, §13 and §14 all ask for this comparison, and it is the plainest
+    // demonstration the twin makes of why the taxonomy groups by operational decision: a
+    // booking and a headcount come from different domains and say nothing apart.
+    //
+    // A STATE, NEVER A SEVERITY. A room booked and empty is a timetabling observation. It
+    // raises no condition, dispatches nobody, and carries no colour, because a platform
+    // that opened a job every time a class was cancelled would be switched off by lunch.
+    if (d.booking) {
+      const booking = document.createElement('span');
+      booking.className = 'device-row__booking';
+      booking.textContent = d.booking.label;
+      booking.dataset.booking = d.booking.id;
+      const why = document.createElement('span');
+      why.className = 'device-row__booking-note';
+      why.textContent = d.booking.note;
+      row.append(booking, why);
+    }
+
     // The people-counting sensor states its own method, on screen, unprompted. An
     // estates manager who has to ASK whether we put cameras in a school is an estates
     // manager who already had the objection — and in a school it is the right objection.
@@ -160,7 +179,8 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
 
     row.setAttribute(
       'aria-label',
-      `${d.type.label}. ${value.textContent}. ${reportingPhrase(d)}.`,
+      `${d.type.label}. ${value.textContent}. ${reportingPhrase(d)}.`
+      + `${d.booking ? ` ${d.booking.label}.` : ''}`,
     );
     return row;
   }
@@ -390,6 +410,19 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
         list.className = 'room-panel__conditions';
         for (const c of room.conditions) list.append(conditionRow(c));
         body.append(h, list);
+        // THE READINGS ABOVE MOVED; THIS LIST DID NOT. A condition is a breach that has
+        // sustained across reports, and that accumulation exists only at the live
+        // instant — so replaying one would be a claim about the past that nothing held
+        // supports. The panel says which of the two the reader is looking at rather
+        // than leaving them to assume they match.
+        if (room.conditionsAreLive) {
+          const said = document.createElement('p');
+          said.className = 'room-panel__note';
+          said.textContent = 'These are the conditions NOW, not at the report being '
+            + 'replayed. Readings can be replayed; an alarm that has to hold across '
+            + 'reports cannot be reconstructed from one.';
+          body.append(said);
+        }
       }
 
       const h2 = document.createElement('p');

@@ -131,6 +131,23 @@
   color: var(--status-stale);
 }
 
+/* The band never replays, and says so. Warning-hued because a caveat the reader skips is
+ * a caveat that failed, and it sits in the head row so it is read before the chips are. */
+.alert-band__replaying {
+  margin-inline-start: auto;
+  color: var(--status-warn);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+}
+
+/* In the quiet state there is no head row to sit in, so it sits under the sentence it
+ * qualifies and centres with it. */
+.alert-band[data-state='quiet'] .alert-band__replaying {
+  align-self: center;
+  margin: 0 auto;
+}
+
 .alert-band__more {
   margin-inline-start: auto;
   color: var(--accent);
@@ -1123,6 +1140,8 @@
     'label     value'
     'limit     spark'
     'reporting reporting'
+    'booking   booking'
+    'bookwhy   bookwhy'
     'privacy   privacy';
   gap: var(--space-1) var(--space-2);
   align-items: baseline;
@@ -1177,6 +1196,24 @@
 
 .device-row[data-stale='true'] .device-row__reporting {
   color: var(--status-stale);
+}
+
+/* Booked against occupied, in words. A STATE, NOT A SEVERITY — no traffic-light colour
+ * anywhere in here, because a cancelled class is not a fault and colouring it as one would
+ * teach a reader to ignore the colour that does mean something. */
+.device-row__booking {
+  grid-area: booking;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.device-row__booking-note {
+  grid-area: bookwhy;
+  font-size: var(--text-2xs);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
 }
 
 .device-row__privacy {
@@ -2419,4 +2456,170 @@
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--text-primary);
+}
+
+/* The scope control, which decides what every figure above the utilisation panel is
+ * counting. It sits ABOVE the figures because a reader who finds it afterwards has
+ * already read the numbers as the estate's — Build Brief §18. */
+.savings__scope {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.savings__scope-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.savings__scope-select {
+  max-width: 44ch;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-sm);
+}
+
+.savings__scope-select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.savings__scope-clear:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The range, beside the total it qualifies. Full text weight, not a footnote: it is the
+ * sentence that stops one school's figure being read as the zone's. */
+.savings__spread {
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-primary);
+}
+
+/* The booked-against-occupied sentence, under the spread. Body weight, no colour: it
+ * changes who the reader should talk to, not how urgent the figure is. */
+.savings__booked {
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.savings__booked:empty {
+  display: none;
+}
+
+/* -------------------------------------------------- replay
+ *
+ * Build Brief §13, the sixth element of the school twin. The control sits beneath the
+ * plan because the thing it scrubs is the plan; the marker it carries is a WORD, because
+ * DoD 5 and because this is the one element on the twin whose job is to be read from the
+ * back of the room.
+ */
+
+.replay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+/* The whole control changes state, not just the word, so a glance anywhere near it is
+ * enough. Colour is the second signal; `.replay__where` carries the first. */
+.replay[data-replaying='true'] {
+  border-color: var(--status-warn);
+  background: var(--status-warn-bg);
+}
+
+.replay__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.replay__label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  flex: 0 0 auto;
+}
+
+.replay__range {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.replay__range:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.replay__range:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.replay__where {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.replay[data-replaying='true'] .replay__where {
+  color: var(--status-warn);
+}
+
+.replay__live {
+  flex: 0 0 auto;
+}
+
+.replay__note {
+  margin: 0;
+  font-size: var(--text-2xs);
+  line-height: var(--leading-normal);
+  color: var(--text-tertiary);
+}
+
+/* The twin itself carries the state too, so a screenshot taken mid-scrub cannot be
+ * mistaken for a screenshot of the estate now. */
+.twin[data-replaying='true'] .twin__plan {
+  outline: 2px solid var(--status-warn);
+  outline-offset: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+/* Said under a condition list while the readings above it are being replayed. */
+.room-panel__note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+  background: var(--status-warn-bg);
+  border-left: 2px solid var(--status-warn);
+  border-radius: var(--radius-sm);
 }

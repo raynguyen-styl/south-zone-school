@@ -491,6 +491,161 @@ async function main() {
       `${held.before} -> ${held.after}`,
     );
 
+
+    // 8b — REPLAY, WALKED. Build Brief §13 lists it as one of the six elements of the
+    // school twin, and §15 predicts an estates director will ask for it live. The checks
+    // that matter are not that the slider moves; they are the ones proving it moves the
+    // readings and moves NOTHING ELSE, because the alternative — a plausible alarm list
+    // reconstructed beside real numbers — would be false on the screen most likely to be
+    // photographed.
+    const replay = await page.evaluate(async () => {
+      const range = document.querySelector('.replay__range');
+      const where = () => document.querySelector('.replay__where')?.textContent ?? '';
+      const values = () => [...document.querySelectorAll('.room-panel__devices li')]
+        .map((li) => li.textContent).join('|');
+      const chips = () => [...document.querySelectorAll('.alert-chip')]
+        .map((c) => c.textContent).join('|');
+      // The status bar is the honest witness here: it carries the condition count and
+      // the work-order count as two separate fields, on screen the whole time.
+      const status = () => [...document.querySelectorAll('.status-field')]
+        .map((f) => `${f.querySelector('.status-field__label')?.textContent ?? ''}=`
+          + `${f.querySelector('.status-field__value')?.textContent ?? ''}`)
+        .filter((t) => /Conditions|Work orders/.test(t)).join(' | ');
+
+      const out = {
+        note: document.querySelector('.replay__note')?.textContent ?? '',
+        liveWhere: where(),
+        liveValues: values(),
+        liveChips: chips(),
+        liveStatus: status(),
+      };
+
+      range.value = '3';
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 150));
+
+      out.backWhere = where();
+      out.backValues = values();
+      out.backChips = chips();
+      out.backStatus = status();
+      out.bandSays = document.querySelector('.alert-band__replaying')?.textContent ?? '';
+      out.panelSays = document.querySelector('.room-panel__note')?.textContent ?? '';
+      out.planMarked = document.querySelector('.twin')?.dataset.replaying ?? '';
+
+      document.querySelector('.replay__live').click();
+      await new Promise((r) => setTimeout(r, 150));
+
+      out.returnedWhere = where();
+      out.returnedValues = values();
+      out.returnedBand = document.querySelector('.alert-band__replaying')?.textContent ?? '';
+      return out;
+    });
+
+    check(
+      'the twin can be scrubbed back through the reports it holds',
+      /^REPLAY/.test(replay.backWhere) && /^LIVE/.test(replay.liveWhere),
+      `${replay.liveWhere} -> ${replay.backWhere}`,
+    );
+    check(
+      'the position is stated as a count of reports, not as an elapsed time',
+      /\d+ reports? back/.test(replay.backWhere),
+      replay.backWhere,
+    );
+    check(
+      'scrubbing actually moves the readings',
+      replay.liveValues.length > 0 && replay.liveValues !== replay.backValues,
+      `${replay.backValues.slice(0, 60)}…`,
+    );
+    check(
+      'the control says how far back it can go and where the data is not coming from',
+      /reports held in memory/.test(replay.note) && /no network request/i.test(replay.note),
+      replay.note.slice(0, 80),
+    );
+    // The three honesty checks. Each one is a thing the screen could have faked.
+    check(
+      'the alert band says it is showing now, not the report being replayed',
+      /SHOWING NOW/.test(replay.bandSays),
+      replay.bandSays || 'nothing said',
+    );
+    check(
+      'the conditions themselves do not move while the readings do',
+      replay.liveChips.length > 0 && replay.liveChips === replay.backChips,
+      `${replay.liveChips.length} chars, unchanged`,
+    );
+    check(
+      'neither the condition count nor the work-order count moves while scrubbing',
+      replay.liveStatus.length > 0 && replay.liveStatus === replay.backStatus,
+      replay.liveStatus,
+    );
+    check(
+      'the room panel marks its condition list as live',
+      /conditions NOW/i.test(replay.panelSays) && /cannot be reconstructed/i.test(replay.panelSays),
+      replay.panelSays.slice(0, 80),
+    );
+    check(
+      'the plan is marked, so a screenshot mid-scrub cannot pass for one of now',
+      replay.planMarked === 'true',
+      replay.planMarked || 'unmarked',
+    );
+    check(
+      'Live returns the twin to the present and clears every replay marker',
+      /^LIVE/.test(replay.returnedWhere)
+        && replay.returnedValues === replay.liveValues
+        && replay.returnedBand === '',
+      replay.returnedWhere,
+    );
+
+    // 8c — BOOKED AGAINST OCCUPIED. Build Brief §5, §8, §9, §13 and §14 all ask for this
+    // comparison, and it is the plainest demonstration the twin makes of why the taxonomy
+    // groups by operational decision: a booking and a headcount come from different
+    // domains and neither says anything on its own.
+    const booking = await page.evaluate(async () => {
+      // THE SELECTION IS PUT BACK. Everything after this walks the room with the SILENT
+      // sensor, and a probe that quietly left the panel somewhere else would turn the
+      // DoD 4 walk into a test of whichever room happened to be last.
+      const chosen = document.querySelector('.floor-plan__room[data-selected="true"]');
+      const restore = async () => {
+        if (!chosen) return;
+        chosen.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((x) => setTimeout(x, 60));
+      };
+
+      let found = null;
+      for (const r of [...document.querySelectorAll('.floor-plan__room')]) {
+        r.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((x) => setTimeout(x, 40));
+        const el = document.querySelector('.device-row__booking');
+        if (!el) continue;
+        const row = el.closest('.device-row');
+        found = {
+          label: el.textContent ?? '',
+          note: document.querySelector('.device-row__booking-note')?.textContent ?? '',
+          severity: row?.getAttribute('data-severity') ?? '',
+          onCounter: row?.querySelector('.device-row__label')?.textContent ?? '',
+          rows: document.querySelectorAll('.device-row__booking').length,
+          devices: document.querySelectorAll('.device-row').length,
+        };
+        break;
+      }
+      await restore();
+      return found;
+    });
+    check(
+      'a counted room states its booking against its headcount, in words',
+      !!booking && /Booked|Not booked|In use/.test(booking.label) && booking.note.length > 20,
+      booking ? `${booking.label} — ${booking.note.slice(0, 60)}` : 'no counted room found',
+    );
+    check(
+      'the comparison carries no severity, because a cancelled class is not a fault',
+      !!booking && booking.severity === '',
+      booking ? (booking.severity || 'none') : 'not reached',
+    );
+    check(
+      'only the counting sensor carries it, not every device in the room',
+      !!booking && booking.rows === 1 && booking.devices > 1 && /count/i.test(booking.onCounter),
+      booking ? `${booking.rows} of ${booking.devices} rows — ${booking.onCounter}` : 'n/a',
+    );
+
     // 9 — DoD 4, WALKED. The two lifecycles, on one screen, in three presses.
     //
     // This is the check a technical evaluator would run themselves, so it runs here every
@@ -1102,6 +1257,8 @@ async function main() {
       util: document.querySelector('.savings__util')?.textContent?.trim() ?? '',
       rateShown: !(document.querySelector('.savings__rate-result')?.hasAttribute('hidden')
         ?? true),
+      spread: document.querySelector('.savings__spread')?.textContent ?? '',
+      booked: document.querySelector('.savings__booked')?.textContent ?? '',
       body: document.querySelector('.savings')?.textContent ?? '',
     }));
 
@@ -1152,6 +1309,110 @@ async function main() {
         && /the rate you entered \(0\.28 per kWh\)/.test(priced.result)
         && /in your own currency/.test(priced.result),
       priced.result.replace(/\s+/g, ' ').slice(0, 90),
+    );
+
+
+    // 11b — THE RANGE, AND THE SCHOOL. Build Brief §18 closes the Definition of Done with
+    // the habit: *never present the pilot school's numbers as the zone's numbers … quote
+    // the range, not the average of one.* §19's third acceptance sentence then asks for
+    // one school's own numbers, by name. Both are one screen, and both are checked here.
+    check(
+      'the estate total is qualified by the range across campuses that make it up',
+      /Across \d+ campuses reporting/.test(estate.spread)
+        && /most is [\d.]+ kW at .+, least is [\d.]+ kW at ./.test(estate.spread)
+        && /never an average of one campus/.test(estate.spread),
+      estate.spread.replace(/\s+/g, ' ').slice(0, 110),
+    );
+
+    check(
+      'the wasted rooms say how many fell inside a booked period, in words',
+      /booked at the time/.test(estate.booked)
+        // NONE BOOKED IS SAID IN WORDS. A "0 of 20" reads as a measurement that has
+        // not arrived, which is the rule this screen applies to every other zero.
+        && !/0 (?:of|room)/.test(estate.booked),
+      estate.booked.replace(/\s+/g, ' ').slice(0, 100),
+    );
+
+    // The rate is already typed at this point, which is what makes the next check worth
+    // having: the selection has to move the arithmetic, not just the headline.
+    const oneSchool = await page.evaluate(async () => {
+      const sel = document.querySelector('.savings__scope-select');
+      const withWaste = [...sel.options].slice(1);
+      // Pick a campus the estate figure actually contains, so the arithmetic has a
+      // number to do rather than a suppressed one.
+      const rooms = [...document.querySelectorAll('.savings__room-where')]
+        .map((n) => n.textContent.split(' — ')[0]);
+      const option = withWaste.find((o) => rooms.includes(o.textContent)) ?? withWaste[0];
+      sel.value = option.value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+
+      const read = () => ({
+        label: document.querySelector('.savings__figure-label')?.textContent ?? '',
+        spread: document.querySelector('.savings__spread')?.textContent ?? '',
+        result: document.querySelector('.savings__rate-result')?.textContent ?? '',
+        rooms: [...document.querySelectorAll('.savings__room-where')]
+          .map((n) => n.textContent.split(' — ')[0]),
+        body: document.querySelector('.savings')?.textContent ?? '',
+      });
+      const selected = { name: option.textContent, ...read() };
+
+      // And no money before a rate, for a campus exactly as for the estate.
+      const rate = document.querySelector('.savings__rate-input');
+      const typed = rate.value;
+      rate.value = '';
+      rate.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+      selected.blankHidden = document.querySelector('.savings__rate-result')
+        .hasAttribute('hidden');
+      selected.blankBody = document.querySelector('.savings').textContent ?? '';
+      rate.value = typed;
+      rate.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+
+      document.querySelector('.savings__scope-clear').click();
+      await new Promise((r) => setTimeout(r, 120));
+      return { selected, cleared: read() };
+    });
+
+    check(
+      'selecting one school narrows the figures and names it in the label',
+      oneSchool.selected.label === `${oneSchool.selected.name} drawing now`,
+      oneSchool.selected.label,
+    );
+    check(
+      'the school is stated on its own, carrying the same basis as the estate figure',
+      oneSchool.selected.spread.startsWith(`${oneSchool.selected.name}, on its own.`)
+        && /people-counting sensor/.test(oneSchool.selected.spread),
+      oneSchool.selected.spread.replace(/\s+/g, ' ').slice(0, 90),
+    );
+    check(
+      'the rooms listed are that school\'s only',
+      oneSchool.selected.rooms.length > 0
+        && oneSchool.selected.rooms.every((r) => r === oneSchool.selected.name),
+      `${oneSchool.selected.rooms.length} rooms, all at one school`,
+    );
+    // BUILD BRIEF §19, THE THIRD ACCEPTANCE SENTENCE, READ OFF THE SCREEN. A selection
+    // that changed the headline but not the arithmetic would leave the strongest sentence
+    // in the product describing the estate while the screen described one school.
+    check(
+      'the arithmetic follows the selection and names the school',
+      new RegExp(`a day at ${oneSchool.selected.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')},`)
+        .test(oneSchool.selected.result),
+      oneSchool.selected.result.replace(/\s+/g, ' ').slice(0, 100),
+    );
+    check(
+      'a selection does not break the screen\'s refusal to show money unasked',
+      oneSchool.selected.blankHidden && !/[$€£¥]/.test(oneSchool.selected.blankBody),
+      oneSchool.selected.blankHidden ? 'nothing shown' : 'a result is showing',
+    );
+    check(
+      'clearing the selection returns cleanly to the estate figure',
+      /Across \d+ campuses reporting/.test(oneSchool.cleared.spread)
+        && oneSchool.cleared.label === 'Estate drawing now'
+        && !new RegExp(`a day at `).test(oneSchool.cleared.result)
+        && /kW over 12 hours is/.test(oneSchool.cleared.result),
+      oneSchool.cleared.label,
     );
 
     // 8 — NOTHING LEFT THE PAGE. Every request must be to the dev server itself.

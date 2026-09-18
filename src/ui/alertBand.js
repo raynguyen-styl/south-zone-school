@@ -127,10 +127,30 @@ export function createAlertBand(mount, { onActivate } = {}) {
   mount.setAttribute('aria-live', 'polite');
 
   let expanded = false;
+  /** Whether a mounted twin is scrubbed. The band never replays; it says so instead. */
+  let replaying = false;
   /** @type {Condition[]} */
   let current = [];
   /** What is currently painted. Empty means nothing has been painted yet. */
   let painted = '';
+
+  /**
+   * The one sentence the band says while a twin is scrubbed.
+   *
+   * THE BAND DOES NOT REPLAY, AND SAYS SO RATHER THAN LOOKING AS THOUGH IT HAD. While a
+   * twin is scrubbed, the readings on screen belong to an earlier report and these chips
+   * do not: a condition is a breach that has sustained across reports, and that
+   * accumulation exists only now. Reconstructing it would put a plausible alarm list
+   * beside real numbers, and it would be false.
+   *
+   * @returns {HTMLElement} the marker
+   */
+  function replayNote() {
+    const r = document.createElement('span');
+    r.className = 'alert-band__replaying';
+    r.textContent = 'SHOWING NOW — not the report being replayed';
+    return r;
+  }
 
   /** Renders the quiet state — positively, in words. */
   function renderQuiet() {
@@ -142,6 +162,9 @@ export function createAlertBand(mount, { onActivate } = {}) {
     // and the reader cannot tell "nothing is wrong" from "this did not load".
     p.textContent = 'All campuses within thresholds. No sensor is reporting stale.';
     mount.append(p);
+    // The quiet sentence is a claim about NOW too, and a reader who is scrubbing would
+    // otherwise read it as a claim about the report on screen. Same caveat, same words.
+    if (replaying) mount.append(replayNote());
   }
 
   /**
@@ -222,6 +245,13 @@ export function createAlertBand(mount, { onActivate } = {}) {
       head.append(s);
     }
 
+    // THE BAND DOES NOT REPLAY, AND SAYS SO RATHER THAN LOOKING AS THOUGH IT HAD. While a
+    // twin is scrubbed, the readings on screen belong to an earlier report and these
+    // chips do not: a condition is a breach that has sustained across reports, and that
+    // accumulation exists only now. Reconstructing it would put a plausible alarm list
+    // beside real numbers, and it would be false.
+    if (replaying) head.append(replayNote());
+
     const list = document.createElement('div');
     list.className = 'alert-band__chips';
     const shown = expanded ? current : current.slice(0, VISIBLE_CHIPS);
@@ -254,10 +284,14 @@ export function createAlertBand(mount, { onActivate } = {}) {
    * second, which takes the focus ring with it and makes the keyboard path unusable. So
    * the band repaints only when what it would paint has actually changed.
    *
+   * The replay flag is part of the signature because it is part of what the band paints.
+   * A flag that changed the state but not the signature would set the attribute and skip
+   * the repaint, which is exactly the shape of bug that leaves an unsaid caveat unsaid.
+   *
    * @returns {string} the signature
    */
   function signature() {
-    return `${expanded}|${current.map(
+    return `${expanded}|${replaying}|${current.map(
       (c) => `${c.id}:${c.severity}:${c.stale}:${c.acknowledged}:${c.summary}`,
     ).join('~')}`;
   }
@@ -286,6 +320,19 @@ export function createAlertBand(mount, { onActivate } = {}) {
     update(conditions) {
       current = orderConditions(conditions);
       if (current.length <= VISIBLE_CHIPS) expanded = false;
+      render();
+    },
+
+    /**
+     * Tells the band a mounted view is showing an earlier report.
+     *
+     * @param {boolean} flag whether a twin is scrubbed
+     * @returns {void}
+     */
+    setReplaying(flag) {
+      if (replaying === flag) return;
+      replaying = flag;
+      mount.dataset.replaying = String(flag);
       render();
     },
   };

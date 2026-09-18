@@ -166,6 +166,28 @@ test('coordinates are optional and their absence is not a rejection', () => {
 
 /* ------------------------------------------------------- the estate accepts it */
 
+test('an onboarded campus appears in the energy breakdown on the same terms', () => {
+  const { store } = fixture();
+  const before = store.energy();
+  const parsed = parseCampusDraft(draft(), CLUSTERS);
+  store.onboard(parsed.campus);
+  store.tick(new Date(AT.getTime() + 600_000));
+  const after = store.energy();
+
+  const mine = after.campuses.find((c) => c.campusId === parsed.campus.id);
+  assert.ok(mine, 'the campus onboarded on stage is missing from the breakdown');
+  // DoD 2 applies to every screen, not only to the one where the campus was typed. The
+  // entry carries the same keys as a campus under contract — there is no onboarding
+  // branch anywhere below `onboard` to give it a different shape.
+  assert.deepEqual(Object.keys(mine).sort(), Object.keys(after.campuses[0]).sort());
+  assert.ok(mine.drawW > 0 && mine.rooms > 0);
+
+  assert.equal(after.campuses.length, before.campuses.length + 1);
+  // And it is inside the estate total, not beside it.
+  const summed = after.campuses.reduce((n, c) => n + c.drawW, 0);
+  assert.ok(Math.abs(summed - after.drawW) < 1e-6);
+});
+
 test('an onboarded campus gets a complete estate from the same generator', () => {
   const { store } = fixture();
   const parsed = parseCampusDraft(draft(), CLUSTERS);

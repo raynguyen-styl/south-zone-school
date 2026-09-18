@@ -13,6 +13,7 @@
  */
 
 import { DOMAINS } from '../data/taxonomy.js';
+import { createReplay } from './replay.js';
 import { createFloorPlan } from './floorPlan.js';
 import { createRoomPanel } from './roomPanel.js';
 
@@ -34,7 +35,7 @@ import { createRoomPanel } from './roomPanel.js';
  */
 export function createCampusTwin(mount, {
   store, campusId, seed, roomId = null, onSelect,
-  now, onAcknowledge, onRaise, onAdvance,
+  now, onAcknowledge, onRaise, onAdvance, onReplay,
 }) {
   mount.replaceChildren();
 
@@ -113,6 +114,16 @@ export function createCampusTwin(mount, {
     seed,
     onSelect: (id) => select(id),
   });
+
+  // BENEATH THE PLAN, WHERE THE THING BEING SCRUBBED IS VISIBLE. Build Brief §13 places
+  // Replay inside the school twin rather than over the estate, and a portfolio of 48
+  // campuses has no single trace to scrub.
+  const replay = createReplay(planMount, {
+    onScrub: (next) => {
+      offset = next;
+      update();
+    },
+  });
   const panel = createRoomPanel(panelMount, { onAcknowledge, onRaise, onAdvance });
 
   const floors = plan.floors();
@@ -121,6 +132,16 @@ export function createCampusTwin(mount, {
   let selected = roomId;
   /** @type {string|null} */
   let domain = null;
+  /**
+   * How many reports back the view is showing. Zero is live.
+   *
+   * **AN INDEX, NEVER A TIME.** `main.js` is the only module in this application that
+   * reads a clock, and replay does not get to be the exception: the position is a count
+   * of reports, which is also how staleness and the sustain rule are counted.
+   *
+   * @type {number}
+   */
+  let offset = 0;
 
   // If a room was asked for, open the floor it is actually on rather than the first.
   if (selected) {
@@ -190,9 +211,14 @@ export function createCampusTwin(mount, {
    * @returns {void}
    */
   function update() {
-    const rows = store.rooms(campusId);
+    const depth = store.retained(campusId);
+    // Clamp on every repaint rather than only when the control moves: the window shifts
+    // under the view as the estate ticks, and a position that was valid a report ago can
+    // fall off the back of it.
+    if (offset > Math.max(0, depth - 1)) offset = Math.max(0, depth - 1);
+    const rows = store.rooms(campusId, offset);
     const twin = store.campus(campusId);
-    const room = selected ? store.room(campusId, selected) : null;
+    const room = selected ? store.room(campusId, selected, offset) : null;
 
     // THE REAL IDENTITY, READ FROM THE TWIN'S OWN ATTRIBUTES. Name, address, postal code
     // and cluster are the only things about a campus that are not synthetic, and they
@@ -238,6 +264,12 @@ export function createCampusTwin(mount, {
       else b.removeAttribute('aria-current');
     }
 
+    replay.update({ offset, depth, at: store.tickAt(offset) });
+    onReplay?.(offset > 0);
+    // The marker on the twin itself, so a screenshot taken mid-scrub cannot be mistaken
+    // for a screenshot of the estate now.
+    root.dataset.replaying = String(offset > 0);
+
     plan.show({
       floorId, rows, selectedRoom: selected, domain,
     });
@@ -249,5 +281,17 @@ export function createCampusTwin(mount, {
 
   update();
 
-  return { update, select };
+  return {
+    update,
+    select,
+    /**
+     * Moves the replay position from the keyboard.
+     *
+     * @param {number} by reports to move; positive goes further back
+     * @returns {void}
+     */
+    scrub(by) { replay.step(by, offset); },
+    /** @returns {void} back to the live instant */
+    live() { replay.live(); },
+  };
 }
