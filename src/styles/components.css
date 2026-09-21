@@ -774,6 +774,135 @@
   color: var(--text-secondary);
 }
 
+/* --- delivery latency, and the hops it is made of --------------------------
+ *
+ * DoD 1 commits to sensor-to-dashboard under thirty seconds. The figure is on the bar
+ * because rule 1 will not have a claim of that kind behind a control; the DECOMPOSITION
+ * is behind the control, because it is methodology and a status bar is not a document.
+ *
+ * The panel opens UPWARD. The status bar is the last row of the grid, so a panel that
+ * grew downward would leave the viewport, and a presenter would discover that on stage.
+ */
+
+.status-field--delivery {
+  position: relative;
+}
+
+.delivery-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.delivery-trigger:hover {
+  color: var(--text-primary);
+  transition: color var(--motion-quick) var(--motion-ease);
+}
+
+.delivery-trigger:active {
+  transform: translateY(1px);
+}
+
+.delivery-basis {
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-3));
+  inset-inline-start: 0;
+  z-index: var(--z-drawer);
+  width: min(42rem, calc(100vw - var(--space-6) * 2));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.delivery-basis__head {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.delivery-basis__table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.delivery-basis__table th,
+.delivery-basis__table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-align: start;
+  vertical-align: baseline;
+}
+
+.delivery-basis__table thead th {
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.delivery-basis__table tbody th {
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.delivery-basis__budget {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* THE WORD CARRIES THE DISTINCTION, NOT THE TINT. A budget mistaken for a measurement is
+ * the one misreading this table exists to prevent, and a projector that has flattened
+ * two near neighbours would let it happen silently. Same principle as DoD 5. */
+.delivery-basis__kind {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+.delivery-basis__row--measured {
+  background: var(--surface-card);
+}
+
+.delivery-basis__row--measured .delivery-basis__kind {
+  color: var(--accent);
+}
+
+/* Prose, so it sits at the prose floor rather than at the label size. A basis nobody can
+ * read from two feet away is a basis nobody reads. */
+.delivery-basis__note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+.delivery-basis__note--total {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+
 /* --- the portfolio ---------------------------------------------------------
  *
  * The first screen the room sees: a map answering "where" beside a list answering "in

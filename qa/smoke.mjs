@@ -197,6 +197,92 @@ async function main() {
     check('shell renders all four regions', missing.length === 0, missing.join(', '));
     check('no console errors on boot', consoleErrors.length === 0, consoleErrors.join(' | '));
 
+    // 1b — DoD 1 IS ANSWERED ON THE BAR, AND THE ANSWER IS TWO FIGURES.
+    //
+    // Until this change the bar said `Reporting: every 10 min` and nothing else, which
+    // handed a buyer reading it against a thirty-second commitment the wrong conclusion.
+    // The two quantities are unrelated: an interval is how often a device speaks, a
+    // delivery latency is how long after it speaks that the screen shows it.
+    //
+    // The figure stays on the surface because rule 1 will not have a claim of this kind
+    // behind a control. What is behind the control is the decomposition, which is
+    // methodology — and which has to keep a BUDGET from ever reading as a MEASUREMENT.
+    const delivery = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const bar = document.querySelector('.shell__status');
+      const trigger = document.querySelector('.delivery-trigger');
+      const panel = document.querySelector('.delivery-basis');
+      const field = (sel) => document.querySelector(sel)?.textContent?.trim() ?? '';
+      const out = {
+        interval: field('.status-field:nth-child(2) .status-field__value'),
+        headline: document.querySelector('.delivery-trigger__value')?.textContent?.trim() ?? '',
+        barFits: bar.scrollWidth <= bar.clientWidth + 1,
+        shutAtRest: panel.getBoundingClientRect().height === 0,
+        ariaAtRest: trigger?.getAttribute('aria-expanded'),
+      };
+      trigger?.click();
+      await sleep(240);
+      const box = panel.getBoundingClientRect();
+      out.ariaOpen = trigger?.getAttribute('aria-expanded');
+      out.onScreen = box.top >= 0 && box.left >= 0
+        && box.right <= window.innerWidth && box.bottom <= window.innerHeight;
+      out.kinds = [...panel.querySelectorAll('.delivery-basis__kind')]
+        .map((e) => e.textContent.trim());
+      out.hops = panel.querySelectorAll('.delivery-basis__row').length;
+      out.text = panel.textContent.replace(/\s+/g, ' ');
+      // The figure must survive the disclosure closing. A claim that is only true while a
+      // panel is open is a claim behind a control.
+      trigger?.click();
+      await sleep(240);
+      out.headlineAfter = document.querySelector('.delivery-trigger__value')
+        ?.textContent?.trim() ?? '';
+      return out;
+    });
+
+    check(
+      'the bar states delivery latency, not only the reporting interval',
+      /30 s/.test(delivery.headline) && !/30 s/.test(delivery.interval),
+      `${delivery.interval} | ${delivery.headline}`,
+    );
+    check(
+      'the measured figure says it is one hop and not the whole path',
+      /this hop/.test(delivery.headline),
+      delivery.headline,
+    );
+    check(
+      'the delivery figure survives its own disclosure closing',
+      delivery.headlineAfter === delivery.headline && delivery.headlineAfter.length > 0,
+      delivery.headlineAfter,
+    );
+    check(
+      'the hop table is shut at rest and reports itself shut',
+      delivery.shutAtRest && delivery.ariaAtRest === 'false',
+      `height 0: ${delivery.shutAtRest}, aria-expanded: ${delivery.ariaAtRest}`,
+    );
+    check(
+      'the hop table opens fully inside the viewport',
+      delivery.ariaOpen === 'true' && delivery.onScreen,
+      delivery.onScreen ? 'wholly on screen' : 'THE PANEL LEAVES THE VIEWPORT',
+    );
+    check(
+      'exactly one hop is marked measured and the rest are marked budget',
+      delivery.kinds.filter((k) => /MEASURED/.test(k)).length === 1
+        && delivery.kinds.filter((k) => k === 'BUDGET').length === delivery.hops - 1,
+      delivery.kinds.join(' · '),
+    );
+    check(
+      'the disclosure states the headroom and the interval it is confused with',
+      /headroom/i.test(delivery.text) && /ten minutes behind/i.test(delivery.text),
+      /headroom/i.test(delivery.text) ? 'both stated' : 'MISSING',
+    );
+    // The status bar must still not overflow. Adding a sixth field to a row that already
+    // scrolled sideways is how the disclosure that used to live here became a problem.
+    check(
+      'the status bar still fits without scrolling sideways',
+      delivery.barFits,
+      delivery.barFits ? 'fits' : 'THE BAR SCROLLS',
+    );
+
     // 2 — THE HEADER IS ALREADY CARRYING THE MORNING'S FAULTS.
     //
     // The worst opening this demonstration could have is an empty portfolio at the moment

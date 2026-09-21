@@ -21,7 +21,10 @@ import './styles/layout.css';
 import './styles/components.css';
 
 import { queryParam, readConfig } from './config/env.js';
-import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
+import {
+  demoNow, formatDelivery, formatDemoClock, formatInterval,
+} from './config/clock.js';
+import { DELIVERY_HEADLINE } from './data/latency.js';
 import {
   CAMPUSES, CLUSTERS, COVERAGE, onboardedCampuses, PILOT_CAMPUS_ID, rosterBounds,
   SCENARIO_HOSTS,
@@ -493,10 +496,25 @@ function boot() {
   }
 
   /**
+   * The last measured tick-to-paint hop, in milliseconds, or null before the first one.
+   *
+   * **THE ONE MEASURED NUMBER ON THE DELIVERY PATH.** It lives here because this is the
+   * only module allowed a clock; every view below takes it as an argument.
+   *
+   * @type {number|null}
+   */
+  let deliveryMs = null;
+
+  /**
    * Redraws the status bar and the alert band from the store.
    * @returns {void}
    */
   function render() {
+    // **THE START OF THE HOP DoD 1 IS MEASURED ON.** From here to the frame this repaint
+    // lands in is the only stretch of the sensor-to-screen path this prototype actually
+    // runs, so it is the only stretch it is entitled to measure. Everything before it is
+    // a budget, and `src/data/latency.js` says so hop by hop.
+    const t0 = performance.now();
     const at = now();
     const counts = store.conditions();
     const unacknowledged = counts.filter((c) => !c.acknowledged).length;
@@ -508,6 +526,11 @@ function boot() {
     shell.setStatus({
       clock: formatDemoClock(at, config.speed, config.paused),
       interval: formatInterval(config.intervalMs),
+      // TWO FIGURES, NEVER ONE. `every 10 min` alone invites a reader to conclude the
+      // screen runs ten minutes behind and that the thirty-second commitment is unmet.
+      // An interval is how often a device speaks; delivery is how long after it speaks
+      // that this screen shows it. DoD 1.
+      delivery: formatDelivery(DELIVERY_HEADLINE, deliveryMs),
       conditions: counts.length === 0
         ? 'none active'
         : `${counts.length} active · ${unacknowledged} unacknowledged`,
@@ -522,6 +545,29 @@ function boot() {
     // same frame, so the two can never be a tick apart on screen. Views update in
     // place, so a tick never moves the selection or takes a focus ring.
     mounted?.update();
+    // MEASURED THROUGH TO THE PAINT, NOT TO THE END OF THE FUNCTION. Returning from
+    // `update()` means the DOM is written, not that anyone can see it; the next animation
+    // frame is the first moment the reading is actually on screen.
+    //
+    // The figure therefore arrives one tick late, and that is the honest trade: a number
+    // taken after the paint it describes, rather than a number taken before it and
+    // rounded down. Nothing else on the bar depends on it, so a tick of lag costs
+    // nothing a reader would notice.
+    requestAnimationFrame(() => {
+      const first = deliveryMs === null;
+      deliveryMs = performance.now() - t0;
+      // **ONE EXTRA REPAINT, ONCE, AND ONLY THE FIRST TIME.**
+      //
+      // The figure necessarily arrives after the paint it describes, so the first render
+      // has nothing to show. At the default ten-minute interval the next render is ten
+      // minutes away — past the end of a seven-minute demonstration — and the bar would
+      // sit on the bare commitment for the whole pitch with the measured hop never
+      // appearing at all. A smoke check caught exactly that.
+      //
+      // Guarded on `first`, so this cannot become a render loop: the second pass finds
+      // `deliveryMs` already set and schedules nothing.
+      if (first) render();
+    });
   }
 
   // THE HOUR BEFORE THE DEMO OPENS IS SIMULATED BACKWARDS FROM 07:00.

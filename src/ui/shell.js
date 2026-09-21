@@ -27,6 +27,9 @@
 
 import { createRail, isSection } from './rail.js';
 import { createAlertBand } from './alertBand.js';
+import {
+  DELIVERY_HOPS, INTERVAL_VS_DELIVERY, headroomNote,
+} from '../data/latency.js';
 
 /**
  * @typedef {object} Shell
@@ -156,6 +159,9 @@ export function createShell(root, { zoneLine, onSection, onCondition, onTheme })
    * @param {string} [variant] a modifier class suffix
    * @returns {void}
    */
+  /** Whether the delivery hop table is open. Transient interface state, not derived. */
+  let deliveryOpen = false;
+
   function addStatusField(key, label, variant) {
     const wrap = document.createElement('span');
     wrap.className = `status-field${variant ? ` status-field--${variant}` : ''}`;
@@ -173,6 +179,146 @@ export function createShell(root, { zoneLine, onSection, onCondition, onTheme })
     statusFields.set(key, v);
   }
 
+  /**
+   * The delivery field: a figure on the surface, its decomposition one keystroke away.
+   *
+   * The figure is visible at rest because CLAUDE.md rule 1 does not let a claim of this
+   * kind live behind a control. What is behind the control is METHODOLOGY — which hop is
+   * measured, which are budgeted, and what each one is budgeted for — and methodology is
+   * exactly what a disclosure is for.
+   *
+   * @returns {void}
+   */
+  function addDeliveryField() {
+    const wrap = document.createElement('span');
+    wrap.className = 'status-field status-field--mono status-field--delivery';
+
+    const l = document.createElement('span');
+    l.className = 'status-field__label';
+    l.textContent = 'Delivery';
+    wrap.append(l);
+
+    const panel = document.createElement('div');
+    panel.className = 'delivery-basis';
+    panel.id = 'delivery-basis';
+    panel.hidden = true;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'status-field__value delivery-trigger';
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', panel.id);
+
+    const value = document.createElement('span');
+    value.className = 'delivery-trigger__value';
+    value.textContent = '\u2014';
+    trigger.append(value);
+
+    const chev = document.createElement('span');
+    chev.className = 'chevron delivery-trigger__chevron';
+    chev.setAttribute('aria-hidden', 'true');
+    trigger.append(chev);
+
+    const heading = document.createElement('p');
+    heading.className = 'delivery-basis__head';
+    heading.textContent = 'Sensor to this screen, hop by hop';
+    panel.append(heading);
+
+    const table = document.createElement('table');
+    table.className = 'delivery-basis__table';
+    const thead = document.createElement('thead');
+    const hrow = document.createElement('tr');
+    for (const h of ['Hop', 'Transport', 'Budget', 'Basis']) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = h;
+      hrow.append(th);
+    }
+    thead.append(hrow);
+    table.append(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const hop of DELIVERY_HOPS) {
+      const tr = document.createElement('tr');
+      tr.className = `delivery-basis__row${hop.measured ? ' delivery-basis__row--measured' : ''}`;
+
+      const th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = `${hop.from} \u2192 ${hop.to}`;
+      tr.append(th);
+
+      const transport = document.createElement('td');
+      transport.textContent = hop.transport;
+      tr.append(transport);
+
+      const budget = document.createElement('td');
+      budget.className = 'delivery-basis__budget mono';
+      budget.textContent = `${hop.budgetMs / 1000} s`;
+      tr.append(budget);
+
+      // **THE WORD, NOT THE ROW COLOUR.** A reader who cannot tell the measured row from
+      // the budgeted ones by its tint has been shown a design target as though it were
+      // telemetry, which is the one misreading this table exists to prevent. DoD 5 is
+      // written about severity; the principle is the same wherever a fill carries meaning.
+      const kind = document.createElement('td');
+      kind.className = 'delivery-basis__kind';
+      kind.textContent = hop.measured ? 'MEASURED HERE' : 'BUDGET';
+      tr.append(kind);
+
+      tbody.append(tr);
+    }
+    table.append(tbody);
+    panel.append(table);
+
+    for (const hop of DELIVERY_HOPS) {
+      const note = document.createElement('p');
+      note.className = 'delivery-basis__note';
+      note.textContent = `${hop.from} \u2192 ${hop.to}. ${hop.note}`;
+      panel.append(note);
+    }
+
+    const headroom = document.createElement('p');
+    headroom.className = 'delivery-basis__note delivery-basis__note--total';
+    headroom.textContent = headroomNote();
+    panel.append(headroom);
+
+    const versus = document.createElement('p');
+    versus.className = 'delivery-basis__note';
+    versus.textContent = INTERVAL_VS_DELIVERY;
+    panel.append(versus);
+
+    /**
+     * Opens or closes the panel.
+     * @param {boolean} open whether it should be open
+     * @returns {void}
+     */
+    function setOpen(open) {
+      if (deliveryOpen === open) return;
+      deliveryOpen = open;
+      panel.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+      chev.classList.toggle('chevron--up', open);
+    }
+
+    trigger.addEventListener('click', () => setOpen(!deliveryOpen));
+    // ESCAPE RETURNS THE FOCUS TO THE CONTROL IT CAME FROM, not to the top of the
+    // document. A presenter who dismissed this mid-sentence should be able to carry on
+    // tabbing from where they were.
+    panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      trigger.focus();
+    });
+    trigger.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !deliveryOpen) return;
+      setOpen(false);
+    });
+
+    wrap.append(trigger, panel);
+    status.append(wrap);
+    statusFields.set('delivery', value);
+  }
+
   // **THE STATUS BAR'S DISCLOSURE FIELD WAS REMOVED ON REQUEST.** It was first here, and
   // it was 428px — a third of the bar at 1280, where the bar then scrolled sideways and
   // pushed Conditions and Work orders toward the edge.
@@ -186,6 +332,16 @@ export function createShell(root, { zoneLine, onSection, onCondition, onTheme })
   // appears, and that is where it is. `qa/disclosure.mjs` now gates those instead.
   addStatusField('clock', 'Demo clock', 'mono');
   addStatusField('interval', 'Reporting', 'mono');
+  // **DoD 1 GETS A FIGURE, BESIDE THE ONE IT IS CONSTANTLY CONFUSED WITH.** The interval
+  // above is how often a device speaks. This is how long after it speaks that the screen
+  // shows what it said. Before this field existed the bar stated only the first, and a
+  // buyer reading `every 10 min` against a thirty-second commitment had been handed the
+  // wrong conclusion by the platform itself.
+  //
+  // It is a DISCLOSURE, not a plain field, because the honest answer is a decomposition:
+  // one hop measured here, three budgeted. `src/data/latency.js` holds the table and the
+  // flag that keeps a budget from reading as telemetry.
+  addDeliveryField();
   addStatusField('conditions', 'Conditions', 'mono');
   // A SEPARATE FIELD, BESIDE THE CONDITIONS AND NEVER FOLDED INTO IT. DoD 4: an alarm is
   // a threshold crossing for an engineer, a work order is a task for a supervisor, and
