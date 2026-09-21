@@ -373,7 +373,23 @@
    * place keeps moving. The conditions control lives inside a row that was always there,
    * so there is nothing left that can push anything.
    */
-  --rail-w: 72px;
+  /*
+   * **THE RAIL IS AS WIDE AS ITS LONGEST LABEL, AND IT WAS NOT.**
+   *
+   * At 72px, after its own padding and the item's, a label had 56px. "Housekeeping" is
+   * 70px and is ONE UNBREAKABLE WORD, so it did not wrap — it overflowed, which is why
+   * it appeared to touch both edges. "Campus Twin" has a space, so it wrapped instead,
+   * and that item stood 70px tall against 57px for every other one. A column of five
+   * where one is taller than the rest is the raggedness the eye notices before it can
+   * name it.
+   *
+   * It was already too narrow before the type scale came off its floor; raising the
+   * label step from 10px to 11px made it about 6px worse. So this is partly fallout
+   * from that change, and the number is measured rather than chosen: the widest label
+   * is 70px, plus 8px of rail padding and 8px of item padding, is 86px — and 96px
+   * leaves a tenth of the label's width as air on each side rather than none.
+   */
+  --rail-w: 96px;
   --header-h: 52px;
   --drawer-w: 27rem;
   /* How far an expanded basis disclosure may grow. A VIEWPORT FRACTION, because the thing

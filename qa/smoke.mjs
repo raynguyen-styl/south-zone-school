@@ -2205,6 +2205,57 @@ async function main() {
       `aria-expanded=${fold.closed}`,
     );
 
+    // ---- THE RAIL IS AS WIDE AS ITS LONGEST LABEL --------------------------
+    //
+    // **ONE LABEL OVERFLOWED AND ANOTHER WRAPPED, SO ONE ITEM STOOD TALLER THAN THE
+    // REST.** At 72px a label had 56px after the paddings. `Housekeeping` is 70px and
+    // is one unbreakable word, so it spilled past its box rather than wrapping;
+    // `Campus Twin` has a space, so it wrapped, and that item was 70px tall against 57
+    // for the other four. A column of five where one is a different height is the kind
+    // of raggedness a room notices without being able to name it.
+    //
+    // THIS IS CHECKED RATHER THAN SET AND FORGOTTEN because the failure arrives from
+    // two directions that have both already happened: a longer label added to the rail,
+    // and the type scale moving underneath it — raising the label step from 10px to
+    // 11px cost about 6px of the width that was already short.
+    const railFit = await page.evaluate(() => {
+      const rail = document.querySelector('.shell__rail');
+      const items = [...rail.querySelectorAll('.rail__item')];
+      const rows = items.map((it) => {
+        const label = it.querySelector('.rail__label');
+        const lb = label.getBoundingClientRect();
+        const lh = parseFloat(getComputedStyle(label).lineHeight);
+        return {
+          text: label.textContent.trim(),
+          h: Math.round(it.getBoundingClientRect().height),
+          // Wrapped onto a second line, OR spilled sideways out of its box.
+          wrapped: lb.height > lh * 1.4,
+          spilled: label.scrollWidth > label.clientWidth + 1,
+        };
+      });
+      return {
+        rows,
+        heights: [...new Set(rows.map((r) => r.h))],
+        railScrolls: rail.scrollHeight > rail.clientHeight + 1,
+      };
+    });
+
+    check(
+      'every rail label fits its width on one line',
+      railFit.rows.length >= 5
+        && railFit.rows.every((r) => !r.wrapped && !r.spilled),
+      railFit.rows.filter((r) => r.wrapped || r.spilled)
+        .map((r) => `${r.text} ${r.wrapped ? 'WRAPS' : 'SPILLS'}`).join(', ')
+        || `${railFit.rows.length} labels, none wrapped or spilled`,
+    );
+    check(
+      'so every rail item is the same height as its neighbours',
+      railFit.heights.length === 1 && !railFit.railScrolls,
+      railFit.heights.length === 1
+        ? `all ${railFit.rows.length} at ${railFit.heights[0]}px`
+        : `HEIGHTS DIFFER: ${railFit.heights.join(', ')}px`,
+    );
+
     // ---- THE CHEVRON SITS IN THE MIDDLE, AND IN THE SAME MIDDLE IN BOTH STATES ----
     //
     // **IT WAS A TEXT GLYPH, AND THE TWO STATES SAT AT DIFFERENT HEIGHTS.** U+2304 and
