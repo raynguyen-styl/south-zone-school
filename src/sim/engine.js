@@ -212,10 +212,26 @@ export function readingFor(device, at, rng, deviation) {
       // already deviate.
       const cubicles = Math.max(1, Math.round(Number(device.capacity) || 1));
       const occupied = deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0);
+      // **DRAWN FROM A HASH, NOT FROM THE SHARED STREAM, AND THAT IS NOT A STYLE
+      // CHOICE.**
+      //
+      // `rng` is ONE stream per campus, consumed device by device in order. The first
+      // version of this took a gaussian from it, which re-phased every device drawn
+      // after a washroom — and the estate's derived figures moved with it: wasted
+      // rooms 20 to 28, wasted load 14.5 to 20.2 kW, headcount 498 to 420. Nothing was
+      // wrong with the readings; the whole sequence had simply shifted. The baseline
+      // check caught it.
+      //
+      // That is a coupling worth removing rather than re-baselining around: adding
+      // detail to one sensor type must not be able to move the money screen. Hashing
+      // the device address with the reporting window gives a value that varies over
+      // time, reproduces exactly from the seed, and consumes nothing.
+      const window = Math.floor(at.getTime() / 900_000);
+      const spread = (hash32(`${device.topic}:${window}`) % 1000) / 1000;
       // Busier rooms have more cubicles in use, but never all of them at once — a
       // washroom drawn as entirely engaged reads as a fault rather than as a recess.
       const engaged = deviation?.engaged
-        ?? Math.min(cubicles - 1, Math.round(rng.gaussian(cubicles * busy * 0.45, 0.8)));
+        ?? Math.round(spread * busy * (cubicles - 1));
       return { occupied, engaged: Math.max(occupied, Math.max(0, engaged)) };
     }
 

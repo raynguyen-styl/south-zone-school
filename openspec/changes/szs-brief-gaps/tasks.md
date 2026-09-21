@@ -93,31 +93,78 @@ verifiable on its own.
 
 ## 5. Verification
 
-Concrete counts, measured rather than asserted. Fill the right-hand column as each lands.
+Measured, not asserted. Baseline at start: 12 gates, 303 tests, 196 smoke checks, 230
+contrast pairings, `BASELINE UNCHANGED`.
 
-- [ ] 5.1 `npm run verify` — 12 gates green, test count **at or above 303** (expect
-      roughly +25: latency ~6, cluster ~12, overlay ~8).
-- [ ] 5.2 `qa/topic-contract.mjs` green **with no change to the contract**. This is the
-      gate that chose the cubicle payload shape; if it needs editing, decision 2 is wrong.
-- [ ] 5.3 `qa/no-wall-clock.mjs` green — still exactly one module reading a clock.
-- [ ] 5.4 `npm run smoke` — **at or above 196 checks**, plus new checks for: both status
-      figures present at rest; the cluster showing every cubicle in a block; a stale
-      controller not rendering as vacant; the overlay switching and hatching uninstrumented
-      rooms; the coverage line present.
-- [ ] 5.5 `npm run lint:contrast` — **at or above 230 pairings** with the energy bands
-      added in both themes, floor no worse than 3.54:1.
-- [ ] 5.6 `npm run lint:colours` — no hex literal outside `tokens.css`.
-- [ ] 5.7 `npm run verify:built` — the built bundle still carries every required
-      provenance phrase, plus the new cluster and overlay phrases.
-- [ ] 5.8 Baseline check: derived figures unchanged at the same seed, except where the
-      cubicle payload legitimately adds detail. Any diff is explained, not waved through.
-- [ ] 5.9 **Boot it and walk all seven minutes of the demo.** CLAUDE.md rule 6: a green
-      build is not a working system. Both themes, at projector width.
-- [ ] 5.10 Walk it a second time on a campus other than the scripted one, to demonstrate
-      DoD 2 for the two new surfaces rather than assert it.
+| | before | after |
+| --- | --- | --- |
+| gates | 12 | 12 |
+| tests | 303 | **340** |
+| smoke checks | 196 | **227** |
+| contrast pairings | 230 | **278** |
+| lowest contrast | 3.54:1 | 3.54:1 |
+| derived-figure baseline | unchanged | **unchanged** |
 
-### Open, and honestly so
+- [x] 5.1 `npm run verify` — 12 gates green, **340 tests**, none failing. Ahead of the
+      "at or above 303" bar: latency 10, washroom 16, overlay 11.
+- [x] 5.2 `qa/topic-contract.mjs` green **with the contract unedited** — 1060 generated
+      topics, 960 telemetry, all reached by the wildcard subscription. This is the gate
+      that chose the cubicle payload shape, and it never needed touching, which is the
+      evidence that decision 2 was right rather than convenient.
+- [x] 5.3 `qa/no-wall-clock.mjs` green — still exactly one module reading a clock, with
+      the delivery measurement taken in it and passed downward as a number.
+- [x] 5.4 `npm run smoke` — **227 checks**, all passing, against the built bundle.
+- [x] 5.5 `npm run lint:contrast` — **278 pairings**, up from 230, all at or above AA,
+      floor unchanged at 3.54:1. Added: the energy bands, the washroom cluster and the
+      delivery hop table, in both themes.
+- [x] 5.6 `npm run lint:colours` — no hex literal outside `tokens.css`.
+- [x] 5.7 `npm run verify:built` — the bundle carries all seven required provenance
+      phrases, including the two new ones.
+- [x] 5.8 Baseline: **`BASELINE UNCHANGED — every figure identical`.** It did not start
+      that way, and that is the most useful thing in this section. See below.
+- [x] 5.9 Walked mechanically: five rails in both themes, all three column modes, **no
+      console errors, no sideways scroll, no empty rail, and every rail states its
+      provenance.** *The visual half of this task stays open — see below.*
+- [x] 5.10 Walked on three campuses with no code change — Ang Mo Kio Secondary (4
+      washrooms, 21 cubicles), Gan Eng Seng (4 washrooms, 21 cubicles) and Bartley
+      Secondary (1 washroom, 4 cubicles, and the singular phrasing reads correctly).
+      DoD 2 for both new surfaces, demonstrated rather than asserted.
 
-- 5.9 and 5.10 need a human at the keyboard. I can drive the DOM and measure it; I cannot
-  see the screen. Anything about how this **looks** on a projector stays open until
-  somebody looks.
+### What the baseline check caught
+
+The first cubicle implementation took a gaussian from the campus telemetry stream — and
+`rng` is ONE stream per campus, consumed device by device in order. Every device drawn
+after a washroom was re-phased, and the estate's figures moved with it:
+
+| figure | was | became |
+| --- | --- | --- |
+| wasted rooms | 20 | 28 |
+| wasted load | 14.5 kW | 20.2 kW |
+| total draw | 188.1 kW | 188.8 kW |
+| headcount occupied | 498 | 420 |
+
+Nothing was wrong with any reading. The whole sequence had shifted — and it had moved the
+savings screen, which is the money screen, by 40 per cent on wasted rooms. **That is a
+coupling worth removing rather than re-baselining around:** adding detail to one sensor
+type must not be able to move a figure a buyer is shown. The cubicle count is now hashed
+from the device address and the reporting window, which varies over time, reproduces
+exactly from the seed, and consumes nothing from the stream. The baseline returned to
+identical.
+
+### Still open, and honestly so
+
+- **How this LOOKS on a projector.** I can drive the DOM and measure it; I cannot see it.
+  Every geometric claim in this change is a measurement — the plan at 363px, the cluster
+  at 587px of a 623px column, the status bar not scrolling at 1280 — and none of them is
+  a judgement about whether it reads well from the back of a room. Carried forward
+  alongside `szs-typographic-scale` 6.8 and `szs-project-foundation` 7.8.
+- **Circuit-energy coverage is thin enough to be a product question, not a code one.**
+  Three or four rooms per campus carry a circuit sensor and 7 of 10 floors have none, so
+  the energy overlay is mostly hatch. The overlay is honest about it and now points at
+  the floors that do have coverage, but if the energy view is meant to carry weight in
+  the pitch, **the question is how much of phase one is circuit-metered** — and that is
+  the Build Brief's answer to give, not this change's.
+- **The measured delivery figure has a misreading risk** worth testing on a real reader
+  during rehearsal: `< 30 s to screen · 4 ms this hop` could be heard as a claim to
+  deliver in four milliseconds. The wording, the hop table and the `BUDGET` / `MEASURED
+  HERE` words are the mitigation; whether they work is a question for a person.
