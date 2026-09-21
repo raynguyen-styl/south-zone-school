@@ -13,6 +13,7 @@ import { createEngine } from '../src/sim/engine.js';
 import { allDeviations } from '../src/sim/scenarios.js';
 import { createStore } from '../src/state/store.js';
 import { markerLabel, markerState } from '../src/ui/campusMap.js';
+import { leadConditionAt } from '../src/data/thresholds.js';
 import { rowSummary } from '../src/ui/portfolio.js';
 
 const BOX = { width: 1000, height: 660, padding: 30 };
@@ -153,18 +154,66 @@ test('a marker label states the severity as a word', () => {
   }
 });
 
-test('a row summary names a place and a reading, never a device count', () => {
+/**
+ * **A CAMPUS ROW SAYS HOW MANY AND WHERE. A CONDITION ROW SAYS WHAT.**
+ *
+ * This test used to be called "names a place and a reading", and the reading is exactly
+ * what had to go. The row was built from `${worst.location} — ${worst.summary}`, which is
+ * the condition's own sentence, so the ranked list of 48 campuses read identically to the
+ * drawer's list of 21 conditions sitting beside it. A reviewer walking the demo asked why
+ * one thing was being shown in three places, and this was the third.
+ */
+test('a row summary states a count and a place, and never quotes a reading', () => {
   const store = estate();
   const rows = store.ranked();
   const worst = rows[0];
   const summary = rowSummary(worst);
   assert.ok(worst.conditions.length > 0, 'the first row has something wrong');
-  assert.ok(summary.includes(worst.conditions[0].location), summary);
+
+  const lead = leadConditionAt(worst.conditions);
+  assert.ok(summary.includes(lead.location), summary);
   assert.doesNotMatch(summary, /\d+ devices/);
+
+  // The count leads, so a narrow column or an overlay cannot clip away the one token
+  // that distinguishes this row from a condition row.
+  assert.match(summary, /^\d+ conditions? · /, summary);
+
+  // And the condition's own sentence is not in it. `against` is how every threshold
+  // breach in this application phrases itself — "9.4 L/min against 5 L/min".
+  assert.ok(!summary.includes(lead.summary), `the row quoted the condition: ${summary}`);
+  assert.doesNotMatch(summary, /against/, summary);
 
   const quiet = rows.find((r) => r.conditions.length === 0);
   assert.ok(quiet, 'some campus is quiet');
   assert.match(rowSummary(quiet), /reporting|instrumented/);
+});
+
+test('the summary says one, several or none, and counts them correctly', () => {
+  const store = estate();
+  const rows = store.ranked();
+
+  const one = rows.find((r) => r.conditions.length === 1);
+  if (one) {
+    assert.match(rowSummary(one), /^1 condition · /, rowSummary(one));
+    assert.doesNotMatch(rowSummary(one), /conditions/, 'singular, because a reader reads it');
+  }
+
+  const many = rows.find((r) => r.conditions.length > 1);
+  assert.ok(many, 'no campus in this estate holds more than one condition');
+  assert.match(
+    rowSummary(many),
+    new RegExp(`^${many.conditions.length} conditions · worst in `),
+    rowSummary(many),
+  );
+
+  // Every row's stated count is the row's actual count. A summary that said "3" over a
+  // campus holding four would be a figure this build invented, which is the one thing
+  // the data rules in CLAUDE.md do not allow.
+  for (const row of rows) {
+    if (row.conditions.length === 0) continue;
+    const stated = Number(rowSummary(row).match(/^(\d+) condition/)[1]);
+    assert.equal(stated, row.conditions.length, rowSummary(row));
+  }
 });
 
 test('the ranking the view renders is the store\'s, in the store\'s order', () => {

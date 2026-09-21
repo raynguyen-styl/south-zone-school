@@ -277,19 +277,16 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
     close.addEventListener('click', () => setDrawer(false));
     head.append(close);
 
-    const counts = summarise(current);
-    const summary = document.createElement('p');
-    summary.className = 'alert-drawer__counts';
-    // THE SAME THREE COUNTS THE BAND STATES, never recombined into one. "Forty-nine
-    // active" and "forty-nine active, none seen" are different operational facts, and a
-    // silent sensor is neither of them.
-    const parts = [
-      `${counts.active} active`,
-      counts.unacknowledged > 0 ? `${counts.unacknowledged} unacknowledged` : 'all acknowledged',
-    ];
-    if (counts.stale > 0) parts.push(`${counts.stale} not reporting`);
-    summary.textContent = parts.join(' · ');
-    head.append(summary);
+    // **THE COUNTS ARE NOT REPRINTED HERE.** They were, and the band is directly above
+    // this header still showing them, so `24 active · 24 unacknowledged · 1 not reporting`
+    // appeared twice within a hundred pixels of itself — three times counting the status
+    // bar. A number printed twice invites a reader to look for the difference between the
+    // two printings.
+    //
+    // The band keeps the copy, because the band is what persists when this panel is shut.
+    // The status bar keeps its own, and that is not a third printing in the same sense: it
+    // is the ledger that is legible when neither the band nor this drawer has the reader's
+    // attention, and it is the line a presenter points at to say the estate is live.
 
     // THE DRAWER DOES NOT REPLAY EITHER, for the reason the band states at length: a
     // condition is a breach sustained across reports, and that accumulation exists only
@@ -393,10 +390,25 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
     // beside real numbers, and it would be false.
     if (replaying) head.append(replayNote());
 
+    // **THE BAND STANDS ITS CHIPS DOWN WHILE THE DRAWER IS SHOWING THEM.**
+    //
+    // The band and the drawer are one component at two densities, and they were both on
+    // screen at once: the identical twenty-one conditions rendered one above the other,
+    // with the same three counts printed twice. A reviewer walking the demo asked why one
+    // thing was shown in three places, and this was two of the three.
+    //
+    // Two renderings of one list do not make a reader twice as informed. They make the
+    // reader check whether the two agree — work the platform invented for itself. The
+    // denser rendering wins and the other stands down.
+    //
+    // The HEAD does not stand down with them. It carries the toggle that closes the
+    // drawer, and it carries the replay caveat, which is the one sentence on this surface
+    // that must never go unsaid. A caveat that disappears when a list collapses is a
+    // caveat that was not made.
     const list = document.createElement('div');
     list.className = 'alert-band__chips';
     // ONE ROW, IN EVERY STATE. The band no longer has a second arrangement to switch to.
-    const shown = current.slice(0, VISIBLE_CHIPS);
+    const shown = drawerOpen ? [] : current.slice(0, VISIBLE_CHIPS);
     for (const c of shown) list.append(chip(c));
 
     const hidden = current.length - shown.length;
@@ -414,7 +426,11 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
       head.append(more);
     }
 
-    mount.append(head, list);
+    // The empty chip row is not appended at all while the drawer is open: an empty flex
+    // container is invisible but it is still a thing a test can find, and "the band shows
+    // no chips" should be true of the document, not merely of the pixels.
+    if (drawerOpen) mount.append(head);
+    else mount.append(head, list);
   }
 
   /**

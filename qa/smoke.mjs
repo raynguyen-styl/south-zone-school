@@ -227,6 +227,102 @@ async function main() {
       band.chips.map((c) => c.word).join(', '),
     );
 
+    // ---- ONE CONDITION, ONE SURFACE ---------------------------------------
+    //
+    // **A REVIEWER WALKING THE DEMO ASKED WHY ONE THING WAS SHOWN IN THREE PLACES.** The
+    // band and the drawer are the same component at two densities and both were on
+    // screen at once, with the same three counts printed twice inside a hundred pixels.
+    // None of that is visible to a unit test: it is geometry and simultaneity, so it is
+    // measured here.
+    const surfaces = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const trigger = () => document.querySelector('.alert-band__more');
+      const bandBox = () => document.querySelector('.shell__band').getBoundingClientRect();
+
+      const shut = {
+        chips: document.querySelectorAll('.alert-band__chips > .alert-chip').length,
+        bandH: Math.round(bandBox().height),
+        drawerShown: !document.querySelector('#conditions-drawer').hidden,
+      };
+
+      trigger().click();
+      await sleep(260);
+
+      const drawer = document.querySelector('#conditions-drawer');
+      const db = drawer.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('.portfolio__row')];
+      // A row is "sliced" if the drawer's leading edge falls strictly inside it: part of
+      // the row is readable and part is behind the panel.
+      const sliced = rows.filter((r) => {
+        const b = r.getBoundingClientRect();
+        return b.width > 0 && db.left > b.left + 1 && db.left < b.right - 1;
+      }).length;
+
+      const countText = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ');
+      const open = {
+        chips: document.querySelectorAll('.alert-band__chips > .alert-chip').length,
+        headPresent: !!document.querySelector('.alert-band__head'),
+        togglePresent: !!trigger(),
+        bandH: Math.round(bandBox().height),
+        drawerRows: drawer.querySelectorAll('.alert-drawer__item').length,
+        sliced,
+        bandStatesCount: /\d+\s+ACTIVE/.test(countText(document.querySelector('.alert-band__count'))),
+        drawerRestatesCount: /\d+ active/.test(countText(drawer.querySelector('.alert-drawer__head'))),
+      };
+
+      trigger().click();
+      await sleep(260);
+      const reshut = {
+        chips: document.querySelectorAll('.alert-band__chips > .alert-chip').length,
+        bandH: Math.round(bandBox().height),
+      };
+
+      // THE PROBE PUTS THE PAGE BACK AS IT FOUND IT. Closing the drawer returns focus to
+      // the trigger that opened it, which is correct for a keyboard user and wrong for
+      // the next check in this file: the tab-order check walks forward from wherever
+      // focus is, and starting halfway down the document it never reaches the rail.
+      document.activeElement?.blur?.();
+
+      return { shut, open, reshut };
+    });
+
+    check(
+      'the band stands its chips down while the drawer is listing them',
+      surfaces.shut.chips > 0 && surfaces.open.chips === 0 && surfaces.open.drawerRows > 0,
+      `${surfaces.shut.chips} chips shut, ${surfaces.open.chips} open, `
+        + `${surfaces.open.drawerRows} rows in the drawer`,
+    );
+    check(
+      'and the chips come back when it closes, so nothing is lost',
+      surfaces.reshut.chips === surfaces.shut.chips,
+      `${surfaces.reshut.chips} chips back`,
+    );
+    check(
+      'the head survives the collapse, so the drawer can always be dismissed',
+      surfaces.open.headPresent && surfaces.open.togglePresent,
+      surfaces.open.togglePresent ? 'toggle still on the band' : 'THE TOGGLE WENT WITH THE CHIPS',
+    );
+    check(
+      'the counts are stated once between the band and the drawer',
+      surfaces.open.bandStatesCount && !surfaces.open.drawerRestatesCount,
+      surfaces.open.drawerRestatesCount
+        ? 'THE DRAWER REPRINTS THE BAND\'S COUNTS'
+        : 'band states them, drawer does not',
+    );
+    check(
+      'no row behind the drawer is left cut in half at its edge',
+      surfaces.open.sliced === 0,
+      surfaces.open.sliced === 0
+        ? 'the drawer sits beside the list, not on it'
+        : `${surfaces.open.sliced} rows sliced by the drawer edge`,
+    );
+    check(
+      'the band holds the same height open and shut, so nothing below it jumps',
+      surfaces.shut.bandH === surfaces.open.bandH
+        && surfaces.open.bandH === surfaces.reshut.bandH,
+      `${surfaces.shut.bandH}px shut, ${surfaces.open.bandH}px open`,
+    );
+
     // DoD 3 — the one that matters most. A silent sensor reads STALE, and there is no
     // number beside it, because a number on screen is read as a measurement however it
     // is labelled.
@@ -295,7 +391,21 @@ async function main() {
 
     /** @type {string[]} */
     const reached = [];
-    await page.evaluate(() => document.body.focus());
+    // **THE RESET HAS TO ACTUALLY RESET, AND IT HAS TO KEEP THE DOCUMENT FOCUSED.**
+    //
+    // This was `document.body.focus()`, which does nothing — `<body>` is not focusable
+    // without a tabindex — so the walk started from wherever the previous check had left
+    // focus, and only passed because that happened to be above the rail. Blurring instead
+    // is worse: it empties the active element, and a Tab pressed with nothing focused
+    // does not reliably advance.
+    //
+    // So the walk starts from the skip link, which is the first focusable thing in the
+    // document by construction. Tab then reaches the rail next, which is the property
+    // being tested.
+    await page.evaluate(() => {
+      const skip = document.querySelector('.skip-link');
+      if (skip instanceof HTMLElement) skip.focus();
+    });
     for (let i = 0; i < 40 && reached.length < sectionIds.length; i += 1) {
       await page.keyboard.press('Tab');
       const id = await page.evaluate(
@@ -1039,8 +1149,12 @@ async function main() {
       const summary = row?.querySelector('.portfolio__row-summary')?.textContent ?? '';
       return {
         campus: row?.querySelector('.portfolio__row-name')?.textContent?.trim() ?? '',
-        // The summary opens with the lead condition's room label, before the em dash.
-        where: summary.split(' — ')[0].trim(),
+        // THE ROOM IS THE PART AFTER THE COUNT. The summary used to be the condition's
+        // own sentence and opened with the room label before an em dash; it now reads
+        // "3 conditions · worst in Washroom A1-05", because a campus row states how many
+        // and where rather than quoting a reading. The room is still named, and it is
+        // still the only room named — that is the property this check exists for.
+        where: (summary.split(' · ').pop() ?? '').replace(/^worst in /, '').trim(),
       };
     });
     await page.evaluate(() => {

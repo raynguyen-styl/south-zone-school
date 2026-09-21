@@ -275,14 +275,6 @@
   color: var(--text-secondary);
 }
 
-.alert-drawer__counts {
-  grid-column: 1 / -1;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-xs);
-  line-height: var(--leading-snug);
-  color: var(--text-tertiary);
-}
 
 /* The head's own replay caveat wraps to its own line rather than fighting the counts. */
 .alert-drawer__head .alert-band__replaying {

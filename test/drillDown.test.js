@@ -69,15 +69,29 @@ test('every row that names a room resolves to that room', () => {
     assert.ok(lead, 'a campus with conditions produced no lead condition');
     assert.equal(dest, lead.roomId);
 
-    // THE TEXT AND THE DESTINATION, COMPARED AS A READER WOULD. The summary opens with
-    // the lead condition's location, so the room the click opens has to be the room whose
-    // label that sentence starts with.
+    // THE TEXT AND THE DESTINATION, COMPARED AS A READER WOULD.
+    //
+    // This used to require the summary to START with the lead condition's location,
+    // because the row was built from that condition's own sentence. The row now leads
+    // with a count of conditions, so the check is stated as what it always meant: the
+    // row names the room the click opens.
+    //
+    // And it names NO OTHER room, which is the stronger half. Under the old wording the
+    // location was one of several strings in the sentence and the agreement could drift;
+    // there is now exactly one room in the string for the destination to disagree with.
     const where = store.locate(row.campus.id, dest);
     assert.ok(where, `the destination ${dest} is not a room at this campus`);
     assert.ok(
-      summary.startsWith(lead.location),
-      `the row says "${summary.slice(0, 40)}" and the click opens ${dest}`,
+      summary.includes(lead.location),
+      `the row says "${summary}" and the click opens ${dest}`,
     );
+    for (const other of row.conditions) {
+      if (other.location === lead.location) continue;
+      assert.ok(
+        !summary.includes(other.location),
+        `the row names ${other.location} as well as ${lead.location}: "${summary}"`,
+      );
+    }
     checked += 1;
   }
 

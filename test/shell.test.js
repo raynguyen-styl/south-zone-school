@@ -249,11 +249,19 @@ test('overflow states its count and opens the rest in the drawer', () => {
     assert.equal(more.getAttribute('aria-controls'), 'conditions-drawer');
 
     // THE ONE FAILURE AN ALERT SURFACE CANNOT HAVE is knowing about a condition and not
-    // mentioning it. The band still shows three — its height is a grid row and always was
-    // — and the other eight are in the drawer rather than nowhere.
+    // mentioning it. All eleven are in the drawer, so none is unmentioned.
+    //
+    // **AND THE BAND STANDS ITS CHIPS DOWN WHILE THE DRAWER HOLDS THEM.** This line used
+    // to assert three chips — "the band did not grow", written when the danger was a band
+    // that expanded to a 30vh second screen. The band still does not grow, and now it
+    // does not duplicate either: rendering the same eleven conditions twice, one list
+    // directly above the other, is what made a reviewer ask why one thing was on screen
+    // in three places. The head stays, because it carries this very toggle and the replay
+    // caveat.
     more.dispatch('click');
     assert.equal(drawer.hidden, false, 'the drawer opens');
-    assert.equal(byClass(mount, 'alert-chip').length, 3, 'the band did not grow');
+    assert.equal(byClass(mount, 'alert-chip').length, 0, 'the band still shows chips');
+    assert.equal(byClass(mount, 'alert-band__head').length, 1, 'the head stood down too');
     assert.equal(byClass(drawer, 'alert-drawer__item').length, 11, 'all eleven are listed');
     assert.equal(byClass(mount, 'alert-band__more')[0].getAttribute('aria-expanded'), 'true');
     assert.equal(byClass(mount, 'alert-band__more')[0].textContent, 'Hide list');
@@ -269,6 +277,7 @@ test('overflow states its count and opens the rest in the drawer', () => {
 
     byClass(mount, 'alert-band__more')[0].dispatch('click');
     assert.equal(drawer.hidden, true, 'and it closes the way it opened');
+    assert.equal(byClass(mount, 'alert-chip').length, 3, 'the chips come back');
     const reopened = byClass(mount, 'alert-band__more')[0];
     assert.equal(reopened.textContent, '+8 more');
     // AND FOCUS COMES BACK TO THE CONTROL THAT NOW EXISTS. Closing repaints the band, so

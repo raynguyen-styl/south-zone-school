@@ -57,9 +57,32 @@ export function rowSummary(row) {
   // AND a measured breach — which is a row that names one room and a click that opens
   // another. See `leadConditionAt` for why a breach leads over a silence.
   const worst = leadConditionAt(row.conditions);
-  const rest = row.conditions.length - 1;
-  const tail = rest > 0 ? ` · ${rest} more` : '';
-  return `${worst.location} — ${worst.summary}${tail}`;
+  const n = row.conditions.length;
+
+  // **A CAMPUS ROW STATES A COUNT AND A PLACE. IT DOES NOT QUOTE A READING.**
+  //
+  // This line used to return `${worst.location} — ${worst.summary}`, which is the
+  // condition's own sentence verbatim — so the campus Gan Eng Seng School introduced
+  // itself in the exact words its worst condition used, and the ranked list became
+  // indistinguishable from the conditions drawer sitting next to it. One holds 48
+  // campuses; the other holds 21 conditions across 16 of them. Thirty-two of these rows
+  // report that everything is fine, which is a fact no conditions list can carry at all.
+  //
+  // The division of labour is now legible on screen: **this list answers *where do I
+  // go*, the conditions list answers *what will I find*.** The reading is one click
+  // away in the room panel, and it is still on the chip and in the drawer.
+  //
+  // The count LEADS the string rather than trailing it. The old marker was a ` · N more`
+  // tail, and a tail is the first thing a narrow column or an overlay takes — so the one
+  // token distinguishing a campus row from a condition row was also the one token most
+  // likely to be clipped away.
+  //
+  // Exactly one room is named, which is stronger than the property `condition-drill-down`
+  // asks for rather than weaker: there is no longer a second location in the string for
+  // the destination to disagree with.
+  return n === 1
+    ? `1 condition · ${worst.location}`
+    : `${n} conditions · worst in ${worst.location}`;
 }
 
 /**
