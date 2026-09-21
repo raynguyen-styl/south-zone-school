@@ -1492,9 +1492,293 @@
 
 /* --- the floor plan -------------------------------------------------------- */
 
+/* --- the washroom cluster --------------------------------------------------
+ *
+ * Build Brief §13: every cubicle and every dispenser, for one block, at a glance. It
+ * sits UNDER THE PLAN IN THE SAME COLUMN because it is a view of the same block, and it
+ * is bounded and scrolls inside itself so that a campus with four washrooms on a floor
+ * cannot push the floor plan off the screen.
+ *
+ * Every state carries a word. A cubicle rendered only in amber is unreadable to a
+ * colour-blind reviewer and nearly unreadable on a projector that has flattened amber
+ * and green into each other. DoD 5.
+ */
+
+/* THE COLUMN, WHICH HOLDS ONE SURFACE AT A TIME.
+ *
+ * Measured before this existed: appending the cluster below the plan took the plan from
+ * 399px to 176px, less than half its natural height at a 1000x620 viewBox. The plan is
+ * what a presenter points at. The two surfaces take turns instead. */
+.twin__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  min-width: 0;
+}
+
+.twin__modes {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.twin__mode {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.twin__mode:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  transition:
+    border-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* THE ACTIVE MODE IS NOT SIGNALLED BY COLOUR ALONE. The fill changes, and so does the
+ * weight and the border — a projector that has flattened two surfaces into one grey
+ * still leaves the heavier label and the brighter edge to read. Same reasoning as DoD 5,
+ * applied to a control rather than to a severity. */
+.twin__mode[data-active='true'] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+/* A block with no instrumented washroom does not offer the mode. A control that leads to
+ * an empty panel is a dead end a presenter walks into on stage. */
+.twin__mode:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.twin__washrooms {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.washrooms__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.washrooms__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.washrooms__scope {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* RULE 1, AT THE PROSE FLOOR. A disclosure nobody can read from the back of a room is a
+ * disclosure that is present and not made. */
+.washrooms__provenance {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+.washrooms__summary {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+/* A block with nothing wrong reads as a sentence, not as a row of zeroes. */
+.washrooms__summary[data-quiet='true'] {
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+}
+
+.washrooms__rooms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.washroom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.washroom__name {
+  align-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  cursor: pointer;
+}
+
+.washroom__name:hover {
+  color: var(--accent);
+  transition: color var(--motion-quick) var(--motion-ease);
+}
+
+.washroom__cubicles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cubicle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 4.5rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.cubicle__index {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.cubicle__word,
+.dispenser__word {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+/* A cubicle nobody is hearing from is drawn as unknown, never as available. Hatched
+ * rather than tinted, so it survives a projector that has flattened the fills. DoD 3. */
+.cubicle[data-state='no-report'] {
+  border-style: dashed;
+  background: none;
+}
+
+.washroom__dispensers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dispenser {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.dispenser__kind {
+  color: var(--text-primary);
+}
+
+.dispenser__level {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.washrooms__basis {
+  margin-top: var(--space-3);
+}
+
+/* The points inside one device row. A strip, not six rows: the device table counts
+ * devices, and six rows here would disagree with the twin's device count, the registry
+ * and the topic list all at once. */
+.device-row__points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  grid-column: 1 / -1;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-row__point {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.device-row__point-name {
+  color: var(--text-primary);
+}
+
+.device-row__point-level {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.device-row__point-word {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+/* **AN AUTHOR `display` BEATS `[hidden]`, AND THAT IS A REAL BUG, NOT A NICETY.**
+ * The UA stylesheet hides `[hidden]` with `display: none`; the rule below re-declares
+ * display, so the hidden plan kept its 240px and the washroom cluster it was swapped for
+ * rendered into 340px of a 623px column and scrolled for no reason. Measured, not
+ * guessed. Anything given a display here has to opt back out of it. */
+.twin__plan[hidden],
+.twin__washrooms[hidden] {
+  display: none;
+}
+
 .twin__plan,
 .floor-plan {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
   min-width: 0;

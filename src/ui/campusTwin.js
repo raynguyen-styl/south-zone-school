@@ -16,6 +16,7 @@ import { DOMAINS } from '../data/taxonomy.js';
 import { createReplay } from './replay.js';
 import { createFloorPlan } from './floorPlan.js';
 import { createRoomPanel } from './roomPanel.js';
+import { createWashroomCluster } from './washroomCluster.js';
 
 /**
  * Creates the campus twin.
@@ -99,15 +100,39 @@ export function createCampusTwin(mount, {
 
   aside.append(floorsHead, floorList, domainHead, domainList);
 
+  // **THE MIDDLE COLUMN IS A SURFACE WITH MODES, NOT A PLAN WITH THINGS UNDER IT.**
+  //
+  // The washroom cluster was first appended below the plan in this column, and measuring
+  // it settled the question: the floor plan fell from 399px to 176px, less than half its
+  // natural height at a 1000x620 viewBox. The plan is the centrepiece of the campus twin
+  // and the thing a presenter points at; halving it to make room for a second surface
+  // trades the important view for the new one.
+  //
+  // So the two surfaces take turns, under one control that says what the column is
+  // showing. Conditions and Energy are the same plan with a different encoding — Build
+  // Brief §13 asks for energy "switchable over the same plan" — and Washrooms is the
+  // block's cluster, which §13 asks for at a glance and which needs the whole column to
+  // manage it.
+  const planColumn = document.createElement('div');
+  planColumn.className = 'twin__column';
+
+  const modeBar = document.createElement('div');
+  modeBar.className = 'twin__modes';
+  modeBar.setAttribute('role', 'group');
+  modeBar.setAttribute('aria-label', 'What this column shows');
+  planColumn.append(modeBar);
+
   const planMount = document.createElement('div');
   planMount.className = 'twin__plan';
 
   const panelMount = document.createElement('div');
   panelMount.className = 'twin__room';
 
-  split.append(aside, planMount, panelMount);
+  split.append(aside, planColumn, panelMount);
   root.append(split);
   mount.append(root);
+
+  planColumn.append(planMount);
 
   const plan = createFloorPlan(planMount, {
     campusId,
@@ -129,6 +154,21 @@ export function createCampusTwin(mount, {
       update();
     },
   });
+  // BENEATH THE PLAN, IN THE SAME COLUMN, BECAUSE IT IS A VIEW OF THE SAME BLOCK.
+  //
+  // Build Brief §13 asks for every cubicle and every dispenser for one block at a glance,
+  // and washroom servicing is the lead use case of the brief — it is the round the
+  // buyer's staff walk every morning at forty-odd campuses. It is NOT a sixth rail: a
+  // rail of its own would say a washroom view is a different product from a campus view,
+  // and it is not. It is the same campus read at a different grain. CLAUDE.md rule 2.
+  //
+  // The block is whichever block the selected floor is in, so walking the floor selector
+  // walks the cluster with it and there is no second control to keep in step.
+  const clusterMount = document.createElement('div');
+  clusterMount.className = 'twin__washrooms';
+  planColumn.append(clusterMount);
+  const cluster = createWashroomCluster(clusterMount, { onSelect: (id) => select(id) });
+
   const panel = createRoomPanel(panelMount, { onAcknowledge, onRaise, onAdvance });
 
   const floors = plan.floors();
@@ -137,6 +177,20 @@ export function createCampusTwin(mount, {
   let selected = roomId;
   /** @type {string|null} */
   let domain = null;
+  /**
+   * What the middle column is showing.
+   *
+   * `conditions` is the plan encoding severity and is the mode the twin OPENS IN — the
+   * first thing a room sees has to be what is wrong, not what a sub-mode of the plan can
+   * also do. `energy` is the same plan with a different encoding, which is what Build
+   * Brief §13 means by switchable over the same plan. `washrooms` is the block's cluster.
+   *
+   * Transient interface state, not derived state: it is a choice a person made, and a
+   * repaint must not take it back off them.
+   *
+   * @type {'conditions'|'energy'|'washrooms'}
+   */
+  let columnMode = 'conditions';
   /**
    * The report the view is anchored to, as a count of reports taken. Null is live.
    *
@@ -181,6 +235,47 @@ export function createCampusTwin(mount, {
   if (selected) {
     const where = store.locate(campusId, selected);
     if (where) floorId = `${where.blockId}-l${where.level}`;
+  }
+
+  // --- what the column is showing ---------------------------------------------
+  //
+  // A GROUP OF BUTTONS WITH `aria-pressed`, NOT A SELECT. Three options that are all
+  // visible is one glance and one click; a select is one click to find out what the
+  // options even are. Each reports its own state, so assistive technology is told which
+  // mode is active without the group having to narrate it.
+  /** @type {ReadonlyArray<{id: string, label: string, hint: string}>} */
+  const COLUMN_MODES = Object.freeze([
+    Object.freeze({
+      id: 'conditions',
+      label: 'Conditions',
+      hint: 'Floor plan, coloured and worded by what is wrong',
+    }),
+    Object.freeze({
+      id: 'energy',
+      label: 'Energy',
+      hint: 'The same floor plan, banded by circuit load',
+    }),
+    Object.freeze({
+      id: 'washrooms',
+      label: 'Washrooms',
+      hint: 'Every cubicle and every dispenser in this block',
+    }),
+  ]);
+  /** @type {Map<string, HTMLElement>} */
+  const modeButtons = new Map();
+  for (const m of COLUMN_MODES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'twin__mode';
+    b.textContent = m.label;
+    b.title = m.hint;
+    b.setAttribute('aria-pressed', String(columnMode === m.id));
+    b.addEventListener('click', () => {
+      columnMode = /** @type {'conditions'|'energy'|'washrooms'} */ (m.id);
+      update();
+    });
+    modeBar.append(b);
+    modeButtons.set(m.id, b);
   }
 
   // --- the floor selector ----------------------------------------------------
@@ -324,6 +419,35 @@ export function createCampusTwin(mount, {
     plan.show({
       floorId, rows, selectedRoom: selected, domain,
     });
+
+    // The block the current floor belongs to. A floor id is a block and a level, so the
+    // block is what is left when the level is taken off — no second lookup, and no room
+    // for the two controls to disagree about which building is on screen.
+    const floor = floors.find((f) => f.id === floorId) ?? null;
+    const blockId = floor ? floor.blockId : null;
+    // The floor is labelled "Block B · Level 2"; the block is what comes before the
+    // separator. Read from the plan's own label rather than rebuilt from the id, so the
+    // cluster and the floor selector cannot end up calling the same building two things.
+    const blockLabel = floor ? floor.label.split(' · ')[0] : 'this block';
+    const washrooms = rows
+      .filter((r) => r.room.kind === 'washroom' && r.room.blockId === blockId && r.instrumented)
+      .map((r) => store.room(campusId, r.room.id, offset))
+      .filter(Boolean);
+    // A BLOCK WITH NO INSTRUMENTED WASHROOM CANNOT OFFER THE MODE AT ALL, rather than
+    // offering it and then showing an empty panel. An control that leads somewhere empty
+    // is worse than an absent one, and on stage it is a dead end a presenter walks into.
+    const hasWashrooms = washrooms.length > 0;
+    modeButtons.get('washrooms').disabled = !hasWashrooms;
+    if (!hasWashrooms && columnMode === 'washrooms') columnMode = 'conditions';
+
+    const showing = columnMode;
+    planMount.hidden = showing === 'washrooms';
+    clusterMount.hidden = showing !== 'washrooms';
+    for (const [id, b] of modeButtons) {
+      b.setAttribute('aria-pressed', String(id === showing));
+      b.dataset.active = String(id === showing);
+    }
+    if (showing === 'washrooms') cluster.update(washrooms, blockLabel);
     panel.update(room, {
       now: now ? now().getTime() : 0,
       nextFor: (id) => store.nextForWorkOrder(id),

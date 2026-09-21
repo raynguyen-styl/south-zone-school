@@ -168,6 +168,57 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
       row.append(booking, why);
     }
 
+    // **A MULTI-POINT CONTROLLER SHOWS ITS POINTS WITHOUT BECOMING SIX ROWS.**
+    //
+    // A washroom's cubicle sensor speaks for every cubicle and its gauge for every
+    // dispenser; Build Brief §13 wants that detail visible. Turning one device into six
+    // rows would be the easy way to show it and the wrong one — the device table is a
+    // table of DEVICES, and six rows here would disagree with the device count on the
+    // twin, with the registry, and with the topic list. The points are a strip inside the
+    // one row that owns them.
+    //
+    // A silent controller still lists its points, every one of them saying NO REPORT.
+    // Dropping them would let the detail vanish quietly, which is the DoD 3 failure in
+    // another costume: absence rendered as nothing to look at.
+    const points = d.cubicles ?? d.dispensers ?? null;
+    if (points && points.length > 0) {
+      const strip = document.createElement('ul');
+      strip.className = 'device-row__points';
+      strip.setAttribute(
+        'aria-label',
+        d.cubicles ? 'Cubicles on this controller' : 'Dispensers on this gauge',
+      );
+      for (const pt of points) {
+        const li = document.createElement('li');
+        li.className = 'device-row__point';
+        li.dataset.severity = pt.severity;
+
+        const who = document.createElement('span');
+        who.className = 'device-row__point-name';
+        // A cubicle is a number; a dispenser is a thing. Both read as what a cleaner
+        // would call them rather than as a device id.
+        who.textContent = pt.kind ?? String(pt.index);
+        li.append(who);
+
+        if (pt.level !== undefined) {
+          const lvl = document.createElement('span');
+          lvl.className = 'device-row__point-level mono';
+          lvl.textContent = `${pt.level}%`;
+          li.append(lvl);
+        }
+
+        // THE WORD, ALWAYS. DoD 5 does not stop applying because the element is small.
+        const word = document.createElement('span');
+        word.className = 'device-row__point-word severity__word';
+        word.dataset.severity = pt.severity;
+        word.textContent = pt.word;
+        li.append(word);
+
+        strip.append(li);
+      }
+      row.append(strip);
+    }
+
     // The people-counting sensor states its own method, on screen, unprompted. An
     // estates manager who has to ASK whether we put cameras in a school is an estates
     // manager who already had the objection — and in a school it is the right objection.

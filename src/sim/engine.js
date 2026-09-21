@@ -196,9 +196,28 @@ export function readingFor(device, at, rng, deviation) {
       return { headcount: Math.max(0, Math.round(rng.gaussian(roster * busy, spread))) };
     }
 
-    case 'cubicle-occupancy':
+    case 'cubicle-occupancy': {
       // Discrete. `stateSeverity` handles it; the value is the state itself.
-      return { occupied: deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0) };
+      //
+      // **A MULTI-POINT CONTROLLER, REPORTING ITS POINTS IN ONE PAYLOAD.** Build Brief
+      // §13 asks for every cubicle at a glance, and the obvious way to give it — one
+      // device per cubicle — cannot be addressed: the topic contract identifies a device
+      // by room and type, so six cubicle sensors in one washroom would share one address
+      // and `qa/topic-contract.mjs` would fail the build. One device with a count in its
+      // payload is both contract-conformant and what the hardware in this category
+      // actually does.
+      //
+      // `occupied` is kept beside the count and is not redundant: it is what `stateOf`
+      // reads to give the room its single rolled-up state, and it is what the scenarios
+      // already deviate.
+      const cubicles = Math.max(1, Math.round(Number(device.capacity) || 1));
+      const occupied = deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0);
+      // Busier rooms have more cubicles in use, but never all of them at once — a
+      // washroom drawn as entirely engaged reads as a fault rather than as a recess.
+      const engaged = deviation?.engaged
+        ?? Math.min(cubicles - 1, Math.round(rng.gaussian(cubicles * busy * 0.45, 0.8)));
+      return { occupied, engaged: Math.max(occupied, Math.max(0, engaged)) };
+    }
 
     case 'consumable-level': {
       // Falls monotonically from the last refill — through today, and through however many

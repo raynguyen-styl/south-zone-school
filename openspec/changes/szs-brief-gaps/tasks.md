@@ -23,20 +23,28 @@ verifiable on its own.
 
 ## 2. Washroom cluster (Build Brief §13)
 
-- [ ] 2.1 Extend the washroom `cubicle-occupancy` device in `src/data/registry.js` to
-      carry per-cubicle state, cubicle count derived from the existing room capacity.
-- [ ] 2.2 Add the per-cubicle and per-dispenser rollup to `src/data/twin.js`. A stale
-      controller yields cubicles in no-report, never vacant.
-- [ ] 2.3 Write `src/ui/washroomCluster.js` — one block, every cubicle, every dispenser.
+- [x] 2.1 Extend the washroom `cubicle-occupancy` device to carry per-cubicle state,
+      cubicle count derived from the existing room capacity. **Landed in `src/sim/engine.js`
+      rather than `registry.js`** — the registry already carried `capacity` onto the
+      device, so what was missing was the reading, not the device field.
+- [x] 2.2 Add the per-cubicle and per-dispenser rollup. **Landed in a new
+      `src/data/washroom.js` plus a `pointsOf` helper in `src/state/store.js`, not in
+      `twin.js`** — `twin.js` rolls device state up into rooms and campuses, and a point
+      list is a fact about one device rather than a roll-up across several.
+- [x] 2.3 Write `src/ui/washroomCluster.js` — one block, every cubicle, every dispenser.
       No school, building or room identifier anywhere in the module.
-- [ ] 2.4 Mount it in `src/ui/campusTwin.js`, block-scoped. Not a sixth rail.
-- [ ] 2.5 Show cubicle detail in `src/ui/roomPanel.js` for a washroom, without turning one
+- [x] 2.4 Mount it in `src/ui/campusTwin.js`, block-scoped. Not a sixth rail.
+- [x] 2.5 Show cubicle detail in `src/ui/roomPanel.js` for a washroom, without turning one
       device into six rows.
-- [ ] 2.6 State the simulation claim on the cluster surface itself, at the 16px prose
+- [x] 2.6 State the simulation claim on the cluster surface itself, at the 16px prose
       floor, outside any disclosure.
-- [ ] 2.7 State the sensing basis — door contact plus passive infrared, no camera — where
+- [x] 2.7 State the sensing basis — door contact plus passive infrared, no camera — where
       a reader asks how a cubicle is sensed.
-- [ ] 2.8 Suppress every zero: a block with nothing wrong says so in a sentence.
+- [x] 2.8 Suppress every zero: a block with nothing wrong says so in a sentence.
+- [x] 2.9 **Not planned, and needed:** the middle column became a two-surface column with
+      a mode control. Measured cause — appending the cluster under the plan took the floor
+      plan from 399px to 176px. The control also becomes the home for the energy overlay
+      in section 3, so section 3 gained its control early.
 
 ## 3. Energy overlay (Build Brief §13)
 

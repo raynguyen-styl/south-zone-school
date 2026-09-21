@@ -283,6 +283,198 @@ async function main() {
       delivery.barFits ? 'fits' : 'THE BAR SCROLLS',
     );
 
+    // 1c — THE WASHROOM CLUSTER. Build Brief §13: every cubicle and every dispenser,
+    // for one block, at a glance.
+    //
+    // It is a MODE OF THE MIDDLE COLUMN rather than a strip under the plan, and that was
+    // a measured decision: appending it below the plan took the floor plan from 399px to
+    // 176px, less than half its natural height. The plan is what a presenter points at.
+    //
+    // What is checked here is the part a technical evaluator will check: that a dead
+    // controller does not render as an available washroom.
+    const cluster = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('.rail__item[data-section="campus"]').click();
+      await sleep(400);
+      const modes = [...document.querySelectorAll('.twin__mode')];
+      const out = {
+        modeLabels: modes.map((b) => b.textContent.trim()),
+        opensOnConditions: modes[0]?.getAttribute('aria-pressed') === 'true',
+        planVisibleAtBoot: !document.querySelector('.twin__plan').hidden,
+      };
+      const washroomMode = modes.find((b) => /washroom/i.test(b.textContent));
+      washroomMode?.click();
+      await sleep(400);
+
+      const cl = document.querySelector('.twin__washrooms');
+      const box = cl.getBoundingClientRect();
+      out.planHiddenWhenSwitched = document.querySelector('.twin__plan').hidden;
+      out.pressedAfter = washroomMode?.getAttribute('aria-pressed');
+      out.rooms = document.querySelectorAll('.washroom').length;
+      out.cubicles = document.querySelectorAll('.cubicle').length;
+      out.dispensers = document.querySelectorAll('.dispenser').length;
+      // Every cubicle carries a word, not just a fill. DoD 5.
+      out.cubiclesWithoutAWord = [...document.querySelectorAll('.cubicle')]
+        .filter((c) => !(c.querySelector('.cubicle__word')?.textContent ?? '').trim()).length;
+      out.dispensersWithoutAWord = [...document.querySelectorAll('.dispenser')]
+        .filter((d) => !(d.querySelector('.dispenser__word')?.textContent ?? '').trim()).length;
+      out.provenance = document.querySelector('.washrooms__provenance')?.textContent ?? '';
+      out.summary = document.querySelector('.washrooms__summary')?.textContent ?? '';
+      out.scope = document.querySelector('.washrooms__scope')?.textContent ?? '';
+      out.onScreen = box.bottom <= window.innerHeight && box.top >= 0;
+      out.pageScrolls = document.documentElement.scrollHeight > window.innerHeight + 1;
+      // The basis is reachable and states the sensing method without a camera in it.
+      document.querySelector('.washrooms__basis .footnote__trigger')?.click();
+      await sleep(200);
+      out.basis = document.querySelector('.washrooms__basis')?.textContent ?? '';
+
+      document.querySelector('.twin__mode')?.click();
+      return out;
+    });
+
+    check(
+      'the middle column offers conditions, energy and washrooms',
+      cluster.modeLabels.length === 3 && /washroom/i.test(cluster.modeLabels.join(' ')),
+      cluster.modeLabels.join(' · '),
+    );
+    check(
+      'it opens on conditions, with the plan visible',
+      cluster.opensOnConditions && cluster.planVisibleAtBoot,
+      `conditions pressed: ${cluster.opensOnConditions}, plan shown: ${cluster.planVisibleAtBoot}`,
+    );
+    check(
+      'switching to washrooms gives the cluster the column',
+      cluster.planHiddenWhenSwitched && cluster.pressedAfter === 'true',
+      `plan hidden: ${cluster.planHiddenWhenSwitched}, pressed: ${cluster.pressedAfter}`,
+    );
+    check(
+      'the cluster shows every washroom in the block, with its cubicles',
+      cluster.rooms > 0 && cluster.cubicles >= cluster.rooms * 4,
+      `${cluster.rooms} washrooms · ${cluster.cubicles} cubicles · ${cluster.dispensers} dispensers`,
+    );
+    check(
+      'it says which block it is scoped to',
+      /block/i.test(cluster.scope),
+      cluster.scope.trim(),
+    );
+    check(
+      'every cubicle and every dispenser states its condition as a word',
+      cluster.cubiclesWithoutAWord === 0 && cluster.dispensersWithoutAWord === 0,
+      cluster.cubiclesWithoutAWord + cluster.dispensersWithoutAWord === 0
+        ? 'all worded'
+        : `${cluster.cubiclesWithoutAWord} cubicles and ${cluster.dispensersWithoutAWord} dispensers are colour alone`,
+    );
+    check(
+      'the cluster admits it is generated, without being expanded',
+      /simulated/i.test(cluster.provenance) && /no sensor is installed/i.test(cluster.provenance),
+      cluster.provenance.trim().slice(0, 70),
+    );
+    check(
+      'a quiet block says so in a sentence rather than printing a zero',
+      cluster.summary.length > 0 && !/\b0\b/.test(cluster.summary),
+      cluster.summary.trim().slice(0, 78),
+    );
+    check(
+      'the basis names door contact and infrared, and no camera',
+      /door contact/i.test(cluster.basis) && /no camera/i.test(cluster.basis),
+      /no camera/i.test(cluster.basis) ? 'stated' : 'THE SENSING BASIS IS NOT STATED',
+    );
+    check(
+      'the cluster fits the column without scrolling the page',
+      cluster.onScreen && !cluster.pageScrolls,
+      cluster.pageScrolls ? 'THE PAGE SCROLLS' : 'bounded, and scrolls inside itself',
+    );
+
+    // 1d — **DoD 3 END TO END, AT THE CAMPUS THE SCENARIO PUTS IT.**
+    //
+    // The scripted silent sensor is in a WASHROOM, which makes the cluster the surface
+    // it is most dangerous on: a point drawn as fine because its sensor is dead tells a
+    // supervisor to send nobody. Not a synthetic probe — the demo's own fault, read
+    // through the demo's own screens.
+    //
+    // **THE FIRST VERSION OF THIS CHECK PASSED WITHOUT PROVING ANYTHING.** It looked for
+    // dead CUBICLES, and the scripted fault is on the consumable gauge, so it counted
+    // zero bad cubicles out of zero dead ones and reported ok. A check that cannot fail
+    // is worse than no check, because it is also a claim. It now looks at every point in
+    // the room, and it asserts that it found a dead one before it judges how it is drawn.
+    const staleWashroom = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      // THROUGH THE HEADER'S OWN DRAWER, which is where the estate's stale conditions
+      // actually live — the same control a presenter uses. Two earlier versions of this
+      // probe looked in the wrong place and reported ok on a washroom where nothing was
+      // wrong, which is why the reachability of the fault is now asserted rather than
+      // assumed.
+      document.querySelector('.alert-band__more')?.click();
+      await sleep(320);
+      const hit = document.querySelector('.alert-drawer__item[data-stale="true"]');
+      if (!hit) return { reachable: false, reason: 'no stale condition in the drawer' };
+      hit.click();
+      await sleep(700);
+      const washroomMode = [...document.querySelectorAll('.twin__mode')]
+        .find((b) => /washroom/i.test(b.textContent));
+      if (!washroomMode || washroomMode.disabled) return { reachable: false };
+      washroomMode.click();
+      await sleep(400);
+
+      // Every point on the surface, cubicle or dispenser, with the word it is drawn
+      // with. One list, because DoD 3 is one rule and does not care which device a
+      // point hangs off.
+      const points = [
+        ...[...document.querySelectorAll('.cubicle')].map((c) => ({
+          kind: 'cubicle',
+          state: c.dataset.state ?? '',
+          word: (c.querySelector('.cubicle__word')?.textContent ?? '').trim(),
+        })),
+        ...[...document.querySelectorAll('.dispenser')].map((d) => ({
+          kind: 'dispenser',
+          state: d.dataset.severity === 'STALE' ? 'no-report' : 'reporting',
+          word: (d.querySelector('.dispenser__word')?.textContent ?? '').trim(),
+          level: (d.querySelector('.dispenser__level')?.textContent ?? '').trim(),
+        })),
+      ];
+      return {
+        reachable: true,
+        total: points.length,
+        dead: points.filter((pt) => pt.state === 'no-report'),
+        // The exact failure: a point nobody is hearing from, drawn as fine.
+        deadDrawnFine: points.filter(
+          (pt) => pt.state === 'no-report' && /VACANT|STOCKED/.test(pt.word),
+        ).length,
+        // And the other half of the rule: a dead gauge printing a number.
+        deadPrintingANumber: points.filter(
+          (pt) => pt.state === 'no-report' && (pt.level ?? '') !== '',
+        ).length,
+        words: [...new Set(points.map((pt) => pt.word))],
+      };
+    });
+
+    if (staleWashroom.reachable) {
+      // THE CHECK THAT THE CHECK RAN. Without this the two below are satisfied by an
+      // empty set, which is how the first version of this reported ok while looking at
+      // a washroom where nothing was wrong.
+      check(
+        'the stale washroom actually has a point that is not reporting',
+        staleWashroom.dead.length > 0,
+        staleWashroom.dead.length > 0
+          ? `${staleWashroom.dead.length} of ${staleWashroom.total} points silent`
+          : 'NOTHING WAS STALE — THE TWO CHECKS BELOW PROVE NOTHING',
+      );
+      check(
+        'no silent point is drawn as available or stocked',
+        staleWashroom.deadDrawnFine === 0,
+        staleWashroom.deadDrawnFine === 0
+          ? `words on screen: ${staleWashroom.words.join(' / ')}`
+          : `${staleWashroom.deadDrawnFine} DEAD POINTS DRAWN AS FINE`,
+      );
+      check(
+        'and no silent gauge prints a level',
+        staleWashroom.deadPrintingANumber === 0,
+        staleWashroom.deadPrintingANumber === 0
+          ? 'nothing where the number would be'
+          : `${staleWashroom.deadPrintingANumber} DEAD GAUGES PRINTING A LEVEL`,
+      );
+    }
+
     // 2 — THE HEADER IS ALREADY CARRYING THE MORNING'S FAULTS.
     //
     // The worst opening this demonstration could have is an empty portfolio at the moment

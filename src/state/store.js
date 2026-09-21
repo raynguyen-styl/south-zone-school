@@ -26,6 +26,7 @@ import {
   deviceThing, facilityThing, rollUpFacility, rollUpRoom, roomThing, STALE, STATUS_ORDER,
 } from '../data/twin.js';
 import { bookingStateOf } from '../data/timetable.js';
+import { cubicleStates, dispenserLevels } from '../data/washroom.js';
 import { createAlarms } from './alarms.js';
 import { createWorkOrders, isOpen } from './workOrders.js';
 import {
@@ -184,6 +185,29 @@ function severityOfReading(device, reading, at) {
     if (STATUS_ORDER.indexOf(c.severity) > STATUS_ORDER.indexOf(worst)) worst = c.severity;
   }
   return worst;
+}
+
+/**
+ * The individual points behind a device that reports more than one.
+ *
+ * Two of the twelve pilot sensor types are multi-point controllers: a washroom's cubicle
+ * sensor speaks for every cubicle, and its consumable gauge speaks for every dispenser.
+ * Build Brief §13 asks for both at a glance, so the points have to reach a view — and
+ * they reach it DERIVED IN THE DATA LAYER rather than unpacked in whichever view draws
+ * them first, which is what keeps `src/data/` the one directory a reviewer has to read to
+ * know what is synthetic.
+ *
+ * Returns an empty object for every other type, so spreading it costs nothing and no
+ * caller has to know the list.
+ *
+ * @param {object} device the registry device
+ * @param {Record<string, number>|null} reading its reading, or null if it is silent
+ * @returns {object} the points, or nothing
+ */
+function pointsOf(device, reading) {
+  if (device.type === 'cubicle-occupancy') return { cubicles: cubicleStates(device, reading) };
+  if (device.type === 'consumable-level') return { dispensers: dispenserLevels(device, reading) };
+  return {};
 }
 
 /**
@@ -537,6 +561,13 @@ export function createStore({ engine }) {
               missed,
               conditions: mine,
               window: [],
+              // **THE POINTS SURVIVE THE SILENCE, AND EVERY ONE OF THEM SAYS SO.** A
+              // multi-point controller that has gone quiet still has its cubicles and its
+              // dispensers; what it has lost is any knowledge of them. Dropping them from
+              // the row would let a washroom quietly disappear from the cluster, which is
+              // the DoD 3 failure wearing a different hat — absence rendered as nothing
+              // to see rather than as a zero.
+              ...pointsOf(d, null),
             };
           }
 
@@ -556,6 +587,7 @@ export function createStore({ engine }) {
                 : stateSeverity(d.type, discrete),
               conditions: mine,
               window: [],
+              ...pointsOf(d, reading),
             };
           }
 
@@ -590,6 +622,7 @@ export function createStore({ engine }) {
               offset > 0 ? state.history.slice(0, state.history.length - offset) : state.history,
               headline ? headline.metric : null,
             ),
+            ...pointsOf(d, reading),
           };
         });
 
