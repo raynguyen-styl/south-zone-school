@@ -225,49 +225,150 @@ test('the quiet state says so in words, not as an empty strip', () => {
   }
 });
 
-test('overflow states its count and never hides a condition', () => {
+/**
+ * **THE COUNTS ARE THE CONTROL, AND NOTHING IS SAMPLED ANY MORE.**
+ *
+ * This test used to assert three chips beside a `+8 more`. The strip is gone: it spent
+ * 76px on every rail to show three of eleven, when seeing the other eight cost the same
+ * click a header control costs. What survives is the property the chips were never the
+ * point of — the surface knows about eleven conditions and mentions all eleven.
+ */
+test('the counts are the control, and every condition is behind it', () => {
   const dom = installDom();
   try {
     const mount = globalThis.document.createElement('div');
-    const band = createAlertBand(mount, {});
+    const drawer = globalThis.document.createElement('aside');
+    drawer.id = 'conditions-drawer';
+    drawer.hidden = true;
+    const band = createAlertBand(mount, { drawer });
     band.update(Array.from({ length: 11 }, (_, i) => cond({
       id: `c${String(i).padStart(2, '0')}`,
       kind: 'security',
     })));
 
     assert.equal(mount.dataset.state, 'active');
-    assert.equal(byClass(mount, 'alert-chip').length, 3, 'three chips fit');
+    assert.equal(drawer.hidden, true, 'the drawer starts shut');
 
     const more = byClass(mount, 'alert-band__more')[0];
-    assert.ok(more, 'the band must offer the rest');
-    assert.equal(more.textContent, '+8 more');
+    assert.ok(more, 'the counts must be a control');
     assert.equal(more.getAttribute('aria-expanded'), 'false');
+    assert.equal(more.getAttribute('aria-controls'), 'conditions-drawer');
 
-    // The one failure an alert surface cannot have is knowing about a condition and not
-    // mentioning it.
+    // THE COUNTS ARE COMPLETE, WHICH IS WHY THEY EARN THE PERMANENT SPACE. No elision,
+    // no "and more" — unlike any sample of chips, which could never say so.
+    assert.match(textOf(mount), /11 ACTIVE/);
+    assert.match(textOf(mount), /11 UNACKNOWLEDGED/);
+
+    // THE ONE FAILURE AN ALERT SURFACE CANNOT HAVE is knowing about a condition and not
+    // mentioning it. All eleven are one activation away, and the count says eleven.
     more.dispatch('click');
-    assert.equal(byClass(mount, 'alert-chip').length, 11);
-    assert.equal(byClass(mount, 'alert-band__more')[0].textContent, 'Show fewer');
+    assert.equal(drawer.hidden, false, 'the drawer opens');
+    assert.equal(byClass(drawer, 'alert-drawer__item').length, 11, 'all eleven are listed');
+    assert.equal(byClass(mount, 'alert-band__more')[0].getAttribute('aria-expanded'), 'true');
+
+    // A keyboard user who pressed the trigger has nowhere to be but inside the thing it
+    // opened, so opening moves focus there.
+    assert.equal(drawer.querySelector('.alert-drawer__close').focused, true);
+
+    // DoD 5 does not stop at the header: every row states its severity as a word.
+    const words = byClass(drawer, 'alert-drawer__severity').map((n) => n.textContent);
+    assert.equal(words.length, 11);
+    assert.ok(words.every((w) => /^(CRITICAL|WARNING|NORMAL|STALE)$/.test(w)), words.join());
+
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+    assert.equal(drawer.hidden, true, 'and it closes the way it opened');
+    // AND FOCUS COMES BACK TO THE CONTROL THAT NOW EXISTS. Closing repaints the control,
+    // so the trigger is a new element; focusing the old one strands a keyboard user.
+    const reopened = byClass(mount, 'alert-band__more')[0];
+    assert.equal(reopened.getAttribute('aria-expanded'), 'false');
+    assert.equal(reopened.focused, true, 'focus returns to the repainted trigger');
   } finally {
     dom.restore();
   }
 });
 
-test('every chip states its severity as a word', () => {
+/**
+ * There is no "fits on the band" any more — there is no band, and the counts never
+ * elide. The property left is the one that always mattered: when nothing is wrong there
+ * is nothing to open, so the drawer shuts itself and its control goes away rather than
+ * sitting there offering an empty list.
+ */
+test('the drawer shuts itself, and its control goes, once nothing is wrong', () => {
   const dom = installDom();
   try {
     const mount = globalThis.document.createElement('div');
-    const band = createAlertBand(mount, {});
+    const drawer = globalThis.document.createElement('aside');
+    drawer.hidden = true;
+    const band = createAlertBand(mount, { drawer });
+    band.update(Array.from({ length: 6 }, (_, i) => cond({ id: `c${i}`, kind: 'security' })));
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+    assert.equal(drawer.hidden, false);
+
+    band.update([]);
+    assert.equal(drawer.hidden, true);
+    assert.equal(byClass(mount, 'alert-band__more').length, 0);
+    // And the quiet state says so positively, in words, rather than leaving a gap.
+    assert.match(textOf(mount), /within thresholds/i);
+    assert.match(textOf(mount), /stale/i, 'silence is reported positively too — DoD 3');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('activating a drawer row navigates to it and closes the drawer', () => {
+  const dom = installDom();
+  try {
+    const mount = globalThis.document.createElement('div');
+    const drawer = globalThis.document.createElement('aside');
+    drawer.hidden = true;
+    /** @type {string[]} */
+    const opened = [];
+    const band = createAlertBand(mount, { drawer, onActivate: (c) => opened.push(c.id) });
+    band.update(Array.from({ length: 11 }, (_, i) => cond({
+      id: `c${String(i).padStart(2, '0')}`,
+      kind: 'security',
+    })));
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+
+    byClass(drawer, 'alert-drawer__item')[4].dispatch('click');
+
+    // A drawer left open over the campus it just opened is a panel covering the answer it
+    // was asked for. And navigating is not acknowledging — the condition is untouched.
+    assert.equal(opened.length, 1);
+    assert.equal(drawer.hidden, true);
+    // The control is back to its shut state, still stating the full count.
+    assert.equal(byClass(mount, 'alert-band__more')[0].getAttribute('aria-expanded'), 'false');
+    assert.match(textOf(mount), /11 ACTIVE/);
+  } finally {
+    dom.restore();
+  }
+});
+
+/**
+ * DoD 5 followed the conditions into the drawer. The chips this used to check are gone
+ * with the strip, but the rule is unchanged: colour is decoration applied on top of the
+ * word, never the signal itself, and STALE is not a shade of WARNING.
+ */
+test('every condition states its severity as a word', () => {
+  const dom = installDom();
+  try {
+    const mount = globalThis.document.createElement('div');
+    const drawer = globalThis.document.createElement('aside');
+    drawer.hidden = true;
+    const band = createAlertBand(mount, { drawer });
     band.update([
       cond({ id: 'a', severity: 'CRITICAL', kind: 'air-hazard' }),
       cond({ id: 'b', severity: 'WARNING' }),
       cond({ id: 'c', severity: 'CRITICAL', stale: true, kind: 'sensor-stale' }),
     ]);
-    const words = byClass(mount, 'alert-chip__severity').map((n) => n.textContent);
-    // DoD 5: colour is decoration applied on top of the word, never the signal itself.
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+
+    const words = byClass(drawer, 'alert-drawer__severity').map((n) => n.textContent);
     assert.deepEqual(words, ['CRITICAL', 'STALE', 'WARNING']);
     // STALE is not a shade of WARNING — it is an absence of information.
     assert.ok(words.includes('STALE'));
+    // And the header counts it separately for the same reason.
+    assert.match(textOf(mount), /1 STALE/);
   } finally {
     dom.restore();
   }
@@ -287,28 +388,28 @@ test('the active and unacknowledged counts are always on screen', () => {
   }
 });
 
-test('activating a chip reports the condition, not an index', () => {
+test('activating a condition reports the condition, not an index', () => {
   const dom = installDom();
   try {
     const mount = globalThis.document.createElement('div');
+    const drawer = globalThis.document.createElement('aside');
+    drawer.hidden = true;
     /** @type {object[]} */
     const opened = [];
-    const band = createAlertBand(mount, { onActivate: (c) => opened.push(c) });
+    const band = createAlertBand(mount, { drawer, onActivate: (c) => opened.push(c) });
     band.update([cond({ id: 'leak', kind: 'water-leak' })]);
-    byClass(mount, 'alert-chip')[0].dispatch('click');
+    byClass(mount, 'alert-band__more')[0].dispatch('click');
+    byClass(drawer, 'alert-drawer__item')[0].dispatch('click');
     assert.equal(opened.length, 1);
-    // A chip names its campus and its location so it can navigate there.
+    // A row carries the condition itself, so the view it opens can name the campus and
+    // the room rather than looking an index back up against a list that has since moved.
     assert.equal(opened[0].id, 'leak');
     assert.equal(opened[0].schoolName, 'Gan Eng Seng School');
-    assert.ok(opened[0].location.length > 0);
+    assert.ok(opened[0].location, 'the condition arrived whole, not as a position');
   } finally {
     dom.restore();
   }
 });
-
-// ---------------------------------------------------------------------------
-// Routing, clock and configuration — tasks 2.4, 5.1 to 5.4
-// ---------------------------------------------------------------------------
 
 test('a valid ?section opens anywhere; anything else opens the portfolio', () => {
   assert.equal(resolveSection('dispatch'), 'dispatch');

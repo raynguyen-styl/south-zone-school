@@ -20,6 +20,7 @@
  */
 
 import { createSparkline } from './sparkline.js';
+import { createFootnotes } from './footnote.js';
 import { createWorkOrderPanel } from './workOrderPanel.js';
 import {
   ACTOR_NOTE, priorityLabel, tradeLabel,
@@ -148,6 +149,76 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
 
     row.append(label, value, limit, spark, state);
 
+    // BOOKED AGAINST OCCUPIED, IN WORDS, ON THE ROW THAT CAN ANSWER BOTH HALVES. Build
+    // Brief §5, §8, §9, §13 and §14 all ask for this comparison, and it is the plainest
+    // demonstration the twin makes of why the taxonomy groups by operational decision: a
+    // booking and a headcount come from different domains and say nothing apart.
+    //
+    // A STATE, NEVER A SEVERITY. A room booked and empty is a timetabling observation. It
+    // raises no condition, dispatches nobody, and carries no colour, because a platform
+    // that opened a job every time a class was cancelled would be switched off by lunch.
+    if (d.booking) {
+      const booking = document.createElement('span');
+      booking.className = 'device-row__booking';
+      booking.textContent = d.booking.label;
+      booking.dataset.booking = d.booking.id;
+      const why = document.createElement('span');
+      why.className = 'device-row__booking-note';
+      why.textContent = d.booking.note;
+      row.append(booking, why);
+    }
+
+    // **A MULTI-POINT CONTROLLER SHOWS ITS POINTS WITHOUT BECOMING SIX ROWS.**
+    //
+    // A washroom's cubicle sensor speaks for every cubicle and its gauge for every
+    // dispenser; Build Brief §13 wants that detail visible. Turning one device into six
+    // rows would be the easy way to show it and the wrong one — the device table is a
+    // table of DEVICES, and six rows here would disagree with the device count on the
+    // twin, with the registry, and with the topic list. The points are a strip inside the
+    // one row that owns them.
+    //
+    // A silent controller still lists its points, every one of them saying NO REPORT.
+    // Dropping them would let the detail vanish quietly, which is the DoD 3 failure in
+    // another costume: absence rendered as nothing to look at.
+    const points = d.cubicles ?? d.dispensers ?? null;
+    if (points && points.length > 0) {
+      const strip = document.createElement('ul');
+      strip.className = 'device-row__points';
+      strip.setAttribute(
+        'aria-label',
+        d.cubicles ? 'Cubicles on this controller' : 'Dispensers on this gauge',
+      );
+      for (const pt of points) {
+        const li = document.createElement('li');
+        li.className = 'device-row__point';
+        li.dataset.severity = pt.severity;
+
+        const who = document.createElement('span');
+        who.className = 'device-row__point-name';
+        // A cubicle is a number; a dispenser is a thing. Both read as what a cleaner
+        // would call them rather than as a device id.
+        who.textContent = pt.kind ?? String(pt.index);
+        li.append(who);
+
+        if (pt.level !== undefined) {
+          const lvl = document.createElement('span');
+          lvl.className = 'device-row__point-level mono';
+          lvl.textContent = `${pt.level}%`;
+          li.append(lvl);
+        }
+
+        // THE WORD, ALWAYS. DoD 5 does not stop applying because the element is small.
+        const word = document.createElement('span');
+        word.className = 'device-row__point-word severity__word';
+        word.dataset.severity = pt.severity;
+        word.textContent = pt.word;
+        li.append(word);
+
+        strip.append(li);
+      }
+      row.append(strip);
+    }
+
     // The people-counting sensor states its own method, on screen, unprompted. An
     // estates manager who has to ASK whether we put cameras in a school is an estates
     // manager who already had the objection — and in a school it is the right objection.
@@ -160,7 +231,8 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
 
     row.setAttribute(
       'aria-label',
-      `${d.type.label}. ${value.textContent}. ${reportingPhrase(d)}.`,
+      `${d.type.label}. ${value.textContent}. ${reportingPhrase(d)}.`
+      + `${d.booking ? ` ${d.booking.label}.` : ''}`,
     );
     return row;
   }
@@ -193,13 +265,20 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
     summary.className = 'condition-row__summary';
     summary.textContent = c.summary;
 
-    // WHY THIS IS A CONDITION, cited. An engineer who cannot argue with the number is an
-    // engineer who will not act on it.
-    const basis = document.createElement('span');
-    basis.className = 'condition-row__basis';
-    basis.textContent = c.basis;
+    row.append(word, summary);
 
-    row.append(word, summary, basis);
+    // WHY THIS IS A CONDITION, cited — and no longer printed at 165px per row. An engineer
+    // who cannot argue with the number will not act on it, so the citation stays on this
+    // row; two of these were the largest blocks in the whole application and between them
+    // they were taking 315px of a panel whose job is to show readings.
+    //
+    // ONE PER ROW RATHER THAN ONE PER PANEL, because the basis differs per condition: a
+    // cistern refill band and a permissible-exposure limit are not the same kind of claim
+    // and must not arrive under one label.
+    const basisMount = document.createElement('div');
+    basisMount.className = 'condition-row__basis-mount';
+    row.append(basisMount);
+    createFootnotes(basisMount, { label: 'Basis', notes: [c.basis] });
 
     const actions = document.createElement('div');
     actions.className = 'condition-row__actions';
@@ -390,6 +469,19 @@ export function createRoomPanel(mount, { onAcknowledge, onRaise, onAdvance } = {
         list.className = 'room-panel__conditions';
         for (const c of room.conditions) list.append(conditionRow(c));
         body.append(h, list);
+        // THE READINGS ABOVE MOVED; THIS LIST DID NOT. A condition is a breach that has
+        // sustained across reports, and that accumulation exists only at the live
+        // instant — so replaying one would be a claim about the past that nothing held
+        // supports. The panel says which of the two the reader is looking at rather
+        // than leaving them to assume they match.
+        if (room.conditionsAreLive) {
+          const said = document.createElement('p');
+          said.className = 'room-panel__note';
+          said.textContent = 'These are the conditions NOW, not at the report being '
+            + 'replayed. Readings can be replayed; an alarm that has to hold across '
+            + 'reports cannot be reconstructed from one.';
+          body.append(said);
+        }
       }
 
       const h2 = document.createElement('p');

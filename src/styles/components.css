@@ -10,6 +10,22 @@
  * STALE IS NOT A SHADE OF WARNING. A warning is a measurement outside a threshold; stale
  * is the absence of a measurement. They get different hues and different words because
  * conflating them is how a dead sensor gets read as a healthy one.
+ *
+ * **EVERY TRANSITION IN THIS FILE IS DECLARED ON `:hover`, NEVER ON THE RESTING RULE, AND
+ * THAT IS NOT A STYLE PREFERENCE.**
+ *
+ * Almost every property worth easing here — a background, a border, a text colour — is
+ * also a property that CHANGES WHEN THE THEME DOES. Put the transition on the resting rule
+ * and pressing `T` no longer switches the theme, it cross-fades it: the surfaces, the type
+ * and the map snap over, and a dozen chips, rows and buttons arrive 120ms later. That was
+ * measured, on the one gesture the pitch depends on having in reserve for a bad projector.
+ *
+ * On `:hover`, the rule only exists while the pointer is on the element, so the fade is
+ * only ever the fade the pointer asked for. Leaving snaps back, which is the right trade
+ * on a control surface: the affordance may take a moment to arrive, the reading may not.
+ *
+ * `stroke-width` on a floor-plan room is the one exception, and it is one because it is
+ * the one animated property that is the same in both themes.
  */
 
 /* --- brand ---------------------------------------------------------------- */
@@ -25,6 +41,7 @@
   font-weight: var(--weight-semibold);
   font-size: var(--text-lg);
   letter-spacing: 0.08em;
+  line-height: var(--leading-tight);
 }
 
 .brand__product {
@@ -49,6 +66,16 @@
 .rail__item:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* A PRESS THAT LOOKS LIKE A PRESS. One pixel down, and only while the pointer is held —
+   on a borrowed laptop with an unfamiliar trackpad, a presenter needs to know the click
+   landed before the view has finished changing. */
+.rail__item:active {
+  transform: translateY(1px);
 }
 
 /*
@@ -82,45 +109,116 @@
   line-height: var(--leading-tight);
 }
 
-/* --- alert band ----------------------------------------------------------- */
+/* --- conditions, in the header ----------------------------------------------
+ *
+ * **THIS WAS A 76px STRIP ACROSS THE TOP OF EVERY RAIL AND IT IS NOW ONE CONTROL.**
+ *
+ * The strip held these same counts, a sample of three condition chips, and a `+N more`.
+ * Reaching the other twenty-one cost one click — exactly what this control costs — so
+ * `--band-h` was being spent on all five rails, permanently, to save nothing. On a 720p
+ * projector that height decided whether the ranked list ended above or below the fold.
+ *
+ * WHAT MOVED IS THE PART THAT WAS COMPLETE. "24 ACTIVE · 24 UNACKNOWLEDGED · 1 STALE"
+ * elides nothing, which is why it earns space that is never reclaimed. Three chips out of
+ * twenty-four never could.
+ *
+ * It is shaped like `.theme-toggle` on purpose: same height, same border, same radius,
+ * same surface. They are the header's two controls and they should read as a pair rather
+ * than as a control beside a decorated label.
+ */
 
-.alert-band {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-band);
-  border-bottom: 1px solid var(--band-edge);
-  box-shadow: var(--shadow-band);
-  overflow: hidden;
-}
-
-/* Expanded, the band scrolls internally. It never pushes the view down. */
-.alert-band[data-state='active'] {
-  overflow-y: auto;
-}
-
-.alert-band__quiet {
-  align-self: center;
-  margin: auto 0;
-  color: var(--status-ok);
-  font-size: var(--text-sm);
-}
-
-.alert-band__head {
+/* The mount, which is present in both states — quiet renders a sentence into it, active
+   renders the button. `flex: none` so the zone line gives up width first. */
+.header__conditions {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  flex: none;
+  min-width: 0;
+}
+
+/* Nothing is wrong, said positively and in words. An empty space is indistinguishable
+   from a failure to render, and a reader cannot tell "all clear" from "did not load". */
+.header__conditions[data-state='quiet'] .alert-band__quiet {
+  margin: 0;
+  color: var(--status-ok);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+/* THE CAVEAT SITS BESIDE THE NUMBERS IT QUALIFIES, and outside the button, because it is
+ * read rather than pressed. Warning-hued: a caveat the reader skips is a caveat that
+ * failed, and an unqualified count beside a scrubbed twin reads as one moment and is two.
+ */
+.alert-band__replaying {
+  color: var(--status-warn);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex: none;
+}
+
+.alert-band__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-h);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
-  flex: none;
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/*
+ * THE HOVER MOVES THE EDGE, NOT THE FILL — unlike `.theme-toggle`, which swaps to
+ * `--surface-hover`. The three words inside this control are severity-coloured and that
+ * colour is carrying meaning, so every background it can sit on is a background those
+ * four hues have to clear at AA. Holding the surface fixed keeps the audited pairings
+ * the only ones that exist, and a colour-blind reader loses nothing either way because
+ * the severity is a word before it is a hue.
+ */
+.alert-band__more:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  transition:
+    border-color var(--motion-quick) var(--motion-ease),
+    box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+.alert-band__more:active {
+  transform: translateY(1px);
+}
+
+/* WHILE THE DRAWER IS SHOWING, THE CONTROL THAT OPENED IT LOOKS HELD DOWN. A toggle whose
+   only state is a chevron is a toggle a presenter presses twice. */
+.header__conditions[data-drawer-open='true'] .alert-band__more {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Each count keeps its word — DoD 5 — and each keeps its own hue, so the eye finds STALE
+   without reading the row. Hairline rules rather than middots: three numerals and three
+   words in one control need separating more than they need punctuating. */
+.alert-band__count,
+.alert-band__unack,
+.alert-band__stale {
+  padding-inline-end: var(--space-2);
+  border-inline-end: 1px solid var(--border-subtle);
 }
 
 .alert-band__count {
   color: var(--status-alarm);
-  font-weight: var(--weight-semibold);
 }
 
 .alert-band__unack {
@@ -131,51 +229,300 @@
   color: var(--status-stale);
 }
 
-.alert-band__more {
-  margin-inline-start: auto;
-  color: var(--accent);
-  font-size: var(--text-2xs);
-  text-decoration: underline;
+/* The chevron closes the row, so whichever count is last loses its rule. It takes its
+   geometry from `.chevron`; all that is left here is its place in the row. */
+.alert-band__chevron {
+  margin-inline-start: var(--space-1);
+  padding-inline-end: 0;
+  border-inline-end: 0;
+  color: var(--text-tertiary);
 }
 
-/* ONE ROW, ALWAYS, UNTIL THE READER ASKS FOR MORE.
+.alert-band__more > :nth-last-child(2) {
+  padding-inline-end: 0;
+  border-inline-end: 0;
+}
+
+
+/* --- the conditions drawer --------------------------------------------------
  *
- * The band's height is a grid row of a fixed size, so chips that wrap onto a second line
- * are simply cut off — and because the band is ordered worst-first, the chip being cut in
- * half was the STALE one. That is the single most important chip in this pitch.
+ * Its position and its elevation are in layout.css, because a region that spans two grid
+ * rows is the grid's business. What is here is what it is made of.
  *
- * So collapsed, the chips share the width and the summary ellipsises; expanded, they wrap
- * and the band scrolls internally. Neither state can push the view down. */
-.alert-band__chips {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: nowrap;
+ * **A COLUMN OF ROWS, NOT A FIELD OF CHIPS.** The band's chips are pills: severity tint
+ * carried the whole way round, sized to be recognised in peripheral vision three at a
+ * time. Forty-nine of those tile into a quilt with no reading order. A row puts the
+ * severity word in a fixed first column so the eye runs straight down it, states the
+ * campus and room on the line beside it, and gives the reading its own line beneath —
+ * which is also the only arrangement in which a long summary neither truncates nor
+ * shoves the severity word off the left edge.
+ */
+
+.alert-drawer__head {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+}
+
+.alert-drawer__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+
+/* The head's own replay caveat wraps to its own line rather than fighting the counts. */
+.alert-drawer__head .alert-band__replaying {
+  grid-column: 1 / -1;
+}
+
+.alert-drawer__close {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.alert-drawer__close:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+.alert-drawer__close:active {
+  transform: translateY(1px);
+}
+
+.alert-drawer__list {
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.alert-band[data-expanded='true'] .alert-band__chips {
-  flex-wrap: wrap;
+.alert-drawer__row + .alert-drawer__row {
+  border-top: 1px solid var(--border-subtle);
 }
 
-.alert-band__chips > .alert-chip {
-  /* Equal shares of the row, and allowed to shrink below their content width — without
-   * min-width:0 a flex item refuses to go under its longest word and overflows instead. */
-  flex: 1 1 0;
-  min-width: 0;
+.alert-drawer__item {
+  display: grid;
+  /* A FIXED FIRST COLUMN, WIDE ENOUGH FOR THE LONGEST WORD. `UNACKNOWLEDGED` never lands
+     here but `CRITICAL` does, and a severity column that reflows per row is a column the
+     eye cannot run down — which is the entire reason this is a list and not a quilt. */
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  /* RECTANGULAR, BECAUSE THE ALTERNATIVE IS NOT A LAYOUT AT ALL. An L-shaped area makes
+     the whole `grid-template-areas` declaration invalid, every child falls back to auto
+     placement, and the rows paint on top of each other — which is precisely what they did
+     the first time this was written. */
+  grid-template-areas:
+    'severity where ack'
+    'severity what  what';
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
 }
 
-.alert-band[data-expanded='true'] .alert-band__chips > .alert-chip {
-  flex: 0 1 auto;
+.alert-drawer__item:hover {
+  background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
+}
+
+.alert-drawer__item:active {
+  transform: translateY(1px);
+}
+
+/* Inward, like every other full-width row in a scroller: the list clips, so a ring drawn
+   outside the row loses its inline edges. */
+.alert-drawer__item:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+/* THE SEVERITY BAR ON THE LEADING EDGE IS A SHAPE, NOT A TINT. Three pixels of colour a
+   projector may wash out, against a word that says the same thing and cannot be. DoD 5. */
+.alert-drawer__item[data-severity='CRITICAL'] {
+  box-shadow: inset 3px 0 0 var(--status-alarm);
+}
+
+.alert-drawer__item[data-severity='WARNING'] {
+  box-shadow: inset 3px 0 0 var(--status-warn);
+}
+
+.alert-drawer__item[data-stale='true'] {
+  box-shadow: inset 3px 0 0 var(--status-stale);
+}
+
+.alert-drawer__severity {
+  grid-area: severity;
+  justify-self: start;
+}
+
+.alert-drawer__item[data-severity='CRITICAL'] .alert-drawer__severity {
+  color: var(--status-alarm);
+}
+
+.alert-drawer__item[data-severity='WARNING'] .alert-drawer__severity {
+  color: var(--status-warn);
+}
+
+.alert-drawer__item[data-severity='NORMAL'] .alert-drawer__severity {
+  color: var(--status-ok);
+}
+
+/* STALE OVERRIDES THE SEVERITY IT ARRIVED WITH, because an absence of information is not
+   a degraded reading. Last, so it wins on equal specificity. */
+.alert-drawer__item[data-stale='true'] .alert-drawer__severity {
+  color: var(--status-stale);
+}
+
+.alert-drawer__where {
+  grid-area: where;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+  color: var(--text-primary);
+}
+
+.alert-drawer__what {
+  grid-area: what;
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  color: var(--text-secondary);
+}
+
+/* PASSED OVER DELIBERATELY WHEN THE DISCLOSURES CAME OFF THE FLOOR. This is a STATE
+   badge on a drawer row, not a statement of provenance: it says somebody has seen the
+   alarm, which is a status, and statuses belong with the labels. Promoting it would
+   have made "acknowledged" louder than the condition it qualifies. */
+.alert-drawer__ack {
+  grid-area: ack;
+  align-self: baseline;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  color: var(--text-tertiary);
+}
+
+/* --- the theme control ------------------------------------------------------
+ *
+ * In the header, at the end of the row, stating the choice in words. Three choices and one
+ * of them is "whatever the machine says", so there is nothing here a two-state switch
+ * could have carried.
+ *
+ * It no longer pushes itself to the end with an auto margin: the conditions control is
+ * now its neighbour, and two auto margins would have split the slack between them and
+ * stranded the counts in the middle of the row. The zone line takes the slack instead.
+ */
+
+.theme-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-h);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-label);
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+.theme-toggle:active {
+  transform: translateY(1px);
+}
+
+/* The glyph is a half-filled disc: contrast itself, rather than a sun standing in for one
+   of three choices it cannot name. Optically a shade small beside the label's caps. */
+.theme-toggle__glyph {
+  font-size: var(--text-sm);
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.theme-toggle__label {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- the chevron -----------------------------------------------------------
+ *
+ * ONE SHAPE, USED BY EVERY CONTROL THAT OPENS SOMETHING: the conditions control in the
+ * header, the basis disclosure, and the select. It was three text glyphs with three
+ * different nudges; the reasoning for drawing it instead is beside the tokens.
+ *
+ * The polygon's points touch 0% and 100% on both axes, so the INK'S BOUNDING BOX IS THE
+ * ELEMENT'S BOX. That is the whole trick: a flex parent's `align-items: center` then
+ * centres the mark the reader sees, with no nudge to tune and nothing to re-tune when
+ * the font underneath `system-ui` changes from one machine to the next.
+ */
+.chevron {
+  flex: none;
+  width: var(--chevron-w);
+  height: var(--chevron-h);
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    50% calc(100% - var(--chevron-ink)),
+    100% 0,
+    100% var(--chevron-ink),
+    50% 100%,
+    0 var(--chevron-ink)
+  );
+}
+
+/* Up is the same shape flipped, not a second glyph with metrics of its own. That is why
+   the two states now sit at the same height as each other — which the pair of them
+   visibly did not, before. */
+.chevron--up {
+  transform: scaleY(-1);
 }
 
 /* --- severity, everywhere --------------------------------------------------
  *
- * The same four treatments are used by the band's chips, the portfolio's rows, the
- * campus pins and the housekeeping cards. Defined once so a CRITICAL in one view cannot
- * be a different red from a CRITICAL in another.
+ * The same four treatments are used by the portfolio's rows, the campus pins, the
+ * housekeeping cards and the conditions drawer. Defined once so a CRITICAL in one view
+ * cannot be a different red from a CRITICAL in another.
+ *
+ * The band's chips used to be the fifth caller and had a parallel `.alert-chip` half of
+ * every rule here. The chips went with the strip; so did their hundred lines.
  */
 
-.alert-chip,
 .severity {
   display: inline-flex;
   align-items: center;
@@ -189,26 +536,22 @@
   max-width: 100%;
 }
 
-.alert-chip[data-severity='CRITICAL'],
 .severity[data-severity='CRITICAL'] {
   background: var(--status-alarm-bg);
   border-color: var(--status-alarm);
 }
 
-.alert-chip[data-severity='WARNING'],
 .severity[data-severity='WARNING'] {
   background: var(--status-warn-bg);
   border-color: var(--status-warn);
 }
 
-.alert-chip[data-severity='NORMAL'],
 .severity[data-severity='NORMAL'] {
   background: var(--status-ok-bg);
   border-color: var(--status-ok);
 }
 
 /* Stale overrides severity, because the severity is not known. */
-.alert-chip[data-stale='true'],
 .severity[data-stale='true'] {
   background: var(--status-stale-bg);
   border-color: var(--status-stale);
@@ -216,7 +559,6 @@
   border-style: dashed;
 }
 
-.alert-chip__severity,
 .severity__word {
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
@@ -225,54 +567,36 @@
   flex: none;
 }
 
-.alert-chip[data-severity='CRITICAL'] .alert-chip__severity,
 .severity[data-severity='CRITICAL'] .severity__word {
   color: var(--status-alarm);
 }
 
-.alert-chip[data-severity='WARNING'] .alert-chip__severity,
 .severity[data-severity='WARNING'] .severity__word {
   color: var(--status-warn);
 }
 
-.alert-chip[data-severity='NORMAL'] .alert-chip__severity,
 .severity[data-severity='NORMAL'] .severity__word {
   color: var(--status-ok);
 }
 
-.alert-chip[data-stale='true'] .alert-chip__severity,
 .severity[data-stale='true'] .severity__word {
   color: var(--status-stale);
 }
 
-.alert-chip__where {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.alert-chip__what {
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Acknowledged is not cleared. The chip stays; it stops being unread. */
-.alert-chip__ack {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--text-tertiary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-1);
-  flex: none;
-}
-
 /* --- cards and tables ------------------------------------------------------ */
 
+/*
+ * **A HAIRLINE OF ELEVATION, NOT A DROP SHADOW.**
+ *
+ * Every panel on these screens was a 1px border and nothing else, which on the dark theme
+ * puts a card one value away from the page it sits on and leaves the eye to find the edge.
+ * The lift is `--shadow-sm` — tinted with the theme's own ink, one pixel of offset, no blur
+ * worth the name. It says "this is a surface" without pretending anything is floating.
+ */
 .card {
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
   border-radius: var(--radius-lg);
   padding: var(--space-4);
 }
@@ -326,15 +650,61 @@
   font-size: var(--text-sm);
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background: var(--surface-hover);
+  border-color: var(--accent);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
 }
 
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/*
+ * A DISABLED BUTTON HAS TO LOOK DISABLED, and this one did not.
+ *
+ * `Live` on the campus twin is `disabled` whenever the twin is already live — which is
+ * every moment of the demo except the twenty seconds somebody is scrubbing. It rendered
+ * at full opacity, kept `cursor: pointer`, and lit up on hover: a dead control that
+ * invited the press it would ignore. The same treatment the `.btn` family already used,
+ * so the two button systems state the same thing the same way.
+ *
+ * `Whole estate` on savings used to state it a third way — 0.5 and `not-allowed` — and
+ * its own rule is gone, because one fact should not have three appearances.
+ */
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/*
+ * **THE HOVER RULE ABOVE USED TO WIN THIS ARGUMENT, AND THE RESULT WAS UNREADABLE.**
+ *
+ * `.button:hover` is two classes; `.button--primary` is one. So hovering a primary
+ * button replaced the accent fill with `--surface-hover` and left the text at
+ * `--accent-contrast` — white on near-white in the light theme, near-black on near-black
+ * in the dark one. Both measure under 1.5:1, and they are the only two buttons in the
+ * product that create a record: `Raise the round` on housekeeping, which opens a job per
+ * stop, and `Add campus` on the portfolio, which onboards campus 49 on stage.
+ *
+ * The fix is to give the primary weight its own hover at equal specificity, brightening
+ * the accent rather than abandoning it — the same gesture `.btn--primary` already makes,
+ * so the two families agree.
+ */
 .button--primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: var(--weight-medium);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  filter: brightness(1.08);
+  transition: filter var(--motion-quick) var(--motion-ease);
 }
 
 /* --- placeholders ----------------------------------------------------------
@@ -366,6 +736,7 @@
 .placeholder__message {
   font-size: var(--text-lg);
   color: var(--text-primary);
+  line-height: var(--leading-tight);
 }
 
 .placeholder--failure .placeholder__message {
@@ -398,30 +769,138 @@
   color: var(--text-secondary);
 }
 
-/*
- * THE DISCLOSURE IS NOT A FIELD AMONG FIELDS.
- *
- * It is tinted, bordered and placed first, because it is the claim that everything to its
- * right qualifies. CLAUDE.md rule 1: anything simulated says so on screen, permanently and
- * without being asked. `qa/disclosure.mjs` fails the build if this string is missing.
- */
-.status-field--disclosure {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--sim-border);
-  border-radius: var(--radius-sm);
-  background: var(--sim-bg);
-  margin-inline-end: auto;
-}
-
-.status-field--disclosure .status-field__value {
-  color: var(--sim-fg);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.02em;
-}
-
 .status-field--theme .status-field__value {
   font-family: var(--font-mono);
   color: var(--text-secondary);
+}
+
+/* --- delivery latency, and the hops it is made of --------------------------
+ *
+ * DoD 1 commits to sensor-to-dashboard under thirty seconds. The figure is on the bar
+ * because rule 1 will not have a claim of that kind behind a control; the DECOMPOSITION
+ * is behind the control, because it is methodology and a status bar is not a document.
+ *
+ * The panel opens UPWARD. The status bar is the last row of the grid, so a panel that
+ * grew downward would leave the viewport, and a presenter would discover that on stage.
+ */
+
+.status-field--delivery {
+  position: relative;
+}
+
+.delivery-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.delivery-trigger:hover {
+  color: var(--text-primary);
+  transition: color var(--motion-quick) var(--motion-ease);
+}
+
+.delivery-trigger:active {
+  transform: translateY(1px);
+}
+
+.delivery-basis {
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-3));
+  inset-inline-start: 0;
+  z-index: var(--z-drawer);
+  width: min(42rem, calc(100vw - var(--space-6) * 2));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.delivery-basis__head {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.delivery-basis__table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.delivery-basis__table th,
+.delivery-basis__table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-align: start;
+  vertical-align: baseline;
+}
+
+.delivery-basis__table thead th {
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.delivery-basis__table tbody th {
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.delivery-basis__budget {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* THE WORD CARRIES THE DISTINCTION, NOT THE TINT. A budget mistaken for a measurement is
+ * the one misreading this table exists to prevent, and a projector that has flattened
+ * two near neighbours would let it happen silently. Same principle as DoD 5. */
+.delivery-basis__kind {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+
+.delivery-basis__row--measured {
+  background: var(--surface-card);
+}
+
+.delivery-basis__row--measured .delivery-basis__kind {
+  color: var(--accent);
+}
+
+/* Prose, so it sits at the prose floor rather than at the label size. A basis nobody can
+ * read from two feet away is a basis nobody reads. */
+.delivery-basis__note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+.delivery-basis__note--total {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
 }
 
 /* --- the portfolio ---------------------------------------------------------
@@ -464,9 +943,11 @@
 }
 
 .portfolio__tally-count {
+  letter-spacing: var(--tracking-figure);
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
+  line-height: var(--leading-tight);
 }
 
 .portfolio__tally-item[data-severity='CRITICAL'] .portfolio__tally-count {
@@ -487,7 +968,9 @@
 
 .portfolio__split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 34%);
+  /* The list is what DoD 6 is about and what somebody reads aloud; at 34% its summaries
+     had 292px and were losing their second half to an ellipsis. */
+  grid-template-columns: minmax(0, 1fr) minmax(420px, 38%);
   gap: var(--space-4);
   min-height: 0;
   flex: 1 1 auto;
@@ -523,18 +1006,95 @@
   width: 100%;
 }
 
+/* WHAT IS UNDER THE POINTER, IN WORDS. The height is held whether or not it is saying
+   anything — a slot that appeared on hover would push the note, the list and everything
+   below it down at the moment the reader is trying to read it. One line, clipped rather
+   than wrapped, because two campus names differ in length and the slot must not reflow. */
+.campus-map__caption {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The words themselves get the reading colour; the empty slot keeps the quiet one, so an
+   idle map does not look like it is telling you something. */
+.campus-map__caption[data-saying='true'] {
+  color: var(--text-primary);
+}
+
 .campus-map__note {
   flex: none;
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   color: var(--text-tertiary);
 }
 
 .campus-map__grid line {
   stroke: var(--border-subtle);
   stroke-width: 1;
+}
+
+/* --- zoom and pan ---------------------------------------------------------- */
+
+/* OVER THE MAP, NOT BESIDE IT. The map pane is already the tightest column on the
+   portfolio rail; a control strip in the flow would take a row of height from the
+   estate on every viewport, to hold three buttons that are used twice in a demo. */
+.campus-map__zoom {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: var(--z-raised);
+  display: flex;
+  gap: 1px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.campus-map__zoom-button {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: none;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  cursor: pointer;
+}
+
+.campus-map__zoom-button:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+.campus-map__zoom-button:active {
+  background: var(--accent-bg);
+  color: var(--text-primary);
+}
+
+.campus-map__zoom-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+/* A DRAG IN PROGRESS SAYS SO. Without this the map looks identical whether the hand is
+   panning it or has caught on a marker, and a presenter cannot tell which. */
+.campus-map[data-panning='true'] .campus-map__svg {
+  cursor: grabbing;
 }
 
 .campus-map__scale line {
@@ -567,7 +1127,7 @@
   fill: var(--surface-card);
   stroke: var(--border-interactive);
   stroke-width: 2;
-  transition: r 120ms ease-out;
+  transition: r var(--motion-quick) var(--motion-ease);
 }
 
 .campus-map__ring {
@@ -622,6 +1182,7 @@
   flex-direction: column;
   min-height: 0;
   background: var(--surface-card);
+  box-shadow: var(--shadow-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -634,7 +1195,7 @@
   border-bottom: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
@@ -676,6 +1237,38 @@
 .portfolio__row[data-highlight='true'] .portfolio__row-button,
 .portfolio__row-button:hover {
   background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
+}
+
+/*
+ * THE PRESS THE RAIL ITEM DOCUMENTS, ON THE ROW THAT LEAVES THE PORTFOLIO FOR A CAMPUS.
+ *
+ * This is the most-clicked control in the seven minutes and it had a hover but no press.
+ * A row that darkens on hover and then does nothing under the finger reads as not having
+ * taken the click, and the presenter clicks again — on a view that is already changing.
+ *
+ * NO TRANSITION HERE, AND THAT IS NOT AN OMISSION. The file header's argument is about
+ * properties that change when the theme does; a transform does not, so it carries no
+ * cross-fade risk. It is also the wrong thing to ease: a press is an answer rather than an
+ * invitation, which is the rule tokens.css states beside `--motion-quick`.
+ */
+.portfolio__row-button:active {
+  transform: translateY(1px);
+}
+
+/*
+ * **THE RING IS DRAWN INSIDE THE ROW, BECAUSE OUTSIDE IT WAS BEING CUT OFF.**
+ *
+ * A row button is exactly as wide as the scroller it sits in, and the scroller clips —
+ * it has to, it is the thing that scrolls. So the default +2px offset put the ring's left
+ * edge 4px outside the clip and the reader saw two horizontal bars where a ring should
+ * be, on the list DoD 6 is about. A negative offset puts the whole ring on screen, which
+ * is the same trick the map's zoom strip already uses. Measured: the ring needed 4px to
+ * the left of a boundary that had 0.
+ */
+.portfolio__row-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 .portfolio__row .severity__word {
@@ -699,13 +1292,25 @@
   text-align: end;
 }
 
+/* **THE SUMMARY WRAPS TO TWO LINES RATHER THAN TRAILING OFF AFTER ONE.** It was one
+ * nowrap line with an ellipsis, and the two rows it truncated were the two that matter
+ * most: the stale sensor lost "reading unknown, not zero" and the burnt lamp lost the
+ * draw that proves it. Both are the half of the sentence that makes the point, and both
+ * are rows a presenter puts a finger on.
+ *
+ * Two lines, clamped — not unbounded — so a long summary cannot push the rest of the
+ * ranking off the screen. The clamp still ellipsises, but after the reason rather than
+ * before it. */
 .portfolio__row-summary {
   grid-area: summary;
   font-size: var(--text-xs);
+  line-height: var(--leading-tight);
   color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* A left edge in the severity colour, so the list is scannable at a glance without the
@@ -755,9 +1360,13 @@
   min-height: 0;
 }
 
+/* BASELINE, NOT TOP. The two sides of this row are set at different sizes — the campus
+   name at --text-lg, the condition and job counts at --text-xs — so aligning their TOP
+   edges left the counts floating four pixels above the name's baseline and reading as a
+   separate, higher row. On a baseline they sit on the same line, which is what they are. */
 .twin__head {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-4);
   flex-wrap: wrap;
@@ -766,9 +1375,10 @@
 
 .twin__name {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   font-weight: var(--weight-semibold);
   color: var(--text-primary);
+  line-height: var(--leading-tight);
 }
 
 .twin__address {
@@ -823,7 +1433,7 @@
   margin: var(--space-2) 0 var(--space-1);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
@@ -852,6 +1462,24 @@
 .twin__floor:hover,
 .twin__domain:hover {
   background: var(--surface-hover);
+  color: var(--text-primary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* The same press, on the two lists that drive the twin. */
+.twin__floor:active,
+.twin__domain:active {
+  transform: translateY(1px);
+}
+
+/* Inside a scroller, and as wide as it — the ring goes inward for the same reason the
+   ranked list's does. */
+.twin__floor:focus-visible,
+.twin__domain:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 /* Active state carries a bar as well as a tint — shape, not only colour. DoD 5. */
@@ -864,9 +1492,293 @@
 
 /* --- the floor plan -------------------------------------------------------- */
 
+/* --- the washroom cluster --------------------------------------------------
+ *
+ * Build Brief §13: every cubicle and every dispenser, for one block, at a glance. It
+ * sits UNDER THE PLAN IN THE SAME COLUMN because it is a view of the same block, and it
+ * is bounded and scrolls inside itself so that a campus with four washrooms on a floor
+ * cannot push the floor plan off the screen.
+ *
+ * Every state carries a word. A cubicle rendered only in amber is unreadable to a
+ * colour-blind reviewer and nearly unreadable on a projector that has flattened amber
+ * and green into each other. DoD 5.
+ */
+
+/* THE COLUMN, WHICH HOLDS ONE SURFACE AT A TIME.
+ *
+ * Measured before this existed: appending the cluster below the plan took the plan from
+ * 399px to 176px, less than half its natural height at a 1000x620 viewBox. The plan is
+ * what a presenter points at. The two surfaces take turns instead. */
+.twin__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  min-width: 0;
+}
+
+.twin__modes {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+.twin__mode {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.twin__mode:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  transition:
+    border-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* THE ACTIVE MODE IS NOT SIGNALLED BY COLOUR ALONE. The fill changes, and so does the
+ * weight and the border — a projector that has flattened two surfaces into one grey
+ * still leaves the heavier label and the brighter edge to read. Same reasoning as DoD 5,
+ * applied to a control rather than to a severity. */
+.twin__mode[data-active='true'] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+/* A block with no instrumented washroom does not offer the mode. A control that leads to
+ * an empty panel is a dead end a presenter walks into on stage. */
+.twin__mode:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.twin__washrooms {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.washrooms__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.washrooms__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.washrooms__scope {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* RULE 1, AT THE PROSE FLOOR. A disclosure nobody can read from the back of a room is a
+ * disclosure that is present and not made. */
+.washrooms__provenance {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  color: var(--text-secondary);
+}
+
+.washrooms__summary {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+/* A block with nothing wrong reads as a sentence, not as a row of zeroes. */
+.washrooms__summary[data-quiet='true'] {
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+}
+
+.washrooms__rooms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.washroom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.washroom__name {
+  align-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  cursor: pointer;
+}
+
+.washroom__name:hover {
+  color: var(--accent);
+  transition: color var(--motion-quick) var(--motion-ease);
+}
+
+.washroom__cubicles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cubicle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 4.5rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.cubicle__index {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.cubicle__word,
+.dispenser__word {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+/* A cubicle nobody is hearing from is drawn as unknown, never as available. Hatched
+ * rather than tinted, so it survives a projector that has flattened the fills. DoD 3. */
+.cubicle[data-state='no-report'] {
+  border-style: dashed;
+  background: none;
+}
+
+.washroom__dispensers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dispenser {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.dispenser__kind {
+  color: var(--text-primary);
+}
+
+.dispenser__level {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.washrooms__basis {
+  margin-top: var(--space-3);
+}
+
+/* The points inside one device row. A strip, not six rows: the device table counts
+ * devices, and six rows here would disagree with the twin's device count, the registry
+ * and the topic list all at once. */
+.device-row__points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  grid-column: 1 / -1;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-row__point {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.device-row__point-name {
+  color: var(--text-primary);
+}
+
+.device-row__point-level {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.device-row__point-word {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+/* **AN AUTHOR `display` BEATS `[hidden]`, AND THAT IS A REAL BUG, NOT A NICETY.**
+ * The UA stylesheet hides `[hidden]` with `display: none`; the rule below re-declares
+ * display, so the hidden plan kept its 240px and the washroom cluster it was swapped for
+ * rendered into 340px of a 623px column and scrolled for no reason. Measured, not
+ * guessed. Anything given a display here has to opt back out of it. */
+.twin__plan[hidden],
+.twin__washrooms[hidden] {
+  display: none;
+}
+
 .twin__plan,
 .floor-plan {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
   min-width: 0;
@@ -889,7 +1801,7 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--border-subtle);
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   color: var(--text-tertiary);
 }
 
@@ -916,6 +1828,7 @@
   fill: var(--surface-card);
   stroke: var(--border-strong);
   stroke-width: 1.5;
+  transition: stroke-width var(--motion-quick) var(--motion-ease);
 }
 
 /* The severity wedge. Hidden by default so 40 quiet rooms carry no ink. */
@@ -935,7 +1848,7 @@
   fill: var(--text-tertiary);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
 }
 
 /* NOT INSTRUMENTED. Hatched, so it survives a projector that has flattened every fill to
@@ -987,8 +1900,86 @@
   fill: var(--status-stale);
 }
 
+/* --- the energy overlay, over the same plan --------------------------------
+ *
+ * Build Brief §13 asks for energy "switchable over the same plan". Same geometry, same
+ * corner wedge, same word — only the answer they carry changes.
+ *
+ * A room with no circuit sensor keeps the `NONE` hatch above, which is the whole reason
+ * the overlay can be honest: painting it at the bottom of the scale would claim it draws
+ * no power. A room whose circuit has gone quiet keeps the `STALE` treatment, for the
+ * same reason.
+ */
+.floor-plan__room[data-state='LOW'] .floor-plan__rect {
+  fill: var(--energy-low-bg);
+  stroke: var(--energy-low);
+}
+
+.floor-plan__room[data-state='LOW'] .floor-plan__mark,
+.floor-plan__room[data-state='LOW'] .floor-plan__word {
+  fill: var(--energy-low);
+}
+
+.floor-plan__room[data-state='TYPICAL'] .floor-plan__rect {
+  fill: var(--energy-typical-bg);
+  stroke: var(--energy-typical);
+}
+
+.floor-plan__room[data-state='TYPICAL'] .floor-plan__mark,
+.floor-plan__room[data-state='TYPICAL'] .floor-plan__word {
+  fill: var(--energy-typical);
+}
+
+.floor-plan__room[data-state='HIGH'] .floor-plan__rect {
+  fill: var(--energy-high-bg);
+  stroke: var(--energy-high);
+  stroke-width: 2.5;
+}
+
+.floor-plan__room[data-state='HIGH'] .floor-plan__mark,
+.floor-plan__room[data-state='HIGH'] .floor-plan__word {
+  fill: var(--energy-high);
+}
+
+/* Coverage first, then what the colours are. Both on the plan, neither behind a
+ * control — rule 1, and the count is what stops a mostly-hatched floor reading as a
+ * broken feature. */
+.floor-plan__overlay-note {
+  flex: none;
+  margin-top: var(--space-2);
+}
+
+.floor-plan__coverage {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.floor-plan__provenance {
+  margin: 0;
+}
+
 .floor-plan__room[data-selected='true'] .floor-plan__rect {
   stroke: var(--accent);
+  stroke-width: 3;
+}
+
+/*
+ * EVERY ROOM ON THIS PLAN OPENS A PANEL, AND NONE OF THEM SAID SO.
+ *
+ * The plan is the centre of the campus twin and its rooms carry `role="button"` and a
+ * pointer cursor — but the cursor was the only thing that changed, and a cursor is not
+ * visible on a projector at the back of a room. The cue is the EDGE getting heavier, not
+ * the fill getting lighter, because the fill is the severity tint: a room that goes pale
+ * under the pointer is a room whose CRITICAL just got quieter. Weight is free here; hue
+ * is spoken for.
+ *
+ * LAST, DELIBERATELY. The per-state rules above set their own stroke widths at the same
+ * specificity, so a hover rule written before them would have done nothing at all on the
+ * critical rooms — the only ones anybody points at.
+ */
+.floor-plan__room:hover .floor-plan__rect {
   stroke-width: 3;
 }
 
@@ -1054,7 +2045,7 @@
   margin: 0 0 var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
@@ -1108,14 +2099,6 @@
   color: var(--text-primary);
 }
 
-/* The citation. An engineer who cannot argue with the number will not act on it. */
-.condition-row__basis {
-  grid-area: basis;
-  font-size: var(--text-2xs);
-  color: var(--text-tertiary);
-  line-height: var(--leading-normal);
-}
-
 .device-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1123,6 +2106,8 @@
     'label     value'
     'limit     spark'
     'reporting reporting'
+    'booking   booking'
+    'bookwhy   bookwhy'
     'privacy   privacy';
   gap: var(--space-1) var(--space-2);
   align-items: baseline;
@@ -1171,7 +2156,7 @@
   grid-area: reporting;
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   color: var(--text-tertiary);
 }
 
@@ -1179,9 +2164,27 @@
   color: var(--status-stale);
 }
 
+/* Booked against occupied, in words. A STATE, NOT A SEVERITY — no traffic-light colour
+ * anywhere in here, because a cancelled class is not a fault and colouring it as one would
+ * teach a reader to ignore the colour that does mean something. */
+.device-row__booking {
+  grid-area: booking;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+}
+
+.device-row__booking-note {
+  grid-area: bookwhy;
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
 .device-row__privacy {
   grid-area: privacy;
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   color: var(--text-secondary);
   border-inline-start: 2px solid var(--border-strong);
   padding-inline-start: var(--space-2);
@@ -1236,6 +2239,13 @@
 .btn:hover:not(:disabled) {
   background: var(--surface-hover);
   border-color: var(--accent);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:focus-visible {
@@ -1255,8 +2265,9 @@
   color: var(--accent-contrast);
 }
 
-.btn--primary:hover {
+.btn--primary:hover:not(:disabled) {
   filter: brightness(1.08);
+  transition: filter var(--motion-quick) var(--motion-ease);
 }
 
 /* --- acknowledging ---------------------------------------------------------- */
@@ -1279,11 +2290,15 @@
 
 /* "ACKNOWLEDGED … still active". The second half is the point: acknowledging is a
    statement that somebody has seen it, not that anything has been fixed. */
+/* PASSED OVER DELIBERATELY WHEN THE DISCLOSURES CAME OFF THE FLOOR. This is a STATE
+   badge on a condition, not a statement of provenance: it says somebody has seen the
+   alarm, which is a status, and statuses belong with the labels. Promoting it would
+   have made "acknowledged" louder than the condition it qualifies. */
 .condition-row__ack {
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   color: var(--text-secondary);
 }
 
@@ -1306,7 +2321,7 @@
   margin: 0 0 var(--space-1);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
@@ -1319,7 +2334,7 @@
 
 .proposal__note {
   margin: 0 0 var(--space-2);
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   color: var(--text-secondary);
   line-height: var(--leading-normal);
 }
@@ -1422,7 +2437,7 @@
 .work-order__from,
 .work-order__scripted {
   margin: var(--space-1) 0 0;
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   color: var(--text-secondary);
   border-inline-start: 2px solid var(--border-strong);
   padding-inline-start: var(--space-2);
@@ -1431,8 +2446,8 @@
 
 .work-order__trail {
   margin: var(--space-1) 0 0;
-  font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-label);
   color: var(--text-tertiary);
 }
 
@@ -1495,8 +2510,24 @@
   height: 100%;
 }
 
+/* **THE ASSUMPTION SITS BESIDE THE FIGURES, NOT UNDER THEM.** It has to be on this card
+ * — a figure that rests on an assumption carries it or gets quoted without it — but
+ * underneath, in a 78ch column on a 1336px screen, it took a third of the card's height
+ * and pushed the route itself into a scroller that hid half the stops. Beside them it is
+ * the same sentence in the space that was already empty, and the visual grouping is
+ * better: the assumption reads as a note on the numbers rather than on the screen. */
+/* BOTTOM-ALIGNED, LIKE SAVINGS. The figures are a value over a label; the assumption is
+   one or two lines of prose. Centred, the assumption's last line fell between the figure's
+   value and its label and belonged to neither. Aligned to the bottom, its last line sits on
+   the figure labels' baseline — and it stays there however the sentence rewraps, which
+   `align-items: center` could not promise. The three figure rails now agree. */
 .dispatch__head {
   flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
   padding: var(--space-4);
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
@@ -1519,6 +2550,7 @@
 }
 
 .dispatch__figure-value {
+  letter-spacing: var(--tracking-figure);
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -1542,7 +2574,9 @@
    screen that keeps the counterfactual honest, so it is set at body size rather than
    tucked away at the smallest step available. */
 .dispatch__assumption {
-  margin: var(--space-3) 0 0;
+  margin: 0;
+  flex: 1 1 46ch;
+  min-width: 0;
   max-width: 78ch;
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
@@ -1575,6 +2609,13 @@
 .dispatch__trade:hover {
   background: var(--surface-hover);
   border-color: var(--border-interactive);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
+}
+
+.dispatch__trade:active {
+  transform: translateY(1px);
 }
 
 .dispatch__trade:focus-visible {
@@ -1603,7 +2644,9 @@
 
 .dispatch__split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 38%);
+  /* The map is a picture of the answer; the route panel IS the answer, and its job
+     summaries were wrapping to three lines at 380px. */
+  grid-template-columns: minmax(0, 1fr) minmax(440px, 42%);
   gap: var(--space-4);
   min-height: 0;
   flex: 1 1 auto;
@@ -1656,7 +2699,7 @@
 
 .dispatch__basis {
   margin: var(--space-2) 0 var(--space-3);
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   line-height: var(--leading-normal);
   color: var(--text-tertiary);
 }
@@ -1676,6 +2719,15 @@
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--border-strong);
   border-radius: var(--radius-md);
+}
+
+/* THE LINK BETWEEN THE MAP AND THE LIST, on the one screen that shows a route. The
+   severity colour on the left border is load-bearing, so the highlight is a background
+   change rather than a border one — it must not overwrite the signal it sits beside. */
+.dispatch-stop[data-highlight='true'],
+.dispatch-stop:hover {
+  background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 
 .dispatch-stop[data-severity='CRITICAL'] {
@@ -1718,7 +2770,7 @@
 .dispatch-stop__state {
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   color: var(--text-tertiary);
 }
 
@@ -1732,7 +2784,7 @@
 
 .dispatch-stop__where {
   margin: var(--space-2) 0 0;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   color: var(--text-secondary);
 }
 
@@ -1766,7 +2818,7 @@
 
 .dispatch-job__id {
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   color: var(--text-tertiary);
 }
 
@@ -1790,7 +2842,7 @@
    screen has to say so rather than leaving a reader to assume it was. DoD 4. */
 .dispatch-job__origin {
   margin: var(--space-1) 0 0;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   color: var(--text-tertiary);
 }
 
@@ -1806,7 +2858,7 @@
   margin: var(--space-4) 0 var(--space-2);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--text-tertiary);
 }
@@ -1858,8 +2910,7 @@
 .dispatch__provenance {
   flex: none;
   margin: 0;
-  max-width: 96ch;
-  font-size: var(--text-2xs);
+  font-size: var(--text-base);
   line-height: var(--leading-normal);
   color: var(--text-tertiary);
 }
@@ -1875,9 +2926,12 @@
   margin-left: auto;
 }
 
+/* --radius-lg, LIKE EVERY OTHER TOP-LEVEL PANEL. This sits directly in the portfolio
+   view, beside the map and the ranked list, and it was the only one of the three with a
+   6px corner while they had 10 — visible the moment it opens, which is on stage. */
 .onboard {
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-raised);
   padding: var(--space-4);
   margin-bottom: var(--space-4);
@@ -1937,15 +2991,53 @@
   color: var(--text-tertiary);
 }
 
+/*
+ * **EVERY FIELD AND EVERY SELECT IN THE PRODUCT IS ONE SHAPE NOW.**
+ *
+ * There were three: the onboarding inputs at `--radius-sm` on a `--border-strong` edge, the
+ * tariff field at `--radius-md` on an interactive one, and the scope select at a third
+ * height again because its padding and its font agreed with neither. A row holding two of
+ * them held two heights, which reads as unfinished whatever else is right about the screen —
+ * and this is the screen a buyer is invited to type into.
+ *
+ * `--border-interactive` on all three, and that is a correctness fix rather than a taste
+ * one: tokens.css says in as many words that a control whose border IS its affordance — "a
+ * text input" is its own example — takes that token, because WCAG 1.4.11 applies to it and
+ * `--border-strong` is a divider that is deliberately not held to 3:1.
+ */
+.onboard__input,
+.savings__rate-input,
+.savings__scope-select {
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+
 .onboard__input {
   font-family: inherit;
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: var(--space-2);
-  min-width: 0;
+  width: 100%;
+}
+
+/* The onboarding selects lose the browser's arrow for the product's own, exactly as the
+   scope control does. */
+select.onboard__input {
+  appearance: none;
+  cursor: pointer;
+  padding-inline-end: calc(var(--space-4) + var(--space-3));
+}
+
+/* A field says it is a field under the pointer as well as under the caret — and all three
+   say it the same way now. */
+.onboard__input:hover:not([data-invalid='true']),
+.savings__rate-input:hover,
+.savings__scope-select:hover {
+  border-color: var(--accent);
+  transition: border-color var(--motion-quick) var(--motion-ease);
 }
 
 .onboard__input:focus-visible {
@@ -2028,7 +3120,7 @@
 .portfolio__row-tag {
   font-size: var(--text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   color: var(--text-tertiary);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -2057,11 +3149,13 @@
   height: 100%;
 }
 
+/* Bottom-aligned for the same reason dispatch and savings are: the action belongs to the
+   figures beside it, and centring it left it floating eleven pixels above their labels. */
 .hk__head {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-6);
   padding: var(--space-4);
   background: var(--surface-card);
@@ -2076,6 +3170,7 @@
 }
 
 .hk__figure-value {
+  letter-spacing: var(--tracking-figure);
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -2121,6 +3216,34 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* **THE ROUND FLOWS DOWN, THEN ACROSS.** A row needs about 380px and was being given
+ * 1336, so eleven of fifteen stops fitted on screen and the rest were in a scroller —
+ * on the one screen whose whole argument is "here is the round, all of it".
+ *
+ * Multi-column, not a two-column grid, and the distinction is the entire reason this
+ * works: a grid fills left-to-right, which would put the second-worst stop at the top of
+ * the right-hand column and break the ranking the list is sorted by. CSS columns fill
+ * DOWNWARDS first, so the worst stop is still at the top left and reading down still
+ * means descending urgency.
+ */
+/* 1400px, MEASURED RATHER THAN CHOSEN. A row needs about 640px before the campus name
+ * starts being truncated, and a name truncated to "Singapore Chinese Girls' Sch…" is a
+ * row a supervisor cannot act on. Two of those plus the gutter is what this threshold
+ * is; below it one column is the honest answer. */
+@media (min-width: 1400px) {
+  .hk__rows {
+    display: block;
+    columns: 2;
+    column-gap: var(--space-5);
+  }
+
+  /* A stop split across a column break is a stop somebody misses. */
+  .hk__row {
+    break-inside: avoid;
+    margin-bottom: var(--space-1);
+  }
 }
 
 .hk__row {
@@ -2177,11 +3300,17 @@
 
 .hk__row-button:hover {
   background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
 }
 
+.hk__row-button:active {
+  transform: translateY(1px);
+}
+
+/* Inward, like the ranked list: the button fills its row and the round scrolls. */
 .hk__row-button:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 .hk__row-what {
@@ -2262,6 +3391,7 @@
 }
 
 .savings__figure-value {
+  letter-spacing: var(--tracking-figure);
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
@@ -2284,6 +3414,86 @@
   grid-column: 1 / -1;
   font-size: var(--text-xs);
   color: var(--text-secondary);
+}
+
+/* **THE SCREEN FITS, AND THE ONLY THING THAT SCROLLS IS THE LIST.** Stacked, this was
+ * 1572px of content in a 710px view — the buyer's own arithmetic two screens below the
+ * fold. Two columns put the evidence and the arithmetic on one screen, and the room list
+ * scrolls inside its own panel so reaching the eleventh room never moves the rate field.
+ *
+ * Below 1200px it stacks again and the page scrolls, which is right: two 400px columns
+ * of prose and numbers is worse than one readable one.
+ */
+.savings__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+@media (min-width: 1200px) {
+  .savings__body {
+    display: grid;
+    align-items: stretch;
+    /* The evidence gets the larger share. The right-hand column is sized by the widest
+       thing in it — the rate sentence — and not by a fraction that happens to look even. */
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 34%);
+    gap: var(--space-4);
+    flex: 1 1 auto;
+  }
+
+  .savings__main,
+  .savings__side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-height: 0;
+  }
+
+  /* THE SIDE COLUMN IS NEVER A SCROLLER. A panel half-visible inside a nested scrollbar
+     is worse than a page that scrolls, because nothing on screen says the rest is there.
+     It sizes to its three panels, and the row is as tall as they need. */
+  .savings__side {
+    overflow: visible;
+  }
+
+  /* Support panels earn less height here than they took when they were the only thing
+     on the row. The sparkline is a shape, not a chart to read values off. */
+  .savings__side .savings__trend .sparkline {
+    height: 64px;
+  }
+}
+
+/* **THE HEIGHT CONDITION IS THE POINT OF THIS SECOND QUERY, NOT A REFINEMENT OF THE
+ * FIRST.** Two columns are a question about width; whether the screen can be pinned so
+ * that only the room list scrolls is a question about HEIGHT. On a 1280x720 projector the
+ * columns still make sense but the panels do not fit, and pinning the page there clipped
+ * the right-hand column against a hidden overflow — a panel cut off with nothing on
+ * screen to say so, which is the one outcome worse than a page that scrolls.
+ *
+ * So: columns from 1200px wide, pinning only when there is also the height for it. Below
+ * that the page scrolls, visibly, and nothing is hidden. */
+@media (min-width: 1200px) and (min-height: 820px) {
+  .savings {
+    overflow: hidden;
+  }
+
+  .savings__main > .savings__panel:first-child {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .savings__main .savings__rooms {
+    overflow-y: auto;
+    min-height: 0;
+  }
+}
+
+/* The two closing disclosures share the full width rather than a reading measure each —
+   they are footnotes being kept visible, not prose being read start to finish, and two
+   400px columns of them wrapped to five lines when they could take two. */
+.savings__footer > * {
+  max-width: none;
 }
 
 .savings__panel {
@@ -2353,11 +3563,20 @@
 
 .savings__room-button:hover {
   background: var(--surface-hover);
+  border-color: var(--border-interactive);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease);
 }
 
+.savings__room-button:active {
+  transform: translateY(1px);
+}
+
+/* Inward: on a tall screen the room list is the only thing that scrolls, and it clips. */
 .savings__room-button:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
 }
 
 .savings__room-watts {
@@ -2379,6 +3598,25 @@
   color: var(--text-secondary);
 }
 
+/*
+ * AN EMPTY LIST LOOKS LIKE A DELIBERATE STATE, NOT A PANEL THAT DID NOT RENDER.
+ *
+ * `.placeholder` already makes this argument for the whole view — empty and failed have
+ * to be tellable apart across a meeting room — and the same argument holds one level
+ * down. The wording was always right; it was set as loose prose where a list had been,
+ * which reads as a panel that gave up rather than one reporting nothing to report.
+ * The dashed edge is the product's existing sign for "nothing here", borrowed rather
+ * than invented, and it costs no new token.
+ */
+.savings__empty,
+.dispatch__empty {
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  line-height: var(--leading-normal);
+}
+
 .savings__util {
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
@@ -2398,13 +3636,7 @@
 
 .savings__rate-input {
   width: 12ch;
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border-interactive);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2419,4 +3651,498 @@
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
   color: var(--text-primary);
+}
+
+/* The scope control, which decides what every figure above the utilisation panel is
+ * counting. It sits ABOVE the figures because a reader who finds it afterwards has
+ * already read the numbers as the estate's — Build Brief §18. */
+.savings__scope {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  /* Pushed to the end of the figures' own row. The row was half empty and the control
+     belongs to the numbers on it. */
+  margin-inline-start: auto;
+}
+
+.savings__scope-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.savings__scope-select {
+  max-width: 44ch;
+  width: 100%;
+  font-family: inherit;
+  cursor: pointer;
+  /* The browser's own arrow goes, so the chevron below can be the one the rest of the
+     product draws. `appearance` is the only way to remove it. */
+  appearance: none;
+  padding-inline-end: calc(var(--space-4) + var(--space-3));
+}
+
+/*
+ * THE SELECT'S CHEVRON, DRAWN RATHER THAN SHIPPED AS AN IMAGE.
+ *
+ * An SVG arrow in a `background-image` would carry a colour no theme could reach and no
+ * audit could measure — a literal, inside a data URI, in the one place the gate cannot
+ * see. That argument still holds and is why this is not one. What changed is that it is
+ * no longer a CHARACTER either: a clipped shape takes its colour from a token exactly as
+ * a character did, and centres without a nudge tuned against one machine's fonts.
+ * The shell is `pointer-events: none` at the mark, so the control is still one target.
+ */
+.select-shell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 44ch;
+  flex: 1 1 auto;
+}
+
+/* In a form column the shell is the field, so it fills the column rather than hugging its
+   content the way the scope control's does on a flex row. */
+.select-shell--block {
+  display: flex;
+  max-width: none;
+}
+
+.select-shell::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  /* ARITHMETICALLY, NOW THAT THE ARITHMETIC IS RIGHT. The shape's ink fills its box, so
+     the true centre is the optical centre and the -65% fudge is gone. */
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-size: var(--text-sm);
+  color: var(--text-tertiary);
+  width: var(--chevron-w);
+  height: var(--chevron-h);
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    50% calc(100% - var(--chevron-ink)),
+    100% 0,
+    100% var(--chevron-ink),
+    50% 100%,
+    0 var(--chevron-ink)
+  );
+}
+
+.savings__scope-select:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* The range, beside the total it qualifies. Full text weight, not a footnote: it is the
+ * sentence that stops one school's figure being read as the zone's. */
+.savings__spread {
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-primary);
+}
+
+/* The booked-against-occupied sentence, under the spread. Body weight, no colour: it
+ * changes who the reader should talk to, not how urgent the figure is. */
+.savings__booked {
+  margin: 0;
+  max-width: 88ch;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.savings__booked:empty {
+  display: none;
+}
+
+/* -------------------------------------------------- notes-strip
+ *
+ * **A DISCLOSURE STRIP, BECAUSE RULE 1 IS NOT NEGOTIABLE AND HEIGHT IS NOT FREE.** Every
+ * screen here carries one or two sentences saying what is simulated and on what
+ * assumption. They must be visible on the screen the number is on — not a tooltip, not a
+ * disclosure widget, not the README. But stacked one above another in an 88ch column on a
+ * 1336px screen they cost four lines of height each, and the list they sit under is the
+ * thing the buyer came to look at.
+ *
+ * Side by side they are the same words, equally visible, in a third of the height. The
+ * horizontal space was empty anyway.
+ */
+/* -------------------------------------------------- the basis disclosure
+ *
+ * ONE LINE COLLAPSED, BOUNDED EXPANDED. Savings was spending 488px — most of a 720p
+ * projector's vertical budget — printing seven paragraphs, three of which said variants of
+ * the same thing, in the space the tariff field and the room list needed. The methodology
+ * is still on the same screen; it is no longer read aloud to everybody who glances at it.
+ *
+ * The simulation claim is NOT in here. It is in the shell footer, on every rail, with no
+ * interaction, and nothing in this block can reach it.
+ */
+/* Inside a condition row, the affordance sits under the summary rather than starting a
+   block of its own — the row is already a grid and a footnote is not a fourth column. */
+/* **THE BASIS SITS IN THE CONTENT COLUMN, LIKE EVERYTHING ELSE IN THE ROW.**
+ *
+ * This was `grid-column: 1 / -1`, which overrode the row's area template and started the
+ * control at column 1 — under the severity word and across the inset stripe. Every other
+ * child of the row is in column 2, so the disclosure was the single element ignoring the
+ * row's structure, and it read as though it had fallen out of the card. Measured: the
+ * trigger began at the card's padding edge while its siblings began 80px further in.
+ *
+ * `basis` is a row of the template already, and nothing else claims it. */
+.condition-row__basis-mount {
+  grid-area: basis;
+  min-width: 0;
+}
+
+.footnote {
+  flex: none;
+  min-width: 0;
+}
+
+/*
+ * **IT LOOKED LIKE A CAPTION SOMEBODY HAD FORGOTTEN TO FINISH, AND IT IS A CONTROL.**
+ *
+ * Borderless grey text with a circled i and a chevron reads as a stray line of prose: the
+ * one affordance on the screen that answers "where did this number come from" was the one
+ * thing on the screen that did not look pressable. It is a chip now — its own sunken
+ * ground, a hairline edge, a real target — which costs a few pixels of height and buys the
+ * only thing this control ever needed, which is for a technical evaluator to notice that
+ * it is there.
+ *
+ * The negative start margin goes with the borderless look. A bordered chip pulled back
+ * under its container's padding hangs off the edge of the panel it sits in; the chip's own
+ * edge is what the eye aligns to now, so that is what lines up.
+ */
+.footnote__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: var(--control-h);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  /* **A GHOST, NOT A WELL.** This was `--surface-sunken` — the darkest surface in the
+   * system, below even the page. A sunken fill is right for an input, which is what the
+   * `<select>`s use it for, and wrong for a button: on a raised card the control read as
+   * a hole punched through the card rather than something resting on it.
+   *
+   * Transparent rather than `--surface-raised`, which is what `.button` uses, for two
+   * reasons. These triggers sit on three different surfaces — the raised condition row,
+   * the card, and the page — and a fixed fill is wrong on at least one of them wherever
+   * it is set. And the disclosure is subordinate to the actions beside it: `Acknowledge`
+   * and `Raise work order` are what the row is for, and a tertiary affordance that
+   * matches them competes with them. The border and the chevron carry the affordance. */
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-align: start;
+  cursor: pointer;
+}
+
+.footnote__trigger:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-interactive);
+  color: var(--text-secondary);
+  transition:
+    background-color var(--motion-quick) var(--motion-ease),
+    border-color var(--motion-quick) var(--motion-ease),
+    color var(--motion-quick) var(--motion-ease);
+}
+
+/* OPEN, IT READS AS OPEN WITHOUT THE READER HAVING TO FIND THE CHEVRON. The panel below is
+   bounded and scrolls, so on a long note the affordance can be off screen while its
+   contents are not — the edge has to carry the state too. */
+.footnote[data-open='true'] .footnote__trigger {
+  border-color: var(--border-interactive);
+  color: var(--text-secondary);
+}
+
+.footnote__trigger:active {
+  transform: translateY(1px);
+}
+
+.footnote__trigger:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* The mark is the only accent on the control, and it is what makes it read as an
+   information affordance rather than a filter or a sort. */
+/*
+ * THE INFORMATION MARK, DRAWN FOR THE SAME REASON THE CHEVRON IS — and a worse one.
+ * `ⓘ` U+24D8 is absent from Segoe UI, so `system-ui` fell through to a symbol face and
+ * the mark was set in a different TYPEFACE from the words beside it. The reasoning is
+ * beside `--mark-size` in tokens.css.
+ *
+ * A ring, a dot and a stem. The two inner parts are positioned as percentages of the
+ * ring's interior, so the proportions hold at any size the label is set at.
+ */
+.footnote__mark {
+  flex: none;
+  position: relative;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border: var(--mark-ring) solid currentColor;
+  border-radius: 50%;
+  color: var(--accent);
+}
+
+/* The tittle. */
+.footnote__mark::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 15%;
+  width: 15%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* The stem, its foot sitting where the letter's would. */
+.footnote__mark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 41%;
+  width: 15%;
+  height: 40%;
+  transform: translateX(-50%);
+  border-radius: var(--mark-ring);
+  background: currentColor;
+}
+
+.footnote__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The only part that moves, so the control a presenter reached for is where they left it.
+   Pushed to the trailing edge. THE NUDGE IS GONE: it existed to compensate for a glyph
+   that sat high in its em box, and there is no glyph now. */
+.footnote__chevron {
+  margin-inline-start: auto;
+}
+
+/* BOUNDED AND SCROLLING, RATHER THAN GROWING TO FIT. Five unbounded paragraphs one click
+   later is the same defect, delayed. A viewport fraction rather than a pixel count, the
+   same as the alert band's expanded cap, because what must not be swallowed is the
+   evidence below it — and that is measured in screens, not in pixels. */
+.footnote__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: var(--footnote-h-expanded);
+  overflow-y: auto;
+  margin-block-start: var(--space-2);
+  /* Padding on the block axis only. Each note pays for its own inline padding, so the
+     hairlines between them run the full width of the panel instead of stopping short and
+     reading as underlines drawn on the paragraphs. */
+  padding-block: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+/* **A CLASS SELECTOR BEATS THE USER AGENT'S `[hidden] { display: none }`**, so setting
+   `display: flex` above silently un-hid every panel: the notes stayed on screen with
+   `aria-expanded="false"` claiming otherwise, and Savings measured 505px instead of the
+   488 it started at. Caught by measuring rather than by looking. */
+.footnote__panel[hidden] {
+  display: none;
+}
+
+/* SEPARATED, NOT MERELY SPACED. Five methodology notes set as five gapped paragraphs read
+   as one long argument with pauses in it. A hairline between them says they are five
+   independent claims, which is what they are and how an evaluator reads them. */
+.footnote__note {
+  margin: 0;
+  max-width: 68ch;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+.footnote__note + .footnote__note {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.notes-strip {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  align-items: start;
+}
+
+/* Each note takes a readable measure and no more, and they share the row. Below two
+   measures' worth of width they stack again, which is the correct behaviour rather than a
+   fallback — two 30ch columns are unreadable. */
+.notes-strip > * {
+  flex: 1 1 42ch;
+  min-width: 0;
+  max-width: 68ch;
+}
+
+/* -------------------------------------------------- replay
+ *
+ * Build Brief §13, the sixth element of the school twin. The control sits beneath the
+ * plan because the thing it scrubs is the plan; the marker it carries is a WORD, because
+ * DoD 5 and because this is the one element on the twin whose job is to be read from the
+ * back of the room.
+ */
+
+.replay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+/* The whole control changes state, not just the word, so a glance anywhere near it is
+ * enough. Colour is the second signal; `.replay__where` carries the first. */
+.replay[data-replaying='true'] {
+  border-color: var(--status-warn);
+  background: var(--status-warn-bg);
+}
+
+.replay__row {
+  display: flex;
+  /* WRAPS RATHER THAN STARVES. The readout's slot is a fixed 213px reservation, so on a
+     pane narrower than about 440px the track was being squeezed to zero and the slider
+     stopped existing. Wrapping drops the Live button, then the readout, onto a second line
+     and leaves the track usable — a two-line control beats a control with no track. The
+     supported sizes never reach it: at 1280x720 the track is 252px. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.replay__label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  flex: 0 0 auto;
+}
+
+.replay__range {
+  /* A FLOOR, NOT `min-width: 0`. A range input squeezed to nothing is not a degraded
+     control, it is an absent one, and it took a fixed-width sibling to expose that the
+     old value allowed it. */
+  flex: 1 1 10rem;
+  min-width: 6rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.replay__range:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.replay__range:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/* **THE SLOT IS AS WIDE AS THE WIDEST THING THE READOUT CAN SAY**, so the track beside it
+   is a fixed length. The track is this row's flexible item: without the reservation,
+   leaving live grew the label by twenty characters, the track shrank by the same amount,
+   and the thumb the presenter was still holding moved on its own.
+
+   A ONE-CELL GRID WITH BOTH CHILDREN IN IT, rather than absolute positioning — the slot's
+   height still comes from its content, so the row's vertical rhythm is unchanged and there
+   is no transform to keep in step with the type scale. */
+.replay__where-slot {
+  flex: 0 0 auto;
+  display: grid;
+}
+
+.replay__where-slot > * {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+/* The ruler. Hidden but laid out, which is the whole point — `display: none` would reserve
+   nothing and `opacity: 0` would still take the pointer. */
+.replay__where-reserve {
+  visibility: hidden;
+}
+
+/* TYPOGRAPHY ON BOTH, FROM ONE PLACE. The twin only measures correctly if it is set in
+   exactly the font, size, weight and letter-spacing of the text it is standing in for, so
+   these cannot be allowed to drift apart into two rules. */
+.replay__where,
+.replay__where-reserve {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.replay__where {
+  justify-self: end;
+  align-self: center;
+  color: var(--text-secondary);
+}
+
+.replay[data-replaying='true'] .replay__where {
+  color: var(--status-warn);
+}
+
+.replay__live {
+  flex: 0 0 auto;
+}
+
+.replay__note {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--text-tertiary);
+}
+
+/* The twin itself carries the state too, so a screenshot taken mid-scrub cannot be
+ * mistaken for a screenshot of the estate now. */
+/* **THE RADIUS STAYS WHAT IT WAS.** An outline follows the element's own corner, so the
+   rule that drew this marker also reset the panel from --radius-lg to --radius-sm — and
+   the largest panel on the campus twin snapped its corners from 10px to 3px at the moment
+   the presenter started scrubbing, which is exactly when everyone is looking at it. The
+   marker needs an outline, not a different panel. */
+.twin[data-replaying='true'] .twin__plan {
+  outline: 2px solid var(--status-warn);
+  outline-offset: var(--space-2);
+}
+
+/* Said under a condition list while the readings above it are being replayed. */
+.room-panel__note {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+  background: var(--status-warn-bg);
+  border-left: 2px solid var(--status-warn);
+  border-radius: var(--radius-sm);
 }

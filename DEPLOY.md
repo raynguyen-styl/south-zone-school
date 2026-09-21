@@ -29,8 +29,8 @@ worst place to discover a problem.
 
 ```bash
 npm ci --dry-run   # lockfile drift fails HERE rather than inside the image build
-npm run verify     # 12 gates, 234 unit tests
-npm run smoke      # builds, then drives dist/ in a real browser — 119 checks
+npm run verify     # 12 gates, 297 unit tests
+npm run smoke      # builds, then drives dist/ in a real browser — 174 checks
 ```
 
 `npm ci --dry-run` is not optional politeness. The `Dockerfile` uses `npm ci`, which is
@@ -151,7 +151,7 @@ Then open it in a browser and walk the manual check.
 
 ## Manual smoke check
 
-Six steps. Step 1 is the one that matters most. Do it in **both themes** — `T` cycles dark,
+Seven steps. Step 1 is the one that matters most. Do it in **both themes** — `T` cycles dark,
 light, system — because the light theme exists for a projector that is not ours.
 
 1. **The simulation disclosure is visible**, in the status bar: *"SIMULATED — no sensor is
@@ -175,6 +175,14 @@ light, system — because the light theme exists for a projector that is not our
 6. **Savings shows no money until a rate is typed.** The rate field is empty and nothing in
    any currency is on screen. Type `0.28` and the arithmetic appears with its own inputs
    beside it.
+
+7. **The basis disclosures are shut, and they open.** Savings shows one line reading
+   *"Basis and assumptions (5)"* rather than five paragraphs. Open it with the keyboard —
+   Tab to it and press Enter — and five notes appear; Escape closes it. **The count in the
+   label is the check:** it is the only on-screen evidence that those sentences were folded
+   rather than dropped, so a label with no count where one is expected means the notes are
+   gone, not tidy. Methodology may be behind a control. The simulated-readings claim beside
+   the money may not, and step 1's status-bar sentence never may.
 
 Reload before leaving it for somebody else — the onboarding form and any raised work orders
 are session state and do not persist.

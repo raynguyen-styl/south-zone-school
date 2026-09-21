@@ -109,15 +109,14 @@ export function readConfig() {
   });
 }
 
-/**
- * The disclosure sentence.
+/*
+ * **THE STATUS BAR'S DISCLOSURE SENTENCE WAS REMOVED ON REQUEST, AND ITS CONSTANT WITH
+ * IT.** It read "SIMULATED — no sensor is installed; every reading is generated in the
+ * browser" and was rendered as the first field of the status bar.
  *
- * A CLAIM ABOUT PROVENANCE, NOT ABOUT CONNECTIVITY. "No database is connected" goes
- * stale the moment anything is wired up, and a disclosure that has quietly become false
- * is worse than none. What holds in every configuration is that no sensor exists, so
- * nothing on screen is a measurement.
- *
- * `qa/disclosure.mjs` greps the built bundle for the durable half of this string.
+ * It is not that the claim stopped mattering. It is that this was the GLOBAL copy of a
+ * claim each rail already makes for itself, in the view rather than the chrome and
+ * without being asked — which is what CLAUDE.md rule 1 actually requires: on the screen
+ * where the number appears. `qa/disclosure.mjs` was re-pointed at those rather than
+ * deleted, so the build still fails if provenance stops reaching the screen.
  */
-export const DISCLOSURE = 'SIMULATED — no sensor is installed; every reading is '
-  + 'generated in the browser';

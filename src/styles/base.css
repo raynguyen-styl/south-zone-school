@@ -39,6 +39,28 @@ figure {
   margin: 0;
 }
 
+/*
+ * ORPHANS ARE A LEGIBILITY PROBLEM HERE, NOT A TASTE ONE.
+ *
+ * Nearly every paragraph on these screens is a caveat — what is simulated, what a figure
+ * assumes, what a silent sensor means. A caveat whose last line is one word reads as
+ * having trailed off, and a reader skims past the word that qualified the number. `pretty`
+ * pulls a word down so the last line is never alone; `balance` evens the lines of a short
+ * heading so a campus name does not break as eight words and one.
+ *
+ * Both degrade to normal wrapping where they are unsupported, so nothing depends on them.
+ */
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -82,14 +104,14 @@ a {
   position: absolute;
   left: var(--space-2);
   top: calc(var(--space-2) * -10);
-  z-index: 10;
+  z-index: var(--z-skip-link);
   padding: var(--space-2) var(--space-3);
   background: var(--surface-raised);
   color: var(--text-primary);
   border: 1px solid var(--border-interactive);
   border-radius: var(--radius-sm);
   text-decoration: none;
-  transition: top 120ms ease;
+  transition: top var(--motion-quick) var(--motion-ease);
 }
 
 .skip-link:focus {

@@ -141,6 +141,14 @@ Each is recorded rather than guessed. None blocks groups 1 to 5.
 - [ ] 7.4 **Is host port 8300 free?** Never measured — the baseline's survey covered
       8080–8123 and did not reach 8300. First command on the host is `ss -tln`. **Measured,
       not asked.**
+- [ ] 7.5 **Should Dispatch be reframed as the morning plan asked for at 06:00**, with an
+      explicit generate action, rather than a screen that is simply already populated? Build
+      Brief §15 describes the plan as something a supervisor asks for at the start of a
+      shift; the screen presents it as a standing fact. Raised before `szs-brief-parity` and
+      never answered. **Vincent.** Rehoused here on 18-Sep-2026 from `szs-rehearsal-findings`
+      task 8.4 — this is the change that holds what waits on a person rather than on code,
+      and a carried item inside an archived change is a lost item. Does not block the
+      deployment.
 
 ## 8. Deploying it
 
@@ -159,6 +167,23 @@ Cannot start before 7.1 and 7.4 have answers.
 - [ ] 8.8 **Look at it on a projector.** This closes `szs-project-foundation` task 7.8, the
       last unticked box in the repository, and it is the reason the light theme exists.
       Carry it forward if no projector is available, and say so rather than ticking it.
+
+## Recorded on 18-Sep-2026, closing out the rehearsal work
+
+- **`DEPLOY.md` had gone stale and was corrected.** It promised "12 gates, 234 unit tests"
+  and "119 checks"; the build produces 297 and 174. A runbook that understates the counts
+  is a runbook whose follower stops and wonders whether they have the wrong source, on the
+  morning that is the worst time to wonder it.
+- **A seventh manual step was added**, for what the text-density change made newly possible
+  to get wrong: the basis disclosures must be shut, must open from the keyboard, and the
+  count in the collapsed label is the check — it is the only on-screen evidence that those
+  sentences were folded rather than dropped.
+- **Docker Desktop is still not running on this machine**, so the image build has not been
+  rehearsed locally since `szs-brief-parity`. Groups 1 to 6 are unchanged and were green
+  when they were written; nothing since has touched the Dockerfile, the compose file or the
+  nginx configuration. Worth one local `docker compose build` before the host is touched.
+- **Still no git remote.** Twelve commits became sixteen. Task 7.1 is unchanged and the
+  tarball path in `DEPLOY.md` remains the only route that needs nothing provisioned.
 
 ## Recorded during implementation
 

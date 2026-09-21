@@ -129,10 +129,31 @@ export const WALK_ASSUMPTION_NOTE = `An illustration using ${WALK_MINUTES_PER_CA
   + 'Replace it with your own figure and the arithmetic holds. This does not remove a '
   + 'contractual inspection round; it removes the search.';
 
+/**
+ * The same claim, cut to a line, for the header the figure is in.
+ *
+ * **AN HOURS-AVOIDED FIGURE IS A NUMBER A CONTRACTOR COULD BANK**, and the second half is
+ * a promise about the scope of their own contract. Neither belongs behind a control a
+ * reader has to think to open: the full paragraph goes into the basis disclosure, and what
+ * stays has to carry the assumption, its size, and the scope promise on one line.
+ */
+export const WALK_ASSUMPTION_BRIEF = `${WALK_MINUTES_PER_CAMPUS} minutes per campus — an `
+  + 'assumption for this demonstration, not a measurement. Does not remove a '
+  + 'contractual inspection round.';
+
 /** The order in which a route's stops are chosen, stated wherever a route is drawn. */
 export const ROUTE_BASIS = 'Stops ordered by straight-line distance from the most urgent '
   + 'campus. Not a road route — the delivered system would call a routing service, and '
   + 'this build makes no network request.';
+
+/**
+ * The same claim, cut to a line, for the panel that draws the stops.
+ *
+ * A contractor who dispatches vans in Singapore every day would read an ordered list of
+ * stops as a drive time we cannot produce. That misreading has to be prevented on sight,
+ * not on request, so this stays visible and the reasoning behind it folds away.
+ */
+export const ROUTE_BASIS_BRIEF = 'Ordered by straight-line distance — not a road route.';
 
 /**
  * What a condition of each kind proposes.

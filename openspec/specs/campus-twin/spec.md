@@ -1,5 +1,8 @@
-## ADDED Requirements
+# campus-twin Specification
 
+## Purpose
+TBD - created by archiving change szs-campus-twin. Update Purpose after archive.
+## Requirements
 ### Requirement: The floor plan draws the whole building and marks what is instrumented
 
 The campus twin SHALL render every room the registry holds for the selected block and
@@ -69,8 +72,8 @@ question. The reporting state is the same claim the staleness rule is built on.
 
 ### Requirement: A sparkline is drawn only from readings that exist
 
-The campus twin MAY draw a sparkline for a device from the engine's rolling window, and
-SHALL NOT draw one for a device with no readings.
+The campus twin SHALL NOT draw a sparkline for a device with no readings, and may draw
+one from the engine's rolling window for a device that has reported.
 
 An empty chart and a flat line both read as a measurement. There is no stored history and
 nothing on this screen may imply one.
@@ -117,3 +120,4 @@ sensor states its own method on screen.
 - **WHEN** a people-counting device row is rendered
 - **THEN** it states that counting is doorway thermal or mmWave with no camera and no
   image
+

@@ -37,6 +37,18 @@
  */
 
 :root {
+  /*
+   * **THE NATIVE HALF OF A CONTROL FOLLOWS THE THEME TOO.**
+   *
+   * A select's arrow, a range thumb, a text caret and a number field's spinners are drawn
+   * by the browser, not by this file, and they take their colours from `color-scheme`
+   * rather than from anything a stylesheet can set. Left unstated it resolves from the
+   * viewer's OS: a laptop in dark mode rendered a dark arrow inside the light theme's
+   * white field, which is a hole in the light theme of exactly the kind this file exists
+   * to prevent — it simply was not one CSS could reach from the outside.
+   */
+  color-scheme: dark;
+
   /* ---- Surface ------------------------------------------------------------
    * Mission-control dark. `page` is the ground, `card` sits on it, `sunken` is
    * for wells and inputs, `raised` for anything that floats.
@@ -64,14 +76,14 @@
   --border-interactive: #6b7d99;
 
   /*
-   * The alert band's own surface. A band drawn on the same surface as the views
-   * scrolling beneath it reads as just another card that happens to be stuck —
-   * the eye cannot tell which layer it is on. It gets its own tone and a shadow,
-   * so content visibly passes BEHIND it.
+   * **THE ALERT BAND'S SURFACE, ITS EDGE AND ITS SHADOW ARE GONE, WITH THE BAND.**
+   *
+   * A strip that spans the viewport needs its own tone or it reads as a card that happens
+   * to be stuck; a control inside the header does not, because the header already is a
+   * layer. The counts now sit on `--surface-card` inside `--surface-raised`, which are
+   * both audited surfaces already. Three tokens with no reader are three values a
+   * reviewer has to work out are dead.
    */
-  --surface-band: #161e2b;
-  --band-edge: #2c3a4f;
-  --shadow-band: 0 6px 16px -8px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.04);
 
   --scroll-thumb: #2f3a4d;
   --scroll-thumb-hover: #3f4d64;
@@ -124,6 +136,24 @@
    */
   --status-stale: #c4b5fd;
   --status-stale-bg: #241b3d;
+
+  /* --- energy bands, which are deliberately NOT severity colours -------------
+   *
+   * **AN ENERGY BAND IS NOT A FAULT.** A circuit at 90 per cent of its rating is a
+   * headroom question, not an alarm, and painting it in the amber this file uses for
+   * WARNING would say the opposite — on a plan a facilities buyer may photograph.
+   *
+   * So the scale is cool and the traffic lights stay warm, which also means the two
+   * encodings of the same plan cannot be confused for one another at a glance. Three
+   * hues rather than one ramp's three lightnesses, because a projector flattens
+   * lightness far more readily than hue — and the band word is drawn regardless. DoD 5.
+   */
+  --energy-low: #7dd3fc;
+  --energy-low-bg: #0b2b3d;
+  --energy-typical: #5eead4;
+  --energy-typical-bg: #06302b;
+  --energy-high: #a5b4fc;
+  --energy-high-bg: #1e1b4b;
   /* 7.49 / 6.81 */
   --status-idle: #94a3b8;
   --status-idle-bg: #161d28;
@@ -154,6 +184,52 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
+  /* ---- Motion -------------------------------------------------------------
+   * ONE DURATION, AND IT IS SHORT ENOUGH NOT TO BE A DELAY.
+   *
+   * This is a control surface read at a glance during a seven-minute pitch, so motion
+   * exists to confirm that a thing is pressable and for nothing else. 120ms is the
+   * figure the skip link and the map marker already used; naming it stops the third and
+   * fourth use inventing their own.
+   *
+   * What is eased is only ever the appearance of a control: a fill, an edge, a label
+   * colour, a halo, a stroke weight. Nothing that carries a reading, a severity word or a
+   * count is animated — a number that fades in is a number that was late — and a press
+   * moves instantly, because a press is an answer rather than an invitation.
+   *
+   * `prefers-reduced-motion` reduces every one of these to nothing, in base.css.
+   */
+  --motion-quick: 120ms;
+  --motion-ease: ease-out;
+
+  /* ---- Depth ---------------------------------------------------------------
+   * TWO LAYERS, NAMED, BECAUSE THERE ARE ONLY TWO. A control floating over the map is
+   * one; the skip link, which must clear everything, is the other. Arbitrary numbers
+   * are how a stacking order becomes a thing nobody can reason about.
+   */
+  --z-raised: 1;
+  /* The conditions drawer. It floats over the view and the band but never over the skip
+     link, which must remain the first thing a keyboard reaches. */
+  --z-drawer: 5;
+  --z-skip-link: 10;
+
+  /* ---- Elevation -----------------------------------------------------------
+   * THREE STEPS, AND EVERY ONE OF THEM IS TINTED.
+   *
+   * A pure-black shadow on a near-black page is a smudge, and on a near-white one it is a
+   * grey halo that reads as dirt. Each theme's shadows carry that theme's own ink, so a
+   * raised edge looks lit rather than stained, which is why each is written once per
+   * theme rather than once in total.
+   *
+   * `sm` is a hairline lift for a resting card, `md` is a panel a reader can tell is above
+   * its neighbours, and `drawer` throws to the INLINE start because the drawer enters from
+   * the opposite edge and a shadow that fell downward would not say so.
+   */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 4px 12px -4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-drawer: -14px 0 36px -14px rgba(0, 0, 0, 0.78),
+    -1px 0 0 rgba(255, 255, 255, 0.05);
+
   /* ---- Type ---------------------------------------------------------------
    * Two families only. Every numeric uses the mono stack with tabular figures, so
    * digits keep their column as values update on the interval.
@@ -162,20 +238,69 @@
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas,
     monospace;
 
-  --text-2xs: 0.625rem;
-  --text-xs: 0.6875rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2rem;
+  /*
+   * **EACH STEP IS NAMED FOR A JOB, NOT FOR A SIZE, BECAUSE NAMING THEM FOR SIZES IS HOW
+   * THIS SCALE STOPPED BEING ONE.**
+   *
+   * The seven steps were 10 / 11 / 13 / 15 / 18 / 24 / 32, and counted across the
+   * stylesheets they were used 41 / 42 / 34 / 5 / 7 / 0 / 3 times. Eighty-three of the
+   * hundred and thirty-two declarations — 63% — sat on the two steps that are ONE PIXEL
+   * APART, so they carried no hierarchy while costing two tokens. The nominal body size
+   * was used five times in the whole application and `--text-xl` was never used at all:
+   * the scale jumped 18 to 32 with nothing between, which is why a section heading and a
+   * headline figure looked like unrelated decisions.
+   *
+   * Nothing was decided badly on purpose. It drifted one component at a time, each one
+   * correctly naming a token, each one reaching for the smallest thing that fitted. So
+   * the steps now say what they are FOR, and a component picks by job.
+   */
+
+  /* LABELS ONLY, AND NEVER A SENTENCE. Uppercase mono carrying `--tracking-label`, which
+     reads a size larger than its pixels: a severity word, a column head, a record id.
+     This is the floor of the surface — nothing is set smaller, and a sentence set here
+     is a defect the smoke suite fails on. */
+  --text-2xs: 0.6875rem; /* 11px */
+
+  /* Secondary sans meta, and the SMALLEST A SENTENCE MAY BE SET. */
+  --text-xs: 0.75rem; /* 12px */
+
+  /* The working body size of the application. */
+  --text-sm: 0.875rem; /* 14px */
+
+  /* Prose meant to be READ rather than scanned — which includes every statement of
+     provenance. A disclosure at the floor satisfies rule 1 in letter and defeats it in
+     practice, and rule 1 is the first rule in CLAUDE.md rather than a tiebreak. */
+  --text-base: 1rem; /* 16px */
+
+  /* Section and panel headings. */
+  --text-lg: 1.25rem; /* 20px */
+
+  /* A campus name, a view title. */
+  --text-xl: 1.5rem; /* 24px */
+
+  /* A headline figure. */
+  --text-2xl: 2rem; /* 32px */
 
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
 
   --leading-tight: 1.2;
+  /* Between the two. A drawer row and a note paragraph are both short measures read at a
+     glance; 1.2 sets them too tight to scan and 1.5 spends height they do not have. */
+  --leading-snug: 1.35;
   --leading-normal: 1.5;
+
+  /*
+   * TRACKING IS A TOKEN NOW BECAUSE IT HAD BECOME A HABIT.
+   *
+   * `0.06em` on an uppercase label appeared in six rules and `0.04em` in one more, which is
+   * how a type scale stops being a scale. Uppercase needs opening up or it sets as a block;
+   * a large numeral needs closing up or it sets as a row of separate digits. Those are the
+   * only two adjustments this product makes, so they are the only two named.
+   */
+  --tracking-label: 0.06em;
+  --tracking-figure: -0.01em;
 
   /* ---- Space — 4px base --------------------------------------------------- */
   --space-1: 0.25rem;
@@ -190,22 +315,105 @@
   --radius-md: 6px;
   --radius-lg: 10px;
 
+  /*
+   * ONE HEIGHT FOR EVERY CONTROL A READER CAN TYPE IN OR CHOOSE FROM.
+   *
+   * The tariff field, the scope select and the onboarding inputs were each sized by their
+   * own padding and their own font, so a row holding two of them held two different
+   * heights. A form that does not line up reads as unfinished whatever else is right about
+   * it, and this is the screen a buyer is invited to type into.
+   */
+  --control-h: 2rem;
+
+  /*
+   * ---- The chevron -------------------------------------------------------
+   *
+   * **A SHAPE, NOT A CHARACTER, AND THE REASON IS THE PITCH LAPTOP.**
+   *
+   * The three disclosure controls on this surface each drew their chevron with a text
+   * glyph — `⌄` U+2304 and `⌃` U+2303 — and each carried a DIFFERENT hand-tuned nudge to
+   * make it look centred: `translateY(-65%)` on the select, a fraction of `--space-1` on
+   * the footnote, and nothing at all on the conditions control, which is why that one
+   * read worst. Those nudges were not sloppiness; the glyphs genuinely sit off-centre in
+   * their em box, and the up and down arrowheads sit off-centre by different amounts in
+   * opposite directions.
+   *
+   * A nudge can only be tuned against one font. This product sets `--font-sans` to
+   * `system-ui`, which is Segoe UI here, SF on a Mac and something else again on Linux —
+   * so a value tuned on the machine that wrote it is wrong on the machine that presents
+   * it, and the presenting machine is not ours.
+   *
+   * Drawn as a clipped shape instead, the ink's bounding box IS the element's box, by
+   * construction. `align-items: center` then centres what the eye sees rather than what
+   * the font metrics claim, on every machine, and up is the same shape flipped rather
+   * than a second glyph with its own metrics. An SVG in a `background-image` was the
+   * other option and is rejected for the reason already written beside the select: it
+   * would carry a colour literal inside a data URI, where the colour gate cannot see it.
+   * A clipped shape takes `currentColor` like everything else.
+   */
+  --chevron-w: 0.64em;
+  --chevron-h: 0.4em;
+  /* The arm's thickness, as a share of the height. A share rather than a length, so the
+     stroke keeps its weight when the chevron is set beside larger or smaller text. */
+  --chevron-ink: 36%;
+
+  /*
+   * ---- The information mark ----------------------------------------------
+   *
+   * **`ⓘ` U+24D8 IS NOT IN SEGOE UI, SO WINDOWS WAS RENDERING IT IN A DIFFERENT
+   * TYPEFACE ALTOGETHER.**
+   *
+   * Not a nudge this time — a font fallback. The label beside it is `system-ui`; the
+   * mark was whatever the browser reached for when `system-ui` came up empty, which on
+   * this machine is a symbol face with its own weight, its own optical size and its own
+   * baseline. That is why it read heavier than the words next to it and sat slightly
+   * off their line, and why it would look different again on the machine that presents.
+   *
+   * Drawn from a ring, a dot and a stem, it is the same shape everywhere and takes
+   * `currentColor` like the chevron. Sized in `em` so it tracks the label it marks.
+   */
+  /* THE RING'S DIAMETER IS THE LABEL'S FONT SIZE, which is a rule rather than a taste:
+     it overshoots the caps by about the amount a circled letter should, and it needs no
+     re-tuning when the mark is set beside a different step of the scale. The stroke is
+     a hair under a tenth of that, which lands on the same weight as the text beside it
+     at every size the label is set at. */
+  --mark-size: 1em;
+  --mark-ring: 0.09em;
+
   /* ---- Layout metrics -----------------------------------------------------
    * Structural rather than decorative, but they live here for the same reason
    * every other value does: two files need the rail's width, and a second copy
    * drifts.
    *
-   * --band-h IS RESERVED HEIGHT. The alert band holds it whether or not anything
-   * is wrong. A band that appears on alarm pushes the whole dashboard down at the
-   * exact moment the reader is trying to read it, and the eye never learns where
-   * to look because the place keeps moving.
+   * `--header-h` IS RESERVED HEIGHT, and now carries the argument `--band-h` used to.
+   * A surface that appears on alarm pushes the whole dashboard down at the exact moment
+   * the reader is trying to read it, and the eye never learns where to look because the
+   * place keeps moving. The conditions control lives inside a row that was always there,
+   * so there is nothing left that can push anything.
    */
-  --rail-w: 72px;
+  /*
+   * **THE RAIL IS AS WIDE AS ITS LONGEST LABEL, AND IT WAS NOT.**
+   *
+   * At 72px, after its own padding and the item's, a label had 56px. "Housekeeping" is
+   * 70px and is ONE UNBREAKABLE WORD, so it did not wrap — it overflowed, which is why
+   * it appeared to touch both edges. "Campus Twin" has a space, so it wrapped instead,
+   * and that item stood 70px tall against 57px for every other one. A column of five
+   * where one is taller than the rest is the raggedness the eye notices before it can
+   * name it.
+   *
+   * It was already too narrow before the type scale came off its floor; raising the
+   * label step from 10px to 11px made it about 6px worse. So this is partly fallout
+   * from that change, and the number is measured rather than chosen: the widest label
+   * is 70px, plus 8px of rail padding and 8px of item padding, is 86px — and 96px
+   * leaves a tenth of the label's width as air on each side rather than none.
+   */
+  --rail-w: 96px;
   --header-h: 52px;
-  --band-h: 76px;
-  /* How far the band may grow when the reader expands it. Capped so the view it sits
-     above is never reduced to a sliver. */
-  --band-h-expanded: 30vh;
+  --drawer-w: 27rem;
+  /* How far an expanded basis disclosure may grow. A VIEWPORT FRACTION, because the thing
+     it must not swallow is the evidence below it and that is measured in screens rather
+     than in pixels. */
+  --footnote-h-expanded: 22vh;
   --status-h: 30px;
 }
 
@@ -213,6 +421,8 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
+    color-scheme: light;
+
     --surface-page: #f4f6f9;
     --surface-card: #ffffff;
     --surface-sunken: #e9edf3;
@@ -223,10 +433,12 @@
     --border-strong: #b9c2d0;
     --border-interactive: #6b7482;
 
-    --surface-band: #eef3fb;
-    --band-edge: #c5d4ea;
-    --shadow-band: 0 6px 14px -6px rgba(20, 24, 31, 0.28),
-      0 1px 0 rgba(20, 24, 31, 0.05);
+
+    --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
+    --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14),
+      0 1px 0 rgba(20, 24, 31, 0.04);
+    --shadow-drawer: -14px 0 36px -14px rgba(20, 24, 31, 0.24),
+      -1px 0 0 rgba(20, 24, 31, 0.06);
 
     --scroll-thumb: #c2c8d2;
     --scroll-thumb-hover: #a4acba;
@@ -252,6 +464,14 @@
     /* 6.78 / 7.56 */
     --status-stale: #5b3a9e;
     --status-stale-bg: #eee9f9;
+
+    /* Cool, so the energy overlay can never be read as the severity encoding. */
+    --energy-low: #075985;
+    --energy-low-bg: #e0f2fe;
+    --energy-typical: #0f766e;
+    --energy-typical-bg: #d8f3ee;
+    --energy-high: #3730a3;
+    --energy-high-bg: #e5e5fb;
     /* 5.05 / 5.63 */
     --status-idle: #5d6675;
     --status-idle-bg: #e9edf3;
@@ -273,6 +493,8 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
+
   --surface-page: #f4f6f9;
   --surface-card: #ffffff;
   --surface-sunken: #e9edf3;
@@ -283,9 +505,10 @@
   --border-strong: #b9c2d0;
   --border-interactive: #6b7482;
 
-  --surface-band: #eef3fb;
-  --band-edge: #c5d4ea;
-  --shadow-band: 0 6px 14px -6px rgba(20, 24, 31, 0.28), 0 1px 0 rgba(20, 24, 31, 0.05);
+  --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
+  --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14), 0 1px 0 rgba(20, 24, 31, 0.04);
+  --shadow-drawer: -14px 0 36px -14px rgba(20, 24, 31, 0.24),
+    -1px 0 0 rgba(20, 24, 31, 0.06);
 
   --scroll-thumb: #c2c8d2;
   --scroll-thumb-hover: #a4acba;
@@ -304,6 +527,14 @@
   --status-alarm-bg: #fbe8e6;
   --status-stale: #5b3a9e;
   --status-stale-bg: #eee9f9;
+
+  /* Cool, so the energy overlay can never be read as the severity encoding. */
+  --energy-low: #075985;
+  --energy-low-bg: #e0f2fe;
+  --energy-typical: #0f766e;
+  --energy-typical-bg: #d8f3ee;
+  --energy-high: #3730a3;
+  --energy-high-bg: #e5e5fb;
   --status-idle: #5d6675;
   --status-idle-bg: #e9edf3;
 

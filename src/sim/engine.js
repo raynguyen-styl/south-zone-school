@@ -25,6 +25,9 @@ import { campusById } from '../data/roster.js';
 import { registryFor } from '../data/registry.js';
 import { sensorTypeById } from '../data/taxonomy.js';
 import { hash32, streamFor } from './random.js';
+import {
+  NOMINAL_LOAD, occupancyFactor, roomInUse, scheduledLit, throughDay,
+} from '../data/timetable.js';
 
 /**
  * Which alert-band kind a condition belongs to.
@@ -125,81 +128,6 @@ const CO2_RISE_AT_FULL = Object.freeze({
 });
 
 /**
- * A timetabled roster as a fraction of a room's rated capacity.
- *
- * Rated capacity is an occupant-load figure from the fire code; the timetable books fewer
- * than that. The gap between the two is the headroom that stops ordinary attendance from
- * reading as an over-occupancy condition.
- */
-const NOMINAL_LOAD = 0.82;
-
-/** School hours, local. Outside these the lighting schedule is off and rooms are empty. */
-const OPEN_HOUR = 7;
-const CLOSE_HOUR = 19;
-
-/**
- * Whether a space is scheduled lit at this instant.
- *
- * Corridors and staircases stay lit an hour either side, because they are circulation and
- * because a dark staircase is the hazard the morning walk exists to catch.
- *
- * @param {Date} at the instant
- * @param {string} kind the room kind
- * @returns {boolean} true if the schedule says lit
- */
-export function scheduledLit(at, kind) {
-  const h = at.getHours();
-  const circulation = kind === 'corridor' || kind === 'staircase';
-  return circulation ? h >= OPEN_HOUR - 1 && h < CLOSE_HOUR + 1 : h >= OPEN_HOUR && h < CLOSE_HOUR;
-}
-
-/**
- * Roughly how busy a space is, 0 to 1.
- * @param {Date} at the instant
- * @param {string} kind the room kind
- * @returns {number} the fraction
- */
-function occupancyFactor(at, kind) {
-  const h = at.getHours();
-  if (h < OPEN_HOUR || h >= CLOSE_HOUR) return 0;
-  if (kind === 'plant-room' || kind === 'refuse-point') return 0;
-  // A rough school day: fills by 08:00, dips at lunch, empties after 15:00.
-  if (h < 8) return 0.3;
-  if (h < 12) return 0.9;
-  if (h < 13) return 0.5;
-  if (h < 15) return 0.85;
-  return 0.25;
-}
-
-/**
- * Whether this particular room is in use at this hour.
- *
- * **EVERY ROOM FOLLOWED THE SAME CURVE, AND THAT MADE THE ESTATE UNIFORM IN A WAY NO
- * ESTATE IS.** `occupancyFactor` is a campus-wide shape — fills by 08:00, dips at lunch,
- * empties after 15:00 — and applying it to every room meant that whenever the average was
- * non-zero, NO room was empty. At 07:00, the hour the demonstration opens, every classroom
- * in the zone reported eight or nine early arrivals, so "lit and nobody in it" was
- * structurally impossible to observe and the energy finding came back empty at exactly the
- * moment the screen is looked at.
- *
- * Inside the timetabled day, a room genuinely is booked. Outside it — before assembly and
- * after the last period — only some rooms are, and which ones is what the platform is for.
- * The subset is deterministic per room and per hour, so a rehearsal is reproducible.
- *
- * @param {string} topic the device's topic
- * @param {Date} at the instant
- * @returns {boolean} true if anybody is timetabled to be in it
- */
-function roomInUse(topic, at) {
-  const h = at.getHours();
-  if (h < OPEN_HOUR || h >= CLOSE_HOUR) return false;
-  // The core of the timetable: the room is booked, whoever is in it.
-  if (h >= 8 && h < 15) return true;
-  const r = hash32(`in-use:${topic}:${h}`) / 4294967296;
-  return r < (h < 8 ? 0.32 : 0.24);
-}
-
-/**
  * Produces one device's reading.
  *
  * Plausible rather than elaborate — a sparkline's worth of shape. Each value jitters
@@ -268,15 +196,50 @@ export function readingFor(device, at, rng, deviation) {
       return { headcount: Math.max(0, Math.round(rng.gaussian(roster * busy, spread))) };
     }
 
-    case 'cubicle-occupancy':
+    case 'cubicle-occupancy': {
       // Discrete. `stateSeverity` handles it; the value is the state itself.
-      return { occupied: deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0) };
+      //
+      // **A MULTI-POINT CONTROLLER, REPORTING ITS POINTS IN ONE PAYLOAD.** Build Brief
+      // §13 asks for every cubicle at a glance, and the obvious way to give it — one
+      // device per cubicle — cannot be addressed: the topic contract identifies a device
+      // by room and type, so six cubicle sensors in one washroom would share one address
+      // and `qa/topic-contract.mjs` would fail the build. One device with a count in its
+      // payload is both contract-conformant and what the hardware in this category
+      // actually does.
+      //
+      // `occupied` is kept beside the count and is not redundant: it is what `stateOf`
+      // reads to give the room its single rolled-up state, and it is what the scenarios
+      // already deviate.
+      const cubicles = Math.max(1, Math.round(Number(device.capacity) || 1));
+      const occupied = deviation?.occupied ?? (rng.chance(busy * 0.4) ? 1 : 0);
+      // **DRAWN FROM A HASH, NOT FROM THE SHARED STREAM, AND THAT IS NOT A STYLE
+      // CHOICE.**
+      //
+      // `rng` is ONE stream per campus, consumed device by device in order. The first
+      // version of this took a gaussian from it, which re-phased every device drawn
+      // after a washroom — and the estate's derived figures moved with it: wasted
+      // rooms 20 to 28, wasted load 14.5 to 20.2 kW, headcount 498 to 420. Nothing was
+      // wrong with the readings; the whole sequence had simply shifted. The baseline
+      // check caught it.
+      //
+      // That is a coupling worth removing rather than re-baselining around: adding
+      // detail to one sensor type must not be able to move the money screen. Hashing
+      // the device address with the reporting window gives a value that varies over
+      // time, reproduces exactly from the seed, and consumes nothing.
+      const window = Math.floor(at.getTime() / 900_000);
+      const spread = (hash32(`${device.topic}:${window}`) % 1000) / 1000;
+      // Busier rooms have more cubicles in use, but never all of them at once — a
+      // washroom drawn as entirely engaged reads as a fault rather than as a recess.
+      const engaged = deviation?.engaged
+        ?? Math.round(spread * busy * (cubicles - 1));
+      return { occupied, engaged: Math.max(occupied, Math.max(0, engaged)) };
+    }
 
     case 'consumable-level': {
       // Falls monotonically from the last refill — through today, and through however many
       // days ago that refill was. A monotone decline reads as a real consumable; a random
       // walk reads as a broken gauge.
-      const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
+      const through = throughDay(at);
       const elapsed = daysSinceService(device.topic) + through;
       const level = 95 - elapsed * CONSUMABLE_PER_DAY_PCT;
       // NEVER EXACTLY EMPTY. A gauge reading zero is indistinguishable from a gauge that
@@ -353,7 +316,7 @@ export function readingFor(device, at, rng, deviation) {
       // Fills from the last collection, across days. A refuse point is not emptied nightly
       // at every campus, and the whole argument for routing collection by fill level is
       // that some of them are not emptied for three days while others are collected empty.
-      const through = Math.min(1, Math.max(0, (at.getHours() - OPEN_HOUR) / (CLOSE_HOUR - OPEN_HOUR)));
+      const through = throughDay(at);
       const elapsed = daysSinceService(device.topic) + through;
       const level = 8 + elapsed * BIN_PER_DAY_PCT;
       return { level_pct: Math.min(99, Math.max(0, rng.gaussian(level, 4))) };
@@ -569,8 +532,20 @@ function sustainReports(typeId, metric, intervalMs) {
   return Math.max(1, Math.ceil(ms / intervalMs));
 }
 
-/** How many samples of history each device keeps. Enough for a sparkline; no more. */
-const WINDOW = 24;
+/**
+ * How many samples of history each device keeps. Enough for a sparkline; no more.
+ *
+ * **EXPORTED, BECAUSE IT IS ALSO HOW FAR BACK A PRESENTER CAN SCRUB.** The store keeps a
+ * matching window of tick instants and the replay control states this number on screen;
+ * a second copy of `24` in either place would be a defect waiting for the day somebody
+ * changes one of them.
+ */
+export const WINDOW = 24;
+
+// THE TIMETABLE MOVED OUT; ITS NAME STAYED REACHABLE FROM HERE. The reading model is
+// still where a reader looks for "when is this room lit", and a move that silently
+// broke every import of it would have been a refactor pretending to be an extraction.
+export { scheduledLit } from '../data/timetable.js';
 
 /**
  * Creates the simulation.

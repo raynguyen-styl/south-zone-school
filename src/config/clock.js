@@ -38,6 +38,32 @@ export function formatInterval(intervalMs) {
 }
 
 /**
+ * Describes delivery latency: the commitment, and the one hop this page measures.
+ *
+ * **THIS IS NOT THE REPORTING INTERVAL AND MUST NEVER READ AS THOUGH IT WERE.** The
+ * interval is how often a device speaks; this is how long after it speaks that the screen
+ * shows what it said. A status bar stating only the first invites a reader to conclude
+ * the platform runs ten minutes behind, which is the misreading DoD 1 is judged on.
+ *
+ * The measured figure is TAKEN, NOT STORED HERE — `src/main.js` measures the tick-to-
+ * repaint hop and passes it in, because it is the only module permitted a clock. That is
+ * also what makes this function testable without a timer.
+ *
+ * "this hop" is load-bearing wording. Without it a single-digit millisecond figure beside
+ * a thirty-second ceiling reads as a claim to deliver in three milliseconds, which is not
+ * the claim and is not true.
+ *
+ * @param {string} headline the commitment, as a bound
+ * @param {number|null} measuredMs the measured hop, or null before the first tick
+ * @returns {string} the label
+ */
+export function formatDelivery(headline, measuredMs) {
+  if (measuredMs === null || !Number.isFinite(measuredMs)) return headline;
+  const ms = measuredMs < 1 ? '<1' : String(Math.round(measuredMs));
+  return `${headline} · ${ms} ms this hop`;
+}
+
+/**
  * Describes the demo clock, disclosing its multiplier.
  *
  * A MULTIPLIER THAT IS NOT STATED IS THE WHOLE PROBLEM. A room watching readings arrive

@@ -470,3 +470,115 @@ function round(v, dp) {
   const f = 10 ** dp;
   return Math.round(v * f) / f;
 }
+
+/* ------------------------------------------------------------- the ordering */
+
+/**
+ * @typedef {object} Condition
+ * @property {string} id
+ * @property {string} kind        a key of CRITICAL_RANK, or anything else
+ * @property {'CRITICAL'|'WARNING'} severity
+ * @property {string} schoolName  the campus, as a reader would name it
+ * @property {string} location    where within that campus
+ * @property {string} summary     one line
+ * @property {boolean} acknowledged
+ * @property {boolean} [stale]    true when this is an absence of data, not a reading
+ */
+
+/**
+ * Mission-critical condition kinds, most critical first.
+ *
+ * The reasoning, because it will be questioned and it should be:
+ *
+ *   water-leak     Water damages the building while nobody is in it. An overnight
+ *                  burst is the single most expensive thing on this list.
+ *   air-hazard     Ammonia above the statutory short-term exposure level, in a room
+ *                  children use. A health exposure outranks an asset one.
+ *   sensor-stale   The platform has stopped knowing. DoD 3: a dead sensor must never
+ *                  be rendered as safe, and an operator who cannot see the silence
+ *                  cannot act on it.
+ *   security       A lab or store held open after hours.
+ *   asset-health   A pump or motor heading for failure — expensive, but not today.
+ *   lighting       A dark corridor is a hazard during hours when the corridor is
+ *                  empty, which is why it sorts last despite often being graded HIGH.
+ *
+ * A kind absent from this map is not unimportant; it is not mission-critical, and it
+ * sorts below every entry that appears here.
+ *
+ * @type {Readonly<Record<string, number>>}
+ */
+export const CRITICAL_RANK = Object.freeze({
+  'water-leak': 0,
+  'air-hazard': 1,
+  'sensor-stale': 2,
+  security: 3,
+  'asset-health': 4,
+  lighting: 5,
+});
+
+/** Severity order, worst first, used as the tie-break within a rank. */
+const SEVERITY_ORDER = Object.freeze(['CRITICAL', 'WARNING', 'NORMAL']);
+
+/**
+ * Orders conditions for display.
+ *
+ * Mission-critical rank first, severity second, identity third. The last is not
+ * decoration: without a total order, two conditions of equal rank and severity could
+ * swap places between renders, and a list that reshuffles under the reader is a list
+ * they stop trusting.
+ *
+ * **IT LIVED IN THE ALERT BAND, AND THAT WAS THE WRONG WAY ROUND.** Urgency is a
+ * property of a condition, not of the component that happens to draw one first.
+ * `state/store.js` was already importing it out of `ui/alertBand.js` — a derivation
+ * reaching up into a view — and the drill-down needs the same judgement from two more
+ * views, so three modules would each have had to know to look inside a band component
+ * to find out what "worst" means. It sits beside severity now, because severity is what
+ * it sorts by. `alertBand.js` re-exports the name, so nothing that imported it changed.
+ *
+ * @param {ReadonlyArray<Condition>} conditions the conditions
+ * @returns {Condition[]} a new, ordered array
+ */
+export function orderConditions(conditions) {
+  const rankOf = (c) => (c.kind in CRITICAL_RANK
+    ? CRITICAL_RANK[c.kind]
+    : Object.keys(CRITICAL_RANK).length);
+  return [...conditions].sort((a, b) => (
+    rankOf(a) - rankOf(b)
+    || SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)
+    || String(a.id).localeCompare(String(b.id))
+  ));
+}
+
+/**
+ * The condition a screen leads with for one campus, or null if there are none.
+ *
+ * **ONE SELECTION, ONE ANSWER — WHICH IS THE WHOLE REASON THIS FUNCTION EXISTS.** The
+ * portfolio row's summary and the room a drill-down opens are two expressions of one
+ * judgement. They were two separate expressions of it for a while, and they did not
+ * agree: the row displayed the worst NON-STALE condition, while "first in the ordering"
+ * puts `sensor-stale` above security, asset health and lighting. On a campus with a dead
+ * sensor and a burnt lamp, the row named the staircase and a drill-down built on the
+ * ordering alone would have opened the washroom — the row pointing one way and the click
+ * going the other, in front of the room.
+ *
+ * **WHY NON-STALE LEADS, GIVEN THAT SILENCE OUTRANKS A WARNING ELSEWHERE.** The campus
+ * RANKING deliberately promotes a quiet campus, because silence is a reason to walk. This
+ * is a different question: which single line describes the campus, and which room a
+ * presenter is taken to. A measured breach names a room somebody can be sent to and a
+ * value they can read; a no-report names a room where the answer is "we have stopped
+ * knowing". DoD 3 is served either way — the silence is still counted in the STALE tally,
+ * still ranked, and still a chip in the band — so leading with the breach costs nothing
+ * and gives the click somewhere useful to land.
+ *
+ * **NULL, NOT A SUBSTITUTE.** A campus with nothing open has no lead condition, and the
+ * caller says so rather than selecting something arbitrary — the same reason a zero is
+ * suppressed everywhere else on these screens.
+ *
+ * @param {ReadonlyArray<Condition>} conditions the conditions at one campus
+ * @returns {Condition|null} the lead condition, or null
+ */
+export function leadConditionAt(conditions) {
+  if (!Array.isArray(conditions) || conditions.length === 0) return null;
+  const ordered = orderConditions(conditions);
+  return ordered.find((c) => !c.stale) ?? ordered[0] ?? null;
+}

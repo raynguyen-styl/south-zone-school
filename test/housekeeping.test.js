@@ -19,6 +19,7 @@ import { createStore } from '../src/state/store.js';
 import { CAMPUSES, SCENARIO_HOSTS } from '../src/data/roster.js';
 import { ROOM_QUIET_W, thresholdsFor } from '../src/data/thresholds.js';
 import { sensorTypeById } from '../src/data/taxonomy.js';
+import { spreadSentence } from '../src/ui/savings.js';
 
 const SEED = 7;
 const INTERVAL_MS = 600_000;
@@ -305,6 +306,113 @@ test('the estate draw is the sum of what is reporting, and the finding is part o
     assert.ok(room.watts > ROOM_QUIET_W);
     assert.ok(room.campusName && room.location, 'a finding must name a place');
   }
+});
+
+test('the energy picture is broken down by campus, and the parts are the whole', () => {
+  const { store } = bootedStore(AFTERNOON);
+  const energy = store.energy();
+
+  assert.ok(Array.isArray(energy.campuses));
+  assert.ok(energy.campuses.length > 1, 'a one-campus breakdown is not a breakdown');
+
+  // IF THESE EVER DISAGREE, THE SCREEN IS SHOWING TWO DIFFERENT ESTATES. The headline
+  // figure and the range beneath it would be computed from different sets, and the number
+  // a buyer reads aloud would not be the number the rows add up to.
+  const draw = energy.campuses.reduce((n, c) => n + c.drawW, 0);
+  const waste = energy.campuses.reduce((n, c) => n + (c.wastedW ?? 0), 0);
+  assert.ok(Math.abs(draw - energy.drawW) < 1e-6, `${draw} vs ${energy.drawW}`);
+  assert.ok(Math.abs(waste - energy.wastedW) < 1e-6, `${waste} vs ${energy.wastedW}`);
+
+  const rooms = energy.campuses.reduce((n, c) => n + (c.wastedRooms ?? 0), 0);
+  assert.equal(rooms, energy.wasted.length, 'a wasted room is counted once, at its campus');
+
+  for (const c of energy.campuses) {
+    assert.ok(c.campusId && c.campusName, 'a campus figure must name its campus');
+    assert.ok(c.drawW > 0 && c.rooms > 0, 'a campus with nothing drawing is not listed');
+  }
+});
+
+test('a campus with nothing wasted carries no wasted figure — never a zero', () => {
+  // 08:00 on a Saturday. Nothing is scheduled, so the estate draws its standby load and
+  // the empty-and-lit intersection is rare — which is exactly the case the rule is for.
+  const { store } = bootedStore(new Date(2026, 8, 19, 8, 0, 0));
+  const energy = store.energy();
+  const clean = energy.campuses.filter((c) => c.wastedW === null);
+  assert.ok(clean.length > 0, 'no campus came back clean, so the rule is untested here');
+  for (const c of clean) {
+    // A campus where nobody left anything on is a good outcome, and the screen says so in
+    // words. A `0 kW` in a column of measurements reads as a measurement.
+    assert.equal(c.wastedW, null);
+    assert.equal(c.wastedRooms, null);
+    assert.ok(c.drawW > 0, 'it is still drawing — only the waste is absent');
+  }
+});
+
+/**
+ * A per-campus energy entry, so each spread case can be built exactly.
+ * @param {string} name the campus name
+ * @param {number|null} wastedW its wasted draw, or null for none
+ * @returns {object} the entry
+ */
+function entry(name, wastedW) {
+  return {
+    campusId: name.toLowerCase().replaceAll(' ', '-'),
+    campusName: name,
+    drawW: 4000,
+    rooms: 6,
+    wastedW,
+    wastedRooms: wastedW === null ? null : 1,
+  };
+}
+
+test('the spread is quoted as a range, never as the average of one campus', () => {
+  const line = spreadSentence([
+    entry('Alpha School', 2100),
+    entry('Beta School', 300),
+    entry('Gamma School', null),
+  ]);
+  assert.match(line, /Across 3 campuses reporting/);
+  assert.match(line, /most is 2\.1 kW at Alpha School/);
+  assert.match(line, /least is 0\.3 kW at Beta School/);
+  // A campus where nobody left anything on is a good outcome, not a measurement of
+  // nought — folding it in as a zero would drag the bottom of the range to nought.
+  assert.match(line, /The other 1 have none/);
+  assert.doesNotMatch(line, /0\.0 kW/);
+  assert.match(line, /never an average of one campus/);
+});
+
+test('one campus reporting is named, not presented as a zone figure', () => {
+  // BUILD BRIEF §18, THE CASE IT IS ACTUALLY WARNING ABOUT. A pilot of one school is the
+  // state this product will genuinely be in on day one, and it is the one state where a
+  // range-shaped sentence would be a misrepresentation rather than a rounding.
+  const line = spreadSentence([entry('Alpha School', 2100)]);
+  assert.match(line, /Alpha School is the only campus reporting/);
+  assert.match(line, /not a figure for the zone/);
+  assert.doesNotMatch(line, /Across/);
+  assert.doesNotMatch(line, /least/);
+});
+
+test('a selected campus is stated on its own, and carries the same basis', () => {
+  const campuses = [entry('Alpha School', 2100), entry('Beta School', 300)];
+  const line = spreadSentence(campuses, 'Alpha School');
+  assert.match(line, /^Alpha School, on its own\./);
+  // A figure attached to a named school travels further than an estate's, so it carries
+  // its provenance with it rather than relying on a note further down the screen.
+  assert.match(line, /that campus's own people-counting sensor/);
+  assert.doesNotMatch(line, /Beta School/);
+});
+
+test('an estate with nothing wasted says so, and an empty one says that', () => {
+  assert.match(
+    spreadSentence([entry('Alpha School', null), entry('Beta School', null)]),
+    /Across 2 campuses reporting, no room is drawing power with nobody in it/,
+  );
+  assert.match(spreadSentence([]), /No campus is reporting a circuit/);
+  // Every campus having one is a different fact from some campuses having none, and the
+  // sentence must not claim "the other 0 have none".
+  const all = spreadSentence([entry('Alpha School', 2100), entry('Beta School', 300)]);
+  assert.match(all, /Every campus has at least one/);
+  assert.doesNotMatch(all, /other 0/);
 });
 
 test('the rolling window is a count of reports and holds only what was collected', () => {

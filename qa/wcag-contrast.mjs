@@ -95,15 +95,12 @@ const TEXT_PAIRS = [
   ['--text-primary', '--surface-page'],
   ['--text-primary', '--surface-card'],
   ['--text-primary', '--surface-raised'],
-  ['--text-primary', '--surface-band'],
   ['--text-secondary', '--surface-page'],
   ['--text-secondary', '--surface-card'],
   ['--text-secondary', '--surface-raised'],
-  ['--text-secondary', '--surface-band'],
   ['--text-tertiary', '--surface-page'],
   ['--text-tertiary', '--surface-card'],
   ['--text-tertiary', '--surface-raised'],
-  ['--text-tertiary', '--surface-band'],
   ['--status-ok', '--surface-page'],
   ['--status-ok', '--surface-card'],
   ['--status-ok', '--status-ok-bg'],
@@ -112,7 +109,6 @@ const TEXT_PAIRS = [
   ['--status-warn', '--status-warn-bg'],
   ['--status-alarm', '--surface-page'],
   ['--status-alarm', '--surface-card'],
-  ['--status-alarm', '--surface-band'],
   ['--status-alarm', '--status-alarm-bg'],
   ['--status-stale', '--surface-page'],
   ['--status-stale', '--surface-card'],
@@ -150,7 +146,6 @@ const NON_TEXT_PAIRS = [
   ['--focus-ring', '--surface-page'],
   ['--focus-ring', '--surface-card'],
   ['--focus-ring', '--surface-raised'],
-  ['--focus-ring', '--surface-band'],
   ['--border-interactive', '--surface-page'],
   ['--border-interactive', '--surface-card'],
   ['--border-interactive', '--surface-raised'],
@@ -259,13 +254,208 @@ const ROUND_TEXT_PAIRS = [
   // The buyer's own rate, typed into a sunken field on a card.
   ['--text-primary', '--surface-sunken'],
   ['--text-secondary', '--surface-sunken'],
+  // THE SPREAD SENTENCE AND THE SCOPE CONTROL, Build Brief §18's closing habit. The
+  // sentence is body weight rather than a footnote because it is the line that stops one
+  // school's figure being read as the zone's, and the school name in the select is the
+  // only place a campus is named on this screen before the arithmetic quotes it.
+  ['--text-primary', '--surface-page'],
+  ['--text-tertiary', '--surface-page'],
+  // The booked-against-occupied sentence, under the spread. It changes who the reader
+  // should talk to rather than how urgent the figure is, so it carries no status hue and
+  // has to hold at body weight on the page itself.
+  ['--text-secondary', '--surface-page'],
+];
+
+/**
+ * The booked-against-occupied row on the campus twin, Build Brief §5, §8, §9, §13 and §14.
+ *
+ * **NO STATUS HUE IS MEASURED HERE, BECAUSE NONE IS USED.** A room booked and empty is a
+ * timetabling observation and not a fault; colouring it would teach a reader to discount
+ * the colour that does mean something. The state and its explanation are therefore plain
+ * text on the room panel's card, which is the pairing that has to clear AA.
+ */
+const BOOKING_TEXT_PAIRS = [
+  ['--text-primary', '--surface-card'],
+  ['--text-secondary', '--surface-card'],
+];
+
+/**
+ * The replay control, which is the one element on the twin whose job is to be read from
+ * the back of the room while somebody is talking over it.
+ *
+ * **THE CONTROL CHANGES COLOUR WHEN IT IS SCRUBBED, AND THE WORD IT CARRIES CHANGES WITH
+ * IT.** `REPLAY` is drawn in the warning hue on the warning-tinted panel, which is the
+ * one pairing in this application where a hue sits on its own tint and still has to carry
+ * a WORD rather than a state. If that combination fails, DoD 5 fails on the screen a
+ * buyer is most likely to photograph.
+ *
+ * The extent sentence underneath it — the one naming ClickHouse — is the disclosure that
+ * keeps the control honest, so it is measured on both the resting panel and the scrubbed
+ * one rather than assumed from the resting case.
+ */
+const REPLAY_TEXT_PAIRS = [
+  // Resting: the label, the position and the note on the sunken panel.
+  ['--text-tertiary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+  // Scrubbed: the panel takes the warning tint and every word on it moves with it.
+  ['--status-warn', '--status-warn-bg'],
+  ['--text-tertiary', '--status-warn-bg'],
+  ['--text-secondary', '--status-warn-bg'],
+  ['--text-primary', '--status-warn-bg'],
+  // "SHOWING NOW — not the report being replayed", which is in the HEADER now, beside
+  // the counts it qualifies, rather than on a strip with a surface of its own.
+  ['--status-warn', '--surface-raised'],
+  // The room panel's caveat, under the condition list on a card.
+  ['--text-secondary', '--surface-card'],
+];
+
+/**
+ * The map's caption slot, which states what is under the pointer.
+ *
+ * **IT CARRIES A SEVERITY WORD, SO IT IS A DoD 5 SURFACE AND NOT DECORATION.** The
+ * sentence is the same string served to a screen reader as the marker's accessible name —
+ * campus, cluster, severity word, counts — which means the sighted reader's copy of it has
+ * to be legible to the same standard, on a projector, from the back of the room.
+ *
+ * Both states are measured rather than only the loud one: the slot holds its height when
+ * it is silent, and a quiet slot still sits on the same surface.
+ */
+const MAP_CAPTION_TEXT_PAIRS = [
+  // Saying something: the reading colour on the map's own card surface.
+  ['--text-primary', '--surface-card'],
+  // Silent, and the existing provenance note beneath it.
+  ['--text-tertiary', '--surface-card'],
+  // The dispatch rail mounts its map on the sunken panel instead.
+  ['--text-primary', '--surface-sunken'],
+  ['--text-tertiary', '--surface-sunken'],
+  // A highlighted stop in the route panel, which the caption is the map-side twin of.
+  ['--text-primary', '--surface-hover'],
+  ['--text-secondary', '--surface-hover'],
+];
+
+/**
+ * The basis disclosure, which is the app's only collapsed text.
+ *
+ * **A CONTROL NOBODY CAN READ IS A CONTROL NOBODY OPENS**, and the whole bargain of this
+ * change is that five folded sentences stay reachable. So the collapsed trigger is audited
+ * on every surface a rail mounts it on, and so is the note text inside the expanded panel —
+ * which sits on the sunken surface and is therefore a different pairing from the trigger
+ * above it.
+ */
+const FOOTNOTE_TEXT_PAIRS = [
+  // The trigger at rest, on the card and on the sunken panel.
+  ['--text-tertiary', '--surface-card'],
+  ['--text-tertiary', '--surface-sunken'],
+  // The trigger under the pointer, which lifts both the surface and the ink.
+  ['--text-secondary', '--surface-hover'],
+  // The notes themselves, inside the expanded panel.
+  ['--text-secondary', '--surface-sunken'],
+  // The room panel mounts one per condition row, on the raised surface.
+  ['--text-tertiary', '--surface-raised'],
+  ['--text-secondary', '--surface-raised'],
+];
+
+/**
+ * The conditions drawer, which is where the band's overflow went.
+ *
+ * **A SEVERITY WORD ON A HOVERED ROW IS STILL A SEVERITY WORD.** The drawer is a list of
+ * rows and every row highlights under the pointer, so each of the four severity hues has
+ * to clear AA on the hover surface as well as on the card it rests on — and the hover
+ * surface is the one no previous screen put a severity word on. `--status-warn` in the
+ * light theme is the tight one; it is audited here rather than assumed.
+ */
+const DRAWER_TEXT_PAIRS = [
+  ['--text-primary', '--surface-hover'],
+  ['--status-alarm', '--surface-hover'],
+  ['--status-warn', '--surface-hover'],
+  ['--status-ok', '--surface-hover'],
+  ['--status-stale', '--surface-hover'],
+  // The head sits on the raised surface and states the counts in the tertiary ink.
+  ['--text-tertiary', '--surface-raised'],
+];
+
+/**
+ * The energy overlay's bands, on the floor plan.
+ *
+ * **AN OVERLAY EXEMPT FROM THIS AUDIT WOULD LET THE DEFECT BACK IN THROUGH A MODE
+ * SWITCH, AND THE AUDIT WOULD STILL READ AS PASSING.** The accessibility evidence this
+ * prototype carries is its strongest claim in the room; it has to cover every colour
+ * the plan can draw, not only the encoding it opens in.
+ *
+ * Each band's word is drawn in the band's own ink on the band's own fill — that is the
+ * pairing a reader actually has to resolve. The bands also appear against the plan's
+ * sunken surface at the edges of a room, and the coverage sentence beneath the plan sits
+ * on the same surface.
+ *
+ * The scale is cool where the severity scale is warm, which is a legibility decision as
+ * well as a semantic one: a circuit at 90 per cent of rating is a headroom question, not
+ * an alarm, and it must not be read as one.
+ */
+const ENERGY_TEXT_PAIRS = [
+  // The band word on the band fill — the pairing on the plan itself.
+  ['--energy-low', '--energy-low-bg'],
+  ['--energy-typical', '--energy-typical-bg'],
+  ['--energy-high', '--energy-high-bg'],
+  // And against the surfaces the plan is mounted on, where a room meets the field.
+  ['--energy-low', '--surface-sunken'],
+  ['--energy-typical', '--surface-sunken'],
+  ['--energy-high', '--surface-sunken'],
+  // The coverage sentence and the provenance under the plan.
+  ['--text-primary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+];
+
+/**
+ * The washroom cluster, which is a whole surface of severity words at small sizes.
+ *
+ * Every cubicle and every dispenser states its condition as a word, so every one of
+ * those words is a DoD 5 surface. The cluster sits on the sunken panel and its rooms on
+ * cards, so both grounds are measured.
+ */
+const WASHROOM_TEXT_PAIRS = [
+  ['--status-ok', '--surface-card'],
+  ['--status-warn', '--surface-card'],
+  ['--status-alarm', '--surface-card'],
+  ['--status-stale', '--surface-card'],
+  // The cubicle cells are drawn on the sunken fill inside those cards.
+  ['--status-ok', '--surface-sunken'],
+  ['--status-warn', '--surface-sunken'],
+  ['--status-alarm', '--surface-sunken'],
+  ['--status-stale', '--surface-sunken'],
+  // The provenance sentence and the block scope line.
+  ['--text-secondary', '--surface-sunken'],
+  ['--text-primary', '--surface-card'],
+];
+
+/**
+ * The delivery hop table, where a BUDGET must never be mistaken for a MEASUREMENT.
+ *
+ * The distinction is carried by a word, and the word has to be legible — including the
+ * measured row, which sits on a card inside the raised panel rather than on the panel.
+ */
+const DELIVERY_TEXT_PAIRS = [
+  ['--text-primary', '--surface-raised'],
+  ['--text-secondary', '--surface-raised'],
+  ['--text-tertiary', '--surface-raised'],
+  // The measured row's own ground, and the accent that marks it.
+  ['--text-primary', '--surface-card'],
+  ['--accent', '--surface-card'],
+  ['--text-tertiary', '--surface-card'],
 ];
 
 TEXT_PAIRS.push(
+  ...ENERGY_TEXT_PAIRS,
+  ...WASHROOM_TEXT_PAIRS,
+  ...DELIVERY_TEXT_PAIRS,
+  ...DRAWER_TEXT_PAIRS,
   ...JOB_TEXT_PAIRS,
   ...DISPATCH_TEXT_PAIRS,
   ...ONBOARD_TEXT_PAIRS,
   ...ROUND_TEXT_PAIRS,
+  ...REPLAY_TEXT_PAIRS,
+  ...BOOKING_TEXT_PAIRS,
+  ...MAP_CAPTION_TEXT_PAIRS,
+  ...FOOTNOTE_TEXT_PAIRS,
 );
 
 /**
@@ -277,7 +467,45 @@ TEXT_PAIRS.push(
 NON_TEXT_PAIRS.push(
   ['--accent', '--surface-sunken'],
   ['--accent-contrast', '--accent'],
+  // The replay outline around the floor plan, and the border of the scrubbed control.
+  // Both exist so a screenshot taken mid-scrub cannot be mistaken for one of the estate
+  // now, which only works if the boundary is actually visible.
+  ['--status-warn', '--surface-card'],
+  ['--status-warn', '--status-warn-bg'],
 );
+
+/*
+ * THE HOVER AND PRESSED STATES, WHICH ARE STATES AND THEREFORE 1.4.11's BUSINESS.
+ *
+ * WCAG 1.4.11 governs anything that identifies a component OR ITS STATE, and a hover
+ * edge is exactly that: on the controls below it is the only thing that changes, so if
+ * it is invisible the control has no hover state at all. These were being drawn before
+ * this pass in one or two places and audited in none of them.
+ *
+ * The alert chip's hover halo is the interesting one. It is drawn in the chip's own
+ * severity hue, against the BAND's surface rather than a card's, because that is where a
+ * ring around a chip actually lands — and the band is the darkest tinted surface in the
+ * dark theme and the lightest in the light one.
+ */
+NON_TEXT_PAIRS.push(
+  // A hovered button's edge, over its resting fill and over the fill hover gives it.
+  ['--accent', '--surface-raised'],
+  ['--accent', '--surface-hover'],
+  ['--border-interactive', '--surface-hover'],
+  // THE CONDITIONS CONTROL'S EDGE, resting and hovered, on the header it sits in. It
+  // replaces the chips' severity halos: the chips are gone with the strip, and the
+  // control's own edge is one colour rather than four, because the severities inside it
+  // are words on a fixed surface now instead of tinted pills.
+  ['--border-interactive', '--surface-raised'],
+);
+
+// THE QUIET STATE'S SENTENCE, which sits directly on the header rather than inside the
+// control — there is no control when there is nothing to open. `--status-ok` had never
+// been audited against `--surface-raised` because nothing had put it there before.
+TEXT_PAIRS.push(['--status-ok', '--surface-raised']);
+
+// The map's zoom buttons tint to the accent well while held. The glyph on them is text.
+TEXT_PAIRS.push(['--text-primary', '--accent-bg']);
 
 /* ------------------------------------------------------------------- check */
 

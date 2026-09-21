@@ -1,40 +1,137 @@
 /*
  * layout.css — the shell grid.
  *
- * THE ALERT BAND'S HEIGHT IS A GRID ROW, NOT A CHILD'S CONTENT.
+ * **THE CONDITIONS ROW IS GONE, AND WITH IT THE PROBLEM IT WAS SOLVING.**
  *
- * `--band-h` is stated in the template below, so the row occupies its height whether the
- * band is showing three chips or the words "all campuses within thresholds". A band sized
- * by its content grows when a condition is raised and shoves the dashboard down at the
- * exact moment the reader is trying to read it — and the reader's eye never learns where
- * to look, because the place keeps moving. This one line is that entire argument.
+ * This file used to open by arguing that the alert band's height had to be a grid row
+ * rather than its content, so that raising a condition could not shove the dashboard
+ * down at the moment somebody was reading it. That argument was correct and it is now
+ * moot: the counts are a control in the header, which is a fixed row already, and there
+ * is no strip of conditions left to change height.
+ *
+ * What the band cost was `--band-h`, 76px, on all five rails, permanently, to show three
+ * of twenty-four conditions. Every rail has that height back.
  */
 
 .shell {
   display: grid;
   height: 100dvh;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--header-h) var(--band-h) minmax(0, 1fr) var(--status-h);
+  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--status-h);
   grid-template-areas:
     'header header'
-    'rail   band'
     'rail   view'
     'status status';
+  /* The containing block for the conditions drawer, which is positioned against the shell
+     rather than the viewport so it stops at the header and the status bar. */
+  position: relative;
 }
 
-/* THE ONE EXCEPTION, AND IT IS THE READER'S OWN DOING.
+/*
+ * THE CONDITIONS DRAWER — OVER THE VIEW, NEVER INSIDE THE LAYOUT.
  *
- * Nothing the SIMULATION does resizes this row — that is the rule above and it holds. But
- * "+N more" is the reader asking to see the rest, and answering that request by scrolling
- * a 76-pixel strip means the fourth condition is cut through the middle of its text with
- * no visible affordance. So an explicit expand grows the row, to a cap, and beyond the
- * cap the band scrolls internally. Collapsing puts it back exactly where it was. */
-.shell:has(.alert-band[data-expanded='true']) {
-  grid-template-rows:
-    var(--header-h)
-    minmax(var(--band-h), var(--band-h-expanded))
-    minmax(0, 1fr)
-    var(--status-h);
+ * Absolutely positioned against the shell, so it spans exactly the rows between the header
+ * and the status bar: it can cover the dashboard but it can never cover the clock, the
+ * reporting interval or the simulation disclosure. Those three must be readable at every
+ * moment of the demonstration, including the moment somebody has the drawer open.
+ *
+ * IT OVERLAYS WITHOUT A SCRIM, DELIBERATELY. A modal dim would put the estate map behind
+ * frosted glass at the one moment a reader is reading an alarm list against it. Nothing
+ * here is modal: the rail still works, the band still updates, and the view behind stays
+ * legible and clickable.
+ *
+ * **IT DOES NOT SLIDE.** A drawer that eases in over 120ms is the convention and it is the
+ * wrong convention here: this panel carries forty-nine severity words and the rule beside
+ * `--motion-quick` is that nothing carrying a reading is animated, because a number that
+ * fades in is a number that was late. It is present or it is absent. `hidden` is therefore
+ * the whole mechanism — no transform to unwind, nothing left in the tab order, and nothing
+ * for `prefers-reduced-motion` to have to undo.
+ */
+.shell__drawer {
+  position: absolute;
+  inset-block: var(--header-h) var(--status-h);
+  inset-inline-end: 0;
+  z-index: var(--z-drawer);
+  width: min(var(--drawer-w), 100%);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface-card);
+  border-inline-start: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-drawer);
+}
+
+/*
+ * **A CLASS SELECTOR BEATS THE USER AGENT'S `[hidden] { display: none }`** — the same trap
+ * `.footnote__panel` fell into and left a note about, sprung again by the `display: flex`
+ * above. A shut drawer stayed laid out: invisible, empty, and sitting over the trailing
+ * third of the view, where it swallowed every click aimed at the ranked list behind it.
+ *
+ * Found by the smoke check rather than by looking, because there was nothing to see.
+ */
+.shell__drawer[hidden] {
+  display: none;
+}
+
+/*
+ * **THE DRAWER SITS BESIDE THE VIEW, IT DOES NOT SIT ON IT.**
+ *
+ * It was an overlay pinned to the trailing edge, and on the portfolio rail it covered the
+ * ranked campus list — 408px of overlap at the width it was measured. The list did not
+ * stop at the drawer's border, it ran underneath it, so every campus row was sliced
+ * mid-word and the reader saw two lists of near-identical rows, one of them cut in half.
+ * That is what produced the impression of one thing rendered three times.
+ *
+ * `shell.js` already committed to what this panel is: an `<aside>`, "material related to
+ * the dashboard beside it, not a dialogue that must be dismissed before the dashboard can
+ * be used again". A companion that covers its companion is not beside it. So when the
+ * drawer is open the grid grows a third column and the view reflows narrower — nothing is
+ * covered, nothing is clipped, and the dashboard stays usable, which is what the aside
+ * claimed in the first place.
+ *
+ * `:has()` rather than a state attribute written from JS: the drawer's open state is
+ * already fully expressed by `hidden`, and a second copy of that state in a dataset is a
+ * second thing to keep in step. This is plain CSS, no dependency.
+ */
+.shell:has(> .shell__drawer:not([hidden])) {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--drawer-w);
+  grid-template-areas:
+    'header header header'
+    'rail   view   drawer'
+    'status status status';
+}
+
+.shell:has(> .shell__drawer:not([hidden])) > .shell__drawer {
+  position: static;
+  grid-area: drawer;
+  width: auto;
+  /* The shadow existed to lift the panel off the content it was covering. It is not
+     covering anything now, so the border alone separates it. */
+  box-shadow: none;
+}
+
+/*
+ * **BELOW THIS WIDTH THERE IS NOT ROOM FOR BOTH, SO IT GOES BACK TO BEING AN OVERLAY.**
+ *
+ * A 27rem column taken out of a narrow viewport leaves the view too crushed to read, which
+ * is a worse failure than covering it. The floor is the drawer's own width plus the rail
+ * plus enough for the view to still be a view.
+ */
+@media (max-width: 60rem) {
+  .shell:has(> .shell__drawer:not([hidden])) {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    grid-template-areas:
+      'header header'
+      'rail   view'
+      'status status';
+  }
+
+  .shell:has(> .shell__drawer:not([hidden])) > .shell__drawer {
+    position: absolute;
+    grid-area: auto;
+    width: min(var(--drawer-w), 100%);
+    box-shadow: var(--shadow-drawer);
+  }
 }
 
 .shell__header {
@@ -59,12 +156,6 @@
   overflow-y: auto;
 }
 
-.shell__band {
-  grid-area: band;
-  min-width: 0;
-  overflow: hidden;
-}
-
 .shell__view {
   grid-area: view;
   min-width: 0;
@@ -86,12 +177,19 @@
   white-space: nowrap;
 }
 
+/*
+ * THE ZONE LINE ABSORBS THE HEADER'S SLACK, so the two controls at the end sit flush
+ * against the trailing edge and against each other. It shrinks first and ellipsises,
+ * because "South Zone · 48 campuses" losing its tail costs the reader a fact they can
+ * recover, and the conditions control losing its tail costs them a count.
+ */
 .shell__zone {
   color: var(--text-secondary);
   font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
