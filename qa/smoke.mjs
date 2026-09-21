@@ -2205,6 +2205,99 @@ async function main() {
       `aria-expanded=${fold.closed}`,
     );
 
+    // ---- THE CHEVRON SITS IN THE MIDDLE, AND IN THE SAME MIDDLE IN BOTH STATES ----
+    //
+    // **IT WAS A TEXT GLYPH, AND THE TWO STATES SAT AT DIFFERENT HEIGHTS.** U+2304 and
+    // U+2303 carry their ink off-centre in the em box by different amounts in OPPOSITE
+    // directions, so the shut chevron read low and the open one read high, in a row of
+    // capitals that are neither. Three controls each compensated with a different
+    // hand-tuned nudge — `translateY(-65%)` on the select, a fraction of `--space-1` on
+    // the footnote, and nothing at all on the conditions control, which is why that one
+    // looked worst.
+    //
+    // A NUDGE CAN ONLY BE TUNED AGAINST ONE FONT, and `--font-sans` is `system-ui` —
+    // Segoe UI here, SF on a Mac, something else on Linux. The value that looked right
+    // on the machine that wrote it would be wrong on the machine that presents it, and
+    // the presenting machine is not ours. So the mark is drawn rather than typed, its
+    // ink fills its box by construction, and this check is what says so.
+    const chev = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const rows = [];
+      const take = (label, markSel, hostSel, state) => {
+        const mark = document.querySelector(markSel);
+        const host = mark?.closest(hostSel);
+        if (!mark || !host) return;
+        const m = mark.getBoundingClientRect();
+        const h = host.getBoundingClientRect();
+        rows.push({
+          label,
+          state,
+          off: Math.round(((m.top + m.bottom) / 2 - (h.top + h.bottom) / 2) * 100) / 100,
+        });
+      };
+
+      const more = document.querySelector('.alert-band__more');
+      take('conditions', '.alert-band__chevron', '.alert-band__more', 'shut');
+      if (more) { more.click(); await sleep(260); }
+      take('conditions', '.alert-band__chevron', '.alert-band__more', 'open');
+      const shut = document.querySelector('.alert-band__more');
+      if (shut?.getAttribute('aria-expanded') === 'true') { shut.click(); await sleep(260); }
+
+      document.querySelector('.rail__item[data-section="housekeeping"]').click();
+      await sleep(320);
+      take('basis', '.footnote__chevron', '.footnote__trigger', 'shut');
+      const trig = document.querySelector('.footnote__trigger');
+      if (trig) { trig.click(); await sleep(240); }
+      take('basis', '.footnote__chevron', '.footnote__trigger', 'open');
+      if (trig?.getAttribute('aria-expanded') === 'true') { trig.click(); await sleep(240); }
+
+      // The select's mark is a pseudo-element, so it is read from the computed style
+      // rather than measured. `top: 50%` with a translate of exactly half its own height
+      // is what centring arithmetically looks like once the arithmetic is right.
+      document.querySelector('.rail__item[data-section="savings"]').click();
+      await sleep(320);
+      const shell = document.querySelector('.select-shell');
+      const cs = shell ? getComputedStyle(shell, '::after') : null;
+      const h = cs ? parseFloat(cs.height) : 0;
+      const ty = cs ? (cs.transform.match(/matrix\(1, 0, 0, 1, [-\d.]+, ([-\d.]+)\)/)?.[1] ?? 'x') : 'x';
+      return {
+        rows,
+        select: cs
+          ? { h: Math.round(h * 100) / 100, ty: ty === 'x' ? null : Math.round(Number(ty) * 100) / 100 }
+          : null,
+      };
+    });
+
+    const offsets = chev.rows.map((r) => r.off);
+    const worst = offsets.length ? Math.max(...offsets.map(Math.abs)) : 99;
+    check(
+      'every chevron sits on its control\'s centre line',
+      chev.rows.length >= 4 && worst <= 0.75,
+      chev.rows.map((r) => `${r.label}/${r.state} ${r.off > 0 ? '+' : ''}${r.off}px`).join('  '),
+    );
+
+    // THE SYMMETRY IS THE ACTUAL COMPLAINT. A mark that is 2px low in both states is
+    // tidier than one that is 1px low shut and 1px high open, because the second one
+    // MOVES when the control is pressed.
+    const spreads = ['conditions', 'basis'].map((label) => {
+      const o = chev.rows.filter((r) => r.label === label).map((r) => r.off);
+      return { label, spread: o.length ? Math.round((Math.max(...o) - Math.min(...o)) * 100) / 100 : 99 };
+    });
+    check(
+      'and does not move when the control is pressed',
+      spreads.every((s) => s.spread <= 0.5),
+      spreads.map((s) => `${s.label} spread ${s.spread}px`).join(', '),
+    );
+
+    check(
+      'the select\'s chevron is centred by half its own height, with no fudge factor',
+      !!chev.select && chev.select.ty !== null
+        && Math.abs(Math.abs(chev.select.ty) - chev.select.h / 2) <= 0.2,
+      chev.select
+        ? `height ${chev.select.h}px, shifted ${chev.select.ty}px`
+        : 'no select on the savings rail',
+    );
+
     // ---- THE TYPOGRAPHIC FLOOR, CHECKED ON EVERY RAIL ----------------------
     //
     // **THE DISCLOSURES THAT KEEP THIS DEMONSTRATION HONEST WERE THE SMALLEST TEXT ON

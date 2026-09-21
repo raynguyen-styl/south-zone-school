@@ -61,9 +61,8 @@ export function createFootnotes(mount, { label, notes }) {
   // THE CHEVRON IS THE ONLY PART THAT MOVES. The trigger stays exactly where it was so a
   // presenter who opened one mid-sentence reaches back to the same place to close it.
   const chevron = document.createElement('span');
-  chevron.className = 'footnote__chevron';
+  chevron.className = 'chevron footnote__chevron';
   chevron.setAttribute('aria-hidden', 'true');
-  chevron.textContent = '⌄';
 
   trigger.append(mark, text, chevron);
 
@@ -117,7 +116,7 @@ export function createFootnotes(mount, { label, notes }) {
     trigger.setAttribute('aria-expanded', String(open));
     panel.hidden = !open;
     root.dataset.open = String(open);
-    chevron.textContent = open ? '⌃' : '⌄';
+    chevron.classList.toggle('chevron--up', open);
   }
 
   trigger.addEventListener('click', () => {

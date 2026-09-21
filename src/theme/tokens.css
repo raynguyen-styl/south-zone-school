@@ -307,6 +307,38 @@
    */
   --control-h: 2rem;
 
+  /*
+   * ---- The chevron -------------------------------------------------------
+   *
+   * **A SHAPE, NOT A CHARACTER, AND THE REASON IS THE PITCH LAPTOP.**
+   *
+   * The three disclosure controls on this surface each drew their chevron with a text
+   * glyph — `⌄` U+2304 and `⌃` U+2303 — and each carried a DIFFERENT hand-tuned nudge to
+   * make it look centred: `translateY(-65%)` on the select, a fraction of `--space-1` on
+   * the footnote, and nothing at all on the conditions control, which is why that one
+   * read worst. Those nudges were not sloppiness; the glyphs genuinely sit off-centre in
+   * their em box, and the up and down arrowheads sit off-centre by different amounts in
+   * opposite directions.
+   *
+   * A nudge can only be tuned against one font. This product sets `--font-sans` to
+   * `system-ui`, which is Segoe UI here, SF on a Mac and something else again on Linux —
+   * so a value tuned on the machine that wrote it is wrong on the machine that presents
+   * it, and the presenting machine is not ours.
+   *
+   * Drawn as a clipped shape instead, the ink's bounding box IS the element's box, by
+   * construction. `align-items: center` then centres what the eye sees rather than what
+   * the font metrics claim, on every machine, and up is the same shape flipped rather
+   * than a second glyph with its own metrics. An SVG in a `background-image` was the
+   * other option and is rejected for the reason already written beside the select: it
+   * would carry a colour literal inside a data URI, where the colour gate cannot see it.
+   * A clipped shape takes `currentColor` like everything else.
+   */
+  --chevron-w: 0.64em;
+  --chevron-h: 0.4em;
+  /* The arm's thickness, as a share of the height. A share rather than a length, so the
+     stroke keeps its weight when the chevron is set beside larger or smaller text. */
+  --chevron-ink: 36%;
+
   /* ---- Layout metrics -----------------------------------------------------
    * Structural rather than decorative, but they live here for the same reason
    * every other value does: two files need the rail's width, and a second copy

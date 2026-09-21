@@ -371,10 +371,14 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
       more.append(st);
     }
 
+    // A DRAWN SHAPE, NOT A CHARACTER. It was U+2304 and U+2303, whose ink sits
+    // off-centre in the em box by different amounts in OPPOSITE directions — so the
+    // shut state read low and the open state read high, in a row of capitals that are
+    // neither. The reasoning is beside `--chevron-w` in tokens.css; here it is one
+    // class and a flip.
     const chev = document.createElement('span');
-    chev.className = 'alert-band__chevron';
+    chev.className = `chevron alert-band__chevron${drawerOpen ? ' chevron--up' : ''}`;
     chev.setAttribute('aria-hidden', 'true');
-    chev.textContent = drawerOpen ? '\u2303' : '\u2304';
     more.append(chev);
 
     more.setAttribute(

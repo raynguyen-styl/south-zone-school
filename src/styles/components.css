@@ -229,13 +229,13 @@
   color: var(--status-stale);
 }
 
-/* The chevron closes the row, so whichever count is last loses its rule. */
+/* The chevron closes the row, so whichever count is last loses its rule. It takes its
+   geometry from `.chevron`; all that is left here is its place in the row. */
 .alert-band__chevron {
+  margin-inline-start: var(--space-1);
   padding-inline-end: 0;
   border-inline-end: 0;
   color: var(--text-tertiary);
-  font-size: var(--text-sm);
-  line-height: 1;
 }
 
 .alert-band__more > :nth-last-child(2) {
@@ -478,6 +478,39 @@
 
 .theme-toggle__label {
   font-variant-numeric: tabular-nums;
+}
+
+/* --- the chevron -----------------------------------------------------------
+ *
+ * ONE SHAPE, USED BY EVERY CONTROL THAT OPENS SOMETHING: the conditions control in the
+ * header, the basis disclosure, and the select. It was three text glyphs with three
+ * different nudges; the reasoning for drawing it instead is beside the tokens.
+ *
+ * The polygon's points touch 0% and 100% on both axes, so the INK'S BOUNDING BOX IS THE
+ * ELEMENT'S BOX. That is the whole trick: a flex parent's `align-items: center` then
+ * centres the mark the reader sees, with no nudge to tune and nothing to re-tune when
+ * the font underneath `system-ui` changes from one machine to the next.
+ */
+.chevron {
+  flex: none;
+  width: var(--chevron-w);
+  height: var(--chevron-h);
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    50% calc(100% - var(--chevron-ink)),
+    100% 0,
+    100% var(--chevron-ink),
+    50% 100%,
+    0 var(--chevron-ink)
+  );
+}
+
+/* Up is the same shape flipped, not a second glyph with metrics of its own. That is why
+   the two states now sit at the same height as each other — which the pair of them
+   visibly did not, before. */
+.chevron--up {
+  transform: scaleY(-1);
 }
 
 /* --- severity, everywhere --------------------------------------------------
@@ -3202,12 +3235,14 @@ select.onboard__input {
 }
 
 /*
- * THE SELECT'S CHEVRON, DRAWN AS TEXT RATHER THAN SHIPPED AS AN IMAGE.
+ * THE SELECT'S CHEVRON, DRAWN RATHER THAN SHIPPED AS AN IMAGE.
  *
  * An SVG arrow in a `background-image` would carry a colour no theme could reach and no
  * audit could measure — a literal, inside a data URI, in the one place the gate cannot
- * see. A character in a pseudo-element takes its colour from a token like everything else.
- * The shell is `pointer-events: none` at the glyph, so the control is still one target.
+ * see. That argument still holds and is why this is not one. What changed is that it is
+ * no longer a CHARACTER either: a clipped shape takes its colour from a token exactly as
+ * a character did, and centres without a nudge tuned against one machine's fonts.
+ * The shell is `pointer-events: none` at the mark, so the control is still one target.
  */
 .select-shell {
   position: relative;
@@ -3226,17 +3261,27 @@ select.onboard__input {
 }
 
 .select-shell::after {
-  content: '⌄';
+  content: '';
   position: absolute;
   inset-inline-end: var(--space-3);
-  /* Optically, not arithmetically. The glyph sits high in its em box, so a true centre
-     leaves it reading low against the label beside it. */
+  /* ARITHMETICALLY, NOW THAT THE ARITHMETIC IS RIGHT. The shape's ink fills its box, so
+     the true centre is the optical centre and the -65% fudge is gone. */
   top: 50%;
-  transform: translateY(-65%);
+  transform: translateY(-50%);
   pointer-events: none;
   font-size: var(--text-sm);
-  line-height: 1;
   color: var(--text-tertiary);
+  width: var(--chevron-w);
+  height: var(--chevron-h);
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    50% calc(100% - var(--chevron-ink)),
+    100% 0,
+    100% var(--chevron-ink),
+    50% 100%,
+    0 var(--chevron-ink)
+  );
 }
 
 .savings__scope-select:focus-visible {
@@ -3398,15 +3443,10 @@ select.onboard__input {
 }
 
 /* The only part that moves, so the control a presenter reached for is where they left it.
-   Pushed to the trailing edge, and nudged up: a chevron glyph sits high in its own em box,
-   so centring it by the arithmetic leaves it reading low against the caps beside it. */
+   Pushed to the trailing edge. THE NUDGE IS GONE: it existed to compensate for a glyph
+   that sat high in its em box, and there is no glyph now. */
 .footnote__chevron {
-  flex: none;
   margin-inline-start: auto;
-  padding-inline-start: var(--space-1);
-  font-size: var(--text-sm);
-  line-height: 1;
-  transform: translateY(calc(var(--space-1) * -0.2));
 }
 
 /* BOUNDED AND SCROLLING, RATHER THAN GROWING TO FIT. Five unbounded paragraphs one click
