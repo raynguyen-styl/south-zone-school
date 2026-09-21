@@ -7,8 +7,19 @@
  * The only thing missing is the sentence that keeps the demonstration honest, and nobody
  * notices until an evaluator believes the readings are real.
  *
- * Checks the DURABLE half of the sentence. The wording will be edited; the claim that no
- * sensor is installed will not.
+ * **IT USED TO CHECK ONE SENTENCE AND NOW CHECKS FIVE.** The status bar's global
+ * disclosure — "SIMULATED — no sensor is installed; every reading is generated in the
+ * browser" — was removed on request: it was 428px, a third of the bar at 1280, where the
+ * bar then scrolled sideways.
+ *
+ * Deleting this gate with it would have been the wrong move. Its subject was never that
+ * ONE sentence; it is that provenance reaches the built screen. Each rail already makes
+ * the claim for itself, in the view rather than the chrome and without being asked,
+ * which is what rule 1 asks for — on the screen where the number appears. So the gate
+ * now requires all five, and a build that loses any one of them fails.
+ *
+ * EACH PHRASE IS THE DURABLE HALF OF ITS SENTENCE. The wording around them will be
+ * edited; the claims will not.
  *
  * AND IT CHECKS THAT THE SCRIPT CARRIES IT, not merely that the output does. `index.html`
  * has the same phrase in a `<meta name="description">` tag, which is enough to satisfy a
@@ -24,13 +35,27 @@ import process from 'node:process';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
 /**
- * The phrase that must survive to production.
+ * The phrases that must survive to production — one per rail, so no screen can lose its
+ * provenance while the others carry the build.
  *
- * A claim about PROVENANCE, not connectivity. "No database is connected" goes stale the
+ * Claims about PROVENANCE, not connectivity. "No database is connected" goes stale the
  * first time anything is wired up, and a disclosure that has quietly become false is
  * worse than no disclosure at all.
+ *
+ * Savings is in this list twice over in spirit: it is the rail where the number is
+ * MONEY, and a simulated saving read as a metered one is the single most expensive
+ * misunderstanding this demonstration could leave in the room.
  */
-const REQUIRED = 'no sensor is installed';
+const REQUIRED_PHRASES = [
+  ['portfolio + dispatch map', 'no basemap, no network request'],
+  ['campus floor plan', 'Synthetic layout'],
+  ['housekeeping levels', 'not measured'],
+  ['savings, beside the money', 'Simulated readings, not metered consumption'],
+  ['dispatch route', 'not a road route'],
+];
+
+/** Kept for the messages, which read better naming one thing. */
+const REQUIRED = REQUIRED_PHRASES.map(([, p]) => p).join('" / "');
 
 const dist = join(ROOT, 'dist');
 
@@ -75,7 +100,10 @@ function walk(dir) {
     }
     if (!/\.(?:js|html|css)$/.test(name)) continue;
     scanned.push(name);
-    if (!readFileSync(full, 'utf8').includes(REQUIRED)) continue;
+    const text = readFileSync(full, 'utf8');
+    // EVERY phrase, not any of them. A build that keeps four and drops the fifth has a
+    // screen that no longer says what it is showing.
+    if (!REQUIRED_PHRASES.every(([, phrase]) => text.includes(phrase))) continue;
     found += 1;
     if (name.endsWith('.js')) foundInScript += 1;
   }

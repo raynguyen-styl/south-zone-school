@@ -173,9 +173,17 @@ export function createShell(root, { zoneLine, onSection, onCondition, onTheme })
     statusFields.set(key, v);
   }
 
-  // Order is deliberate. The disclosure is first and is not a field among fields — it is
-  // the claim that everything to its right qualifies.
-  addStatusField('disclosure', '', 'disclosure');
+  // **THE STATUS BAR'S DISCLOSURE FIELD WAS REMOVED ON REQUEST.** It was first here, and
+  // it was 428px — a third of the bar at 1280, where the bar then scrolled sideways and
+  // pushed Conditions and Work orders toward the edge.
+  //
+  // What makes its removal safe rather than a rule-1 breach is that it was the GLOBAL
+  // copy of a claim every rail already makes for itself, unprompted and in the view
+  // rather than the chrome: the map's `no basemap, no network request`, the plan's
+  // `Synthetic layout`, Housekeeping's `modelled from a service history`, Savings'
+  // `Simulated readings, not metered consumption` beside the money, and Dispatch's
+  // `not a road route`. Rule 1 asks for the claim on the screen where the number
+  // appears, and that is where it is. `qa/disclosure.mjs` now gates those instead.
   addStatusField('clock', 'Demo clock', 'mono');
   addStatusField('interval', 'Reporting', 'mono');
   addStatusField('conditions', 'Conditions', 'mono');

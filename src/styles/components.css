@@ -769,27 +769,6 @@
   color: var(--text-secondary);
 }
 
-/*
- * THE DISCLOSURE IS NOT A FIELD AMONG FIELDS.
- *
- * It is tinted, bordered and placed first, because it is the claim that everything to its
- * right qualifies. CLAUDE.md rule 1: anything simulated says so on screen, permanently and
- * without being asked. `qa/disclosure.mjs` fails the build if this string is missing.
- */
-.status-field--disclosure {
-  padding: 0 var(--space-2);
-  border: 1px solid var(--sim-border);
-  border-radius: var(--radius-sm);
-  background: var(--sim-bg);
-  margin-inline-end: auto;
-}
-
-.status-field--disclosure .status-field__value {
-  color: var(--sim-fg);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.02em;
-}
-
 .status-field--theme .status-field__value {
   font-family: var(--font-mono);
   color: var(--text-secondary);

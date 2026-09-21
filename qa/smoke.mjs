@@ -383,13 +383,61 @@ async function main() {
     );
 
 
-    // 3 — the disclosure is on screen without being asked for.
-    const disclosure = await page.textContent('.status-field--disclosure');
+    // 3 — EVERY RAIL ADMITS WHAT IT IS SHOWING, WITHOUT BEING ASKED.
+    //
+    // **THE STATUS BAR'S GLOBAL DISCLOSURE WAS REMOVED ON REQUEST** — it was 428px, a
+    // third of the bar at 1280, where the bar then scrolled sideways and pushed
+    // Conditions and Work orders toward the edge.
+    //
+    // What this check now asserts is stronger than what it replaced, and that is the
+    // only reason the removal was safe. One sentence in the chrome can be read as
+    // boilerplate and skipped; a claim IN THE VIEW, beside the number it qualifies, is
+    // what CLAUDE.md rule 1 actually asks for. Five rails, five claims, and none of
+    // them behind a control the reader has to find first.
+    const perRail = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const want = {
+        portfolio: /no basemap, no network request/i,
+        campus: /synthetic layout/i,
+        housekeeping: /not measured/i,
+        savings: /simulated readings, not metered consumption/i,
+        dispatch: /not a road route/i,
+      };
+      const out = {};
+      for (const [sec, re] of Object.entries(want)) {
+        document.querySelector(`.rail__item[data-section="${sec}"]`).click();
+        await sleep(320);
+        const view = document.querySelector('.shell__view');
+        // THE TIGHTEST MATCH, NOT THE FIRST. `querySelectorAll` walks outside-in, so
+        // the first hit is the panel that CONTAINS the sentence rather than the
+        // sentence — which would let this pass on a rail where the words are buried in
+        // a wrapper somewhere off screen.
+        const hit = [...view.querySelectorAll('p, span, div, li')]
+          .filter((el) => el.getBoundingClientRect().height >= 1
+            && re.test(el.textContent ?? ''))
+          .sort((x, y) => (x.textContent ?? '').length - (y.textContent ?? '').length)[0];
+        out[sec] = hit ? (hit.textContent ?? '').trim().slice(0, 56) : null;
+      }
+      return out;
+    });
+    const bare = Object.entries(perRail).filter(([, v]) => !v).map(([k]) => k);
     check(
-      'simulation disclosure visible at rest',
-      (disclosure ?? '').includes('no sensor is installed'),
-      (disclosure ?? '').trim(),
+      'every rail says on screen that what it shows is simulated',
+      bare.length === 0,
+      bare.length === 0
+        ? Object.keys(perRail).join(', ')
+        : `NO PROVENANCE ON: ${bare.join(', ')}`,
     );
+    check(
+      'and the money screen says it where the money is',
+      /simulated readings/i.test(perRail.savings ?? ''),
+      perRail.savings ?? 'NOTHING ON THE SAVINGS RAIL',
+    );
+    // Back to where the rest of the suite expects to be.
+    await page.evaluate(() => {
+      document.querySelector('.rail__item[data-section="portfolio"]').click();
+    });
+    await page.waitForTimeout(320);
 
     // 4 — T cycles three themes, and system resolves rather than going white.
     /** @returns {Promise<{attr: string|null, bg: string, label: string}>} */
@@ -966,7 +1014,7 @@ async function main() {
     // the job raised against it does not clear the alarm either.
     const statusFields = async () => page.evaluate(() => Object.fromEntries(
       [...document.querySelectorAll('.status-field')].map((f) => [
-        f.querySelector('.status-field__label')?.textContent?.trim() ?? 'disclosure',
+        f.querySelector('.status-field__label')?.textContent?.trim() ?? 'unlabelled',
         f.querySelector('.status-field__value')?.textContent?.trim() ?? '',
       ]),
     ));
@@ -2499,9 +2547,15 @@ async function main() {
           privacy: [...root.querySelectorAll('.device-row__privacy, .savings__note')]
             .some((p) => /no camera/i.test(p.textContent)
               && p.getBoundingClientRect().height > 0),
+          // Rule 1, asked of this rail alone and with nothing expanded.
+          saysSimulated: /simulated|synthetic|generated|no basemap|not measured|not metered|not a road route|held in memory|modelled/i
+            .test(root.textContent ?? ''),
         };
       }
-      // The shell's own disclosure, which is not a footnote and never can be.
+      // **THE SHELL'S OWN DISCLOSURE IS GONE FROM THE STATUS BAR**, removed on request.
+      // What replaces it here is the same question asked of the VIEW instead of the
+      // chrome: does this rail, with nothing expanded, say that what it shows is
+      // generated? That is what rule 1 asks — on the screen where the number appears.
       out.footer = document.querySelector('.shell__status')?.textContent ?? '';
       return out;
     });
@@ -2513,9 +2567,12 @@ async function main() {
       'nothing is expanded on arrival',
     );
     check(
-      'the shell still states the simulation on every rail, outside any disclosure',
-      /no sensor is installed/i.test(surface.footer),
-      surface.footer.replace(/\s+/g, ' ').slice(0, 76),
+      'every rail still states the simulation with nothing expanded',
+      ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
+        .every((s) => surface[s].saysSimulated),
+      ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
+        .filter((s) => !surface[s].saysSimulated).join(', ')
+        || 'all five, in the view rather than the chrome',
     );
     check(
       'every severity a screen reports is still a word, with nothing expanded',

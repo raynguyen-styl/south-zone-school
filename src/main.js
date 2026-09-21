@@ -20,7 +20,7 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
 
-import { DISCLOSURE, queryParam, readConfig } from './config/env.js';
+import { queryParam, readConfig } from './config/env.js';
 import { demoNow, formatDemoClock, formatInterval } from './config/clock.js';
 import {
   CAMPUSES, CLUSTERS, COVERAGE, onboardedCampuses, PILOT_CAMPUS_ID, rosterBounds,
@@ -506,7 +506,6 @@ function boot() {
     // screen for the whole seven minutes.
     const jobs = store.workOrderCounts(at);
     shell.setStatus({
-      disclosure: DISCLOSURE,
       clock: formatDemoClock(at, config.speed, config.paused),
       interval: formatInterval(config.intervalMs),
       conditions: counts.length === 0
