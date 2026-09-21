@@ -2205,6 +2205,94 @@ async function main() {
       `aria-expanded=${fold.closed}`,
     );
 
+    // ---- THE TYPOGRAPHIC FLOOR, CHECKED ON EVERY RAIL ----------------------
+    //
+    // **THE DISCLOSURES THAT KEEP THIS DEMONSTRATION HONEST WERE THE SMALLEST TEXT ON
+    // THE SCREEN.** Every one of them obeyed CLAUDE.md rule 1 in letter — on screen,
+    // beside the number — and was set at 10px, the floor of the scale, sharing a token
+    // with `.work-order__id` and `.portfolio__row-tag`. A buyer who cannot read the
+    // provenance has been shown a dashboard that looks live with the one line saying it
+    // is not rendered at a size the room cannot resolve.
+    //
+    // THIS IS MEASURED ON COMPUTED VALUES, NOT DECLARED ONES. A CSS lint would have
+    // passed the old code happily: every one of those 10px notes was spelled
+    // `var(--text-2xs)`, correctly, in the one file allowed to hold a value. Only the
+    // rendered size says what the room sees.
+    const FLOOR = 11;
+    const PROSE = 16;
+    const type = await page.evaluate(async ({ floor, prose }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const DISCLOSURE = [
+        'campus-map__note', 'floor-plan__note', 'device-row__privacy',
+        'device-row__booking-note', 'dispatch__basis', 'dispatch__provenance',
+        'replay__note', 'room-panel__note', 'proposal__note', 'work-order__scripted',
+      ];
+      const under = new Set();
+      const quiet = new Set();
+      const seen = new Set();
+
+      for (const sec of ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']) {
+        document.querySelector(`.rail__item[data-section="${sec}"]`).click();
+        await sleep(320);
+
+        // THE MOST IMPORTANT DISCLOSURE IS TWO CLICKS IN. `.device-row__privacy` is the
+        // no-camera statement and `.room-panel__note` is the simulated-reading caveat;
+        // neither renders until a room is open, so a walk that only visits rails would
+        // pass while the two notes that matter most sat back on the floor. The drawer is
+        // opened for the same reason.
+        if (sec === 'campus') {
+          for (const room of document.querySelectorAll('.floor-plan__room')) {
+            room.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await sleep(60);
+            if (document.querySelector('.device-row__privacy')) break;
+          }
+          await sleep(160);
+        }
+        const more = document.querySelector('.alert-band__more');
+        if (more) { more.click(); await sleep(260); }
+
+        const shell = document.querySelector('.shell');
+
+        for (const el of shell.querySelectorAll('*')) {
+          const r = el.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1) continue;
+          const cs = getComputedStyle(el);
+          if (cs.visibility === 'hidden') continue;
+          const own = [...el.childNodes]
+            .some((n) => n.nodeType === 3 && n.textContent.trim());
+          if (!own) continue;
+          const px = Math.round(parseFloat(cs.fontSize) * 100) / 100;
+          const name = `${el.tagName.toLowerCase()}.${(el.className || '').toString().trim().split(/\s+/)[0]}`;
+          if (px < floor) under.add(`${name} ${px}px "${el.textContent.trim().slice(0, 30)}"`);
+          if (DISCLOSURE.some((c) => el.classList.contains(c))) {
+            seen.add(el.classList[0]);
+            if (px < prose) quiet.add(`${name} ${px}px`);
+          }
+        }
+        const shut = document.querySelector('.alert-band__more');
+        if (shut && shut.getAttribute('aria-expanded') === 'true') {
+          shut.click();
+          await sleep(260);
+        }
+      }
+      return { under: [...under], quiet: [...quiet], seen: [...seen] };
+    }, { floor: FLOOR, prose: PROSE });
+
+    check(
+      `no text on any rail is set below ${FLOOR}px`,
+      type.under.length === 0,
+      type.under.length === 0
+        ? 'the floor holds on all five rails'
+        : type.under.slice(0, 4).join(' | '),
+    );
+    check(
+      `every simulation disclosure is set as prose, at ${PROSE}px or larger`,
+      type.quiet.length === 0 && type.seen.length > 0,
+      type.quiet.length > 0
+        ? `BELOW PROSE SIZE: ${type.quiet.join(' | ')}`
+        : `${type.seen.length} disclosure classes rendered, all at or above ${PROSE}px`,
+    );
+
     // ---- WHAT MAY NEVER BE FOLDED, CHECKED ON EVERY RAIL -------------------
     //
     // The density change is only safe if the things the Definition of Done names stayed on
