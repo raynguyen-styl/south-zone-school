@@ -1670,14 +1670,6 @@
   color: var(--text-primary);
 }
 
-/* The citation. An engineer who cannot argue with the number will not act on it. */
-.condition-row__basis {
-  grid-area: basis;
-  font-size: var(--text-2xs);
-  color: var(--text-tertiary);
-  line-height: var(--leading-normal);
-}
-
 .device-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -3352,8 +3344,17 @@ select.onboard__input {
  */
 /* Inside a condition row, the affordance sits under the summary rather than starting a
    block of its own — the row is already a grid and a footnote is not a fourth column. */
+/* **THE BASIS SITS IN THE CONTENT COLUMN, LIKE EVERYTHING ELSE IN THE ROW.**
+ *
+ * This was `grid-column: 1 / -1`, which overrode the row's area template and started the
+ * control at column 1 — under the severity word and across the inset stripe. Every other
+ * child of the row is in column 2, so the disclosure was the single element ignoring the
+ * row's structure, and it read as though it had fallen out of the card. Measured: the
+ * trigger began at the card's padding edge while its siblings began 80px further in.
+ *
+ * `basis` is a row of the template already, and nothing else claims it. */
 .condition-row__basis-mount {
-  grid-column: 1 / -1;
+  grid-area: basis;
   min-width: 0;
 }
 
@@ -3385,7 +3386,18 @@ select.onboard__input {
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--surface-sunken);
+  /* **A GHOST, NOT A WELL.** This was `--surface-sunken` — the darkest surface in the
+   * system, below even the page. A sunken fill is right for an input, which is what the
+   * `<select>`s use it for, and wrong for a button: on a raised card the control read as
+   * a hole punched through the card rather than something resting on it.
+   *
+   * Transparent rather than `--surface-raised`, which is what `.button` uses, for two
+   * reasons. These triggers sit on three different surfaces — the raised condition row,
+   * the card, and the page — and a fixed fill is wrong on at least one of them wherever
+   * it is set. And the disclosure is subordinate to the actions beside it: `Acknowledge`
+   * and `Raise work order` are what the row is for, and a tertiary affordance that
+   * matches them competes with them. The border and the chevron carry the affordance. */
+  background: transparent;
   color: var(--text-tertiary);
   font-family: var(--font-sans);
   font-size: var(--text-xs);
