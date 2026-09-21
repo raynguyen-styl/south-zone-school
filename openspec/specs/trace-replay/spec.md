@@ -81,26 +81,41 @@ control is for.
 
 ### Requirement: Replay never presents reconstructed alarms as historical fact
 
-While the view is at a historical position, the application MUST NOT display a set of
-conditions or work orders as though it were the set that existed at that position.
+The platform SHALL NOT move the condition list when the twin is scrubbed, and SHALL state
+that it has not, wherever the conditions are summarised, without the reader opening
+anything.
 
-Whether a reading has sustained long enough to become a condition depends on the ticks
-before it, and that accumulation is held only at the live instant. A reconstructed alarm
-list would be plausible, adjacent to real numbers, and false. CLAUDE.md rule 1 makes the
-weaker version of this mistake — presenting something as live that is not — the failure the
-whole product is designed to avoid.
+A condition is a breach that has SUSTAINED across reports, and that accumulation exists
+only at the live instant. A reconstructed alarm list sitting beside genuinely replayed
+readings would be plausible and false.
 
-#### Scenario: The alert band states that it is not being replayed
+The statement used to live on the alert band. The band has been replaced by a control in
+the header holding the same counts, so the caveat moved with them: it belongs beside the
+numbers it qualifies, and a caveat reachable only by opening a panel is a caveat that was
+not made.
 
-- **WHEN** the view is at a historical position
-- **THEN** the alert band continues to show the live conditions and states that it is
-  showing the live instant rather than the scrubbed one
+#### Scenario: The condition counts state that they are not replayed
+
+- **WHEN** the twin is being replayed
+- **THEN** the header states, beside the condition counts and without any interaction,
+  that what is shown is the present and not the report being replayed
+
+#### Scenario: The drawer states it too
+
+- **WHEN** the twin is being replayed and the conditions drawer is open
+- **THEN** the drawer also states that its contents are not being replayed
+
+#### Scenario: The counts themselves do not move
+
+- **WHEN** the twin is scrubbed to any historical position
+- **THEN** the active, unacknowledged and not-reporting counts are the counts as at the
+  live instant, and do not change as the position moves
 
 #### Scenario: Work orders are not rewound
 
-- **WHEN** the view is at a historical position
-- **THEN** work orders raised during the session remain as they are, and nothing implies
-  they have been rewound
+- **WHEN** the twin is scrubbed
+- **THEN** the work order ledger is unchanged, because a work order is session state with
+  its own timestamps and is not a function of a reading
 
 ### Requirement: The replay control states the extent of what it holds
 

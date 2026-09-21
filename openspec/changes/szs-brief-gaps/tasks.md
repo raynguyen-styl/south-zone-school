@@ -73,11 +73,23 @@ verifiable on its own.
 
 ## 4. Process debt
 
-- [ ] 4.1 Archive the changes whose tasks are closed and whose specs are live.
-- [ ] 4.2 Leave `szs-uat-deployment` open. **BLOCKED on Vincent and on the host** — all
-      thirteen boxes. Record why in the change rather than ticking them.
-- [ ] 4.3 Carry forward, unclosed: `szs-typographic-scale` task 6.8, which needs a human
-      screenshot and cannot be closed from here.
+- [x] 4.1 Archive the changes whose tasks are closed and whose specs are live. **Twelve
+      archived**, taking the active list from 16 to 4 and the live spec set from 6 to 22 —
+      sixteen capabilities that were the source of truth for shipped behaviour had been
+      sitting inside unarchived changes where nothing consulted them.
+- [x] 4.2 `szs-uat-deployment` stays open at 42/55. **BLOCKED on Vincent and on the
+      host** — the thirteen open boxes are a hostname, a certificate, an account and a
+      sign-off, none of which are ours to tick. Ticking them from here would make the
+      record false at the moment it most needs to be true.
+- [x] 4.3 Two more stay open, both for the same honest reason — **they need a human
+      looking at a screen, and I cannot see one**:
+      - `szs-typographic-scale` 6.8 — a screenshot of the new type scale.
+      - `szs-project-foundation` 7.8 — boot it and look at it on a projector.
+- [x] 4.4 **Not planned:** `szs-campus-twin` would not validate, so it could not archive.
+      One requirement opened with `MAY ...` and put its `SHALL NOT` on the second line,
+      and the validator reads the first body line only. Reordered; the requirement is
+      unchanged in substance. **The same trap caught three requirements in this change's
+      own specs** — it is a property of the validator worth knowing about.
 
 ## 5. Verification
 
