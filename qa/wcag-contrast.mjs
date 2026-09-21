@@ -374,7 +374,79 @@ const DRAWER_TEXT_PAIRS = [
   ['--text-tertiary', '--surface-raised'],
 ];
 
+/**
+ * The energy overlay's bands, on the floor plan.
+ *
+ * **AN OVERLAY EXEMPT FROM THIS AUDIT WOULD LET THE DEFECT BACK IN THROUGH A MODE
+ * SWITCH, AND THE AUDIT WOULD STILL READ AS PASSING.** The accessibility evidence this
+ * prototype carries is its strongest claim in the room; it has to cover every colour
+ * the plan can draw, not only the encoding it opens in.
+ *
+ * Each band's word is drawn in the band's own ink on the band's own fill — that is the
+ * pairing a reader actually has to resolve. The bands also appear against the plan's
+ * sunken surface at the edges of a room, and the coverage sentence beneath the plan sits
+ * on the same surface.
+ *
+ * The scale is cool where the severity scale is warm, which is a legibility decision as
+ * well as a semantic one: a circuit at 90 per cent of rating is a headroom question, not
+ * an alarm, and it must not be read as one.
+ */
+const ENERGY_TEXT_PAIRS = [
+  // The band word on the band fill — the pairing on the plan itself.
+  ['--energy-low', '--energy-low-bg'],
+  ['--energy-typical', '--energy-typical-bg'],
+  ['--energy-high', '--energy-high-bg'],
+  // And against the surfaces the plan is mounted on, where a room meets the field.
+  ['--energy-low', '--surface-sunken'],
+  ['--energy-typical', '--surface-sunken'],
+  ['--energy-high', '--surface-sunken'],
+  // The coverage sentence and the provenance under the plan.
+  ['--text-primary', '--surface-sunken'],
+  ['--text-secondary', '--surface-sunken'],
+];
+
+/**
+ * The washroom cluster, which is a whole surface of severity words at small sizes.
+ *
+ * Every cubicle and every dispenser states its condition as a word, so every one of
+ * those words is a DoD 5 surface. The cluster sits on the sunken panel and its rooms on
+ * cards, so both grounds are measured.
+ */
+const WASHROOM_TEXT_PAIRS = [
+  ['--status-ok', '--surface-card'],
+  ['--status-warn', '--surface-card'],
+  ['--status-alarm', '--surface-card'],
+  ['--status-stale', '--surface-card'],
+  // The cubicle cells are drawn on the sunken fill inside those cards.
+  ['--status-ok', '--surface-sunken'],
+  ['--status-warn', '--surface-sunken'],
+  ['--status-alarm', '--surface-sunken'],
+  ['--status-stale', '--surface-sunken'],
+  // The provenance sentence and the block scope line.
+  ['--text-secondary', '--surface-sunken'],
+  ['--text-primary', '--surface-card'],
+];
+
+/**
+ * The delivery hop table, where a BUDGET must never be mistaken for a MEASUREMENT.
+ *
+ * The distinction is carried by a word, and the word has to be legible — including the
+ * measured row, which sits on a card inside the raised panel rather than on the panel.
+ */
+const DELIVERY_TEXT_PAIRS = [
+  ['--text-primary', '--surface-raised'],
+  ['--text-secondary', '--surface-raised'],
+  ['--text-tertiary', '--surface-raised'],
+  // The measured row's own ground, and the accent that marks it.
+  ['--text-primary', '--surface-card'],
+  ['--accent', '--surface-card'],
+  ['--text-tertiary', '--surface-card'],
+];
+
 TEXT_PAIRS.push(
+  ...ENERGY_TEXT_PAIRS,
+  ...WASHROOM_TEXT_PAIRS,
+  ...DELIVERY_TEXT_PAIRS,
   ...DRAWER_TEXT_PAIRS,
   ...JOB_TEXT_PAIRS,
   ...DISPATCH_TEXT_PAIRS,

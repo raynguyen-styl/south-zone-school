@@ -48,19 +48,28 @@ verifiable on its own.
 
 ## 3. Energy overlay (Build Brief §13)
 
-- [ ] 3.1 Add the energy bands and their basis sentence to `src/data/energy.js`. Load, not
+- [x] 3.1 Add the energy bands and their basis sentence to `src/data/energy.js`. Load, not
       money: no tariff, no currency.
-- [ ] 3.2 Add the band tokens to `src/theme/tokens.css`, both themes. No hex literal
-      leaves that file.
-- [ ] 3.3 Generalise `roomState` in `src/ui/floorPlan.js` to take a mode. A room with no
+- [x] 3.2 Add the band tokens to `src/theme/tokens.css`, both themes. No hex literal
+      leaves that file. **Cool hues, not the warm traffic lights** — a circuit at 90 per
+      cent of rating is a headroom question, not an alarm, and amber would say otherwise.
+- [x] 3.3 Generalise `roomState` in `src/ui/floorPlan.js` to take a mode. A room with no
       circuit-energy sensor resolves to the existing hatch, never to the lowest band.
-- [ ] 3.4 Add the overlay control in `src/ui/campusTwin.js` — keyboard-operable, active
-      mode reported to assistive technology, severity the default.
-- [ ] 3.5 Pair every band with its word, as severity already is.
-- [ ] 3.6 State the overlay coverage beneath the plan: how many of this floor's rooms
+- [x] 3.4 Add the overlay control in `src/ui/campusTwin.js` — keyboard-operable, active
+      mode reported to assistive technology, severity the default. **Landed in section 2**,
+      as the same control the washroom cluster needed.
+- [x] 3.5 Pair every band with its word, as severity already is. The middle band is worded
+      too, where severity leaves NORMAL blank: TYPICAL is a reading, not the absence of one.
+- [x] 3.6 State the overlay coverage beneath the plan: how many of this floor's rooms
       carry a circuit-energy sensor.
-- [ ] 3.7 State on the plan, without interaction, that the values are simulated and are
+- [x] 3.7 State on the plan, without interaction, that the values are simulated and are
       not metered consumption.
+- [x] 3.8 **Not planned, and needed:** a floor with no metered circuit now names the
+      floors that have one. Measured cause — only 3 or 4 rooms per campus carry a
+      circuit-energy sensor and 7 of 10 floors have none, so the default floor showed a
+      wholly hatched plan that reads as a broken feature rather than an honest one.
+      **See the note under section 5: the underlying coverage is a Build Brief question,
+      not a code one, and it is still open.**
 
 ## 4. Process debt
 

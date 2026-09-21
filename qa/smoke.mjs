@@ -385,6 +385,142 @@ async function main() {
       cluster.pageScrolls ? 'THE PAGE SCROLLS' : 'bounded, and scrolls inside itself',
     );
 
+    // 1e — THE ENERGY OVERLAY, over the same plan. Build Brief §13.
+    //
+    // The check that matters is not that the bands appear. It is that a room with no
+    // metered circuit is drawn as UNKNOWN and never at the bottom of the scale — phase
+    // one meters a handful of circuits per campus, so most of a floor has no value, and
+    // an overlay that painted those LOW would claim most of a school draws no power.
+    const overlay = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('.rail__item[data-section="campus"]').click();
+      await sleep(400);
+      const modes = [...document.querySelectorAll('.twin__mode')];
+      const energyMode = modes.find((b) => /energy/i.test(b.textContent));
+      const snap = () => {
+        const rooms = [...document.querySelectorAll('.floor-plan__room')];
+        return {
+          n: rooms.length,
+          geometry: rooms.map((r) => {
+            const rect = r.querySelector('.floor-plan__rect');
+            return `${rect.getAttribute('x')},${rect.getAttribute('y')}`;
+          }).join('|'),
+          states: rooms.map((r) => r.dataset.state),
+          words: rooms.map(
+            (r) => (r.querySelector('.floor-plan__word')?.textContent ?? '').trim(),
+          ),
+        };
+      };
+      const before = snap();
+      const noteBefore = !document.querySelector('.floor-plan__overlay-note').hidden;
+
+      energyMode.click();
+      await sleep(400);
+      const after = snap();
+
+      // Walk the floors until one has a metered circuit, so the banding itself is
+      // exercised rather than only the empty case.
+      let banded = null;
+      for (const f of [...document.querySelectorAll('.twin__floor')]) {
+        f.click();
+        await sleep(300);
+        const hot = [...document.querySelectorAll('.floor-plan__room')]
+          .filter((r) => ['LOW', 'TYPICAL', 'HIGH'].includes(r.dataset.state));
+        if (hot.length > 0) {
+          banded = {
+            count: hot.length,
+            words: hot.map(
+              (r) => (r.querySelector('.floor-plan__word')?.textContent ?? '').trim(),
+            ),
+            aria: hot[0].getAttribute('aria-label') ?? '',
+            coverage: document.querySelector('.floor-plan__coverage')?.textContent ?? '',
+          };
+          break;
+        }
+      }
+
+      const out = {
+        sameGeometry: before.geometry === after.geometry,
+        sameRoomCount: before.n === after.n,
+        noteHiddenUnderSeverity: !noteBefore,
+        noteShownUnderEnergy: !document.querySelector('.floor-plan__overlay-note').hidden,
+        pressed: energyMode.getAttribute('aria-pressed'),
+        provenance: document.querySelector('.floor-plan__provenance')?.textContent ?? '',
+        coverage: document.querySelector('.floor-plan__coverage')?.textContent ?? '',
+        // A room with no reading must never be drawn in the lowest band.
+        unknownDrawnLow: after.states.filter((st, i) => st === 'LOW'
+          && /no circuit sensor/i.test(after.words[i])).length,
+        // Every banded room states its band as a word.
+        bandedWithoutAWord: after.states.filter((st, i) => (
+          ['LOW', 'TYPICAL', 'HIGH'].includes(st) && after.words[i] === ''
+        )).length,
+        banded,
+      };
+
+      // Back to conditions for whatever runs next.
+      modes[0].click();
+      await sleep(300);
+      out.returnsToSeverity = modes[0].getAttribute('aria-pressed') === 'true';
+      return out;
+    });
+
+    check(
+      'the energy overlay draws the same rooms in the same places',
+      overlay.sameGeometry && overlay.sameRoomCount,
+      overlay.sameGeometry ? 'same plan, different encoding' : 'THE PLAN MOVED',
+    );
+    check(
+      'a room with no metered circuit is never drawn in the lowest band',
+      overlay.unknownDrawnLow === 0,
+      overlay.unknownDrawnLow === 0
+        ? 'unknown stays unknown'
+        : `${overlay.unknownDrawnLow} UNMETERED ROOMS DRAWN AS IDLE`,
+    );
+    check(
+      'every banded room states its band as a word',
+      overlay.bandedWithoutAWord === 0,
+      overlay.bandedWithoutAWord === 0
+        ? 'all worded'
+        : `${overlay.bandedWithoutAWord} rooms are colour alone`,
+    );
+    check(
+      'the overlay states how much of the floor it can see',
+      /circuit-energy sensor/i.test(overlay.coverage),
+      overlay.coverage.slice(0, 92),
+    );
+    check(
+      'the overlay says it is simulated load and not metered consumption',
+      /simulated/i.test(overlay.provenance) && /not metered/i.test(overlay.provenance),
+      overlay.provenance.slice(0, 70),
+    );
+    check(
+      'and it names no money',
+      !/\$|SGD|tariff|saving/i.test(overlay.provenance + overlay.coverage),
+      'load only',
+    );
+    check(
+      'the caveat appears with the overlay and not before it',
+      overlay.noteHiddenUnderSeverity && overlay.noteShownUnderEnergy,
+      `hidden under severity: ${overlay.noteHiddenUnderSeverity}`,
+    );
+    check(
+      'the plan goes back to conditions, which is what it opens in',
+      overlay.returnsToSeverity,
+      String(overlay.returnsToSeverity),
+    );
+    if (overlay.banded) {
+      check(
+        'a metered circuit is actually banded somewhere on the campus',
+        overlay.banded.count > 0 && overlay.banded.words.every((w) => w.length > 0),
+        `${overlay.banded.count} banded · ${[...new Set(overlay.banded.words)].join('/')}`,
+      );
+      check(
+        'and a banded room reads out its load against its rating',
+        /watts of a/i.test(overlay.banded.aria),
+        overlay.banded.aria,
+      );
+    }
+
     // 1d — **DoD 3 END TO END, AT THE CAMPUS THE SCENARIO PUTS IT.**
     //
     // The scripted silent sensor is in a WASHROOM, which makes the cluster the surface

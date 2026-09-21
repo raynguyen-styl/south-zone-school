@@ -1900,6 +1900,66 @@
   fill: var(--status-stale);
 }
 
+/* --- the energy overlay, over the same plan --------------------------------
+ *
+ * Build Brief §13 asks for energy "switchable over the same plan". Same geometry, same
+ * corner wedge, same word — only the answer they carry changes.
+ *
+ * A room with no circuit sensor keeps the `NONE` hatch above, which is the whole reason
+ * the overlay can be honest: painting it at the bottom of the scale would claim it draws
+ * no power. A room whose circuit has gone quiet keeps the `STALE` treatment, for the
+ * same reason.
+ */
+.floor-plan__room[data-state='LOW'] .floor-plan__rect {
+  fill: var(--energy-low-bg);
+  stroke: var(--energy-low);
+}
+
+.floor-plan__room[data-state='LOW'] .floor-plan__mark,
+.floor-plan__room[data-state='LOW'] .floor-plan__word {
+  fill: var(--energy-low);
+}
+
+.floor-plan__room[data-state='TYPICAL'] .floor-plan__rect {
+  fill: var(--energy-typical-bg);
+  stroke: var(--energy-typical);
+}
+
+.floor-plan__room[data-state='TYPICAL'] .floor-plan__mark,
+.floor-plan__room[data-state='TYPICAL'] .floor-plan__word {
+  fill: var(--energy-typical);
+}
+
+.floor-plan__room[data-state='HIGH'] .floor-plan__rect {
+  fill: var(--energy-high-bg);
+  stroke: var(--energy-high);
+  stroke-width: 2.5;
+}
+
+.floor-plan__room[data-state='HIGH'] .floor-plan__mark,
+.floor-plan__room[data-state='HIGH'] .floor-plan__word {
+  fill: var(--energy-high);
+}
+
+/* Coverage first, then what the colours are. Both on the plan, neither behind a
+ * control — rule 1, and the count is what stops a mostly-hatched floor reading as a
+ * broken feature. */
+.floor-plan__overlay-note {
+  flex: none;
+  margin-top: var(--space-2);
+}
+
+.floor-plan__coverage {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.floor-plan__provenance {
+  margin: 0;
+}
+
 .floor-plan__room[data-selected='true'] .floor-plan__rect {
   stroke: var(--accent);
   stroke-width: 3;

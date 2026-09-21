@@ -136,6 +136,24 @@
    */
   --status-stale: #c4b5fd;
   --status-stale-bg: #241b3d;
+
+  /* --- energy bands, which are deliberately NOT severity colours -------------
+   *
+   * **AN ENERGY BAND IS NOT A FAULT.** A circuit at 90 per cent of its rating is a
+   * headroom question, not an alarm, and painting it in the amber this file uses for
+   * WARNING would say the opposite — on a plan a facilities buyer may photograph.
+   *
+   * So the scale is cool and the traffic lights stay warm, which also means the two
+   * encodings of the same plan cannot be confused for one another at a glance. Three
+   * hues rather than one ramp's three lightnesses, because a projector flattens
+   * lightness far more readily than hue — and the band word is drawn regardless. DoD 5.
+   */
+  --energy-low: #7dd3fc;
+  --energy-low-bg: #0b2b3d;
+  --energy-typical: #5eead4;
+  --energy-typical-bg: #06302b;
+  --energy-high: #a5b4fc;
+  --energy-high-bg: #1e1b4b;
   /* 7.49 / 6.81 */
   --status-idle: #94a3b8;
   --status-idle-bg: #161d28;
@@ -446,6 +464,14 @@
     /* 6.78 / 7.56 */
     --status-stale: #5b3a9e;
     --status-stale-bg: #eee9f9;
+
+    /* Cool, so the energy overlay can never be read as the severity encoding. */
+    --energy-low: #075985;
+    --energy-low-bg: #e0f2fe;
+    --energy-typical: #0f766e;
+    --energy-typical-bg: #d8f3ee;
+    --energy-high: #3730a3;
+    --energy-high-bg: #e5e5fb;
     /* 5.05 / 5.63 */
     --status-idle: #5d6675;
     --status-idle-bg: #e9edf3;
@@ -501,6 +527,14 @@
   --status-alarm-bg: #fbe8e6;
   --status-stale: #5b3a9e;
   --status-stale-bg: #eee9f9;
+
+  /* Cool, so the energy overlay can never be read as the severity encoding. */
+  --energy-low: #075985;
+  --energy-low-bg: #e0f2fe;
+  --energy-typical: #0f766e;
+  --energy-typical-bg: #d8f3ee;
+  --energy-high: #3730a3;
+  --energy-high-bg: #e5e5fb;
   --status-idle: #5d6675;
   --status-idle-bg: #e9edf3;
 

@@ -499,10 +499,31 @@ export function createStore({ engine }) {
               'NORMAL',
             );
 
+        // THE CIRCUIT, FOR THE ENERGY OVERLAY. Null when there is no circuit sensor in
+        // this room kind, and null when the one that is there has gone quiet — the plan
+        // draws both as unknown, never at the bottom of the scale. A room with no sensor
+        // is not a room drawing no power, and DoD 3 is the same rule wearing a different
+        // hat.
+        const circuit = devices.find((d) => d.type === 'circuit-energy');
+        const circuitReading = circuit
+          ? readingAt(states.get(circuit.topic), offset, depth)
+          : null;
+        const circuitStale = circuit
+          ? (offset > 0
+            ? circuitReading === null
+            : (states.get(circuit.topic)?.missedReports ?? 0)
+              >= sensorTypeById(circuit.type).staleAfterMissed)
+          : false;
+
         return {
           room,
           instrumented: room.instrumented,
           devices: devices.length,
+          watts: circuit && circuitReading && !circuitStale
+            ? circuitReading.watts ?? null
+            : null,
+          ratedW: circuit ? circuit.ratedW : null,
+          circuitStale,
           // Which of the eight domains this room can answer a question about. The campus
           // twin's filter dims by this, so "show me lighting" is a property of what is
           // INSTALLED rather than of what happens to be wrong at the moment.

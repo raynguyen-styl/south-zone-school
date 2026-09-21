@@ -416,8 +416,14 @@ export function createCampusTwin(mount, {
     // for a screenshot of the estate now.
     root.dataset.replaying = String(offset > 0);
 
+    // CONDITIONS AND ENERGY ARE THE SAME PLAN WITH A DIFFERENT ENCODING — Build Brief
+    // §13 asks for energy "switchable over the same plan", and two plans side by side
+    // would halve the width each gets on a projector and make the viewer match one
+    // geometry against another. Same rooms, same positions, a different answer painted
+    // into them.
     plan.show({
       floorId, rows, selectedRoom: selected, domain,
+      overlay: columnMode === 'energy' ? 'energy' : 'severity',
     });
 
     // The block the current floor belongs to. A floor id is a block and a level, so the

@@ -19,6 +19,7 @@
  */
 
 import { planFor } from '../data/floorplan.js';
+import { OVERLAY_PROVENANCE, coveragePhrase, energyBand } from '../data/energy.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -50,6 +51,62 @@ export function roomState(row) {
   // platform having stopped knowing.
   if (row.silent) return 'STALE';
   return 'NORMAL';
+}
+
+/**
+ * The band a room is drawn in when the overlay is energy rather than condition.
+ *
+ * **THE VIEW STILL CLASSIFIES NOTHING.** The band comes from `src/data/energy.js`, which
+ * is where a reviewer reads to find out what is synthetic; this only decides which of
+ * that module's answers is the one to paint.
+ *
+ * `NONE` — the hatch the plan already uses for rooms phase one has not reached — is the
+ * answer for a room with no circuit sensor AND for a room whose sensor has gone quiet.
+ * Both are the platform not knowing. **Neither is the bottom of the scale:** a room with
+ * no meter is not a room drawing no power, and painting it `LOW` would be the DoD 3
+ * defect in a new place.
+ *
+ * @param {object} row a store room row
+ * @returns {string} the state
+ */
+export function energyState(row) {
+  if (!row.instrumented) return 'NONE';
+  // A quiet circuit is a circuit the platform cannot place, not an idle one.
+  if (row.circuitStale) return 'STALE';
+  const band = energyBand(row.watts, row.ratedW);
+  return band ? band.id : 'NONE';
+}
+
+/**
+ * What a room is drawn as, in whichever mode the plan is in.
+ *
+ * Build Brief §13 asks for the energy view "switchable over the same plan". One
+ * classifier per mode, one renderer for both — the geometry, the corner wedge and the
+ * word are the plan's, and only the answer they carry changes.
+ *
+ * @param {object} row a store room row
+ * @param {string} [overlay] `severity` or `energy`
+ * @returns {string} the state
+ */
+export function stateFor(row, overlay = 'severity') {
+  return overlay === 'energy' ? energyState(row) : roomState(row);
+}
+
+/**
+ * What a screen reader is told about a room under the energy overlay.
+ *
+ * The band as a word, and — when there is one — the load that produced it. A room with
+ * no sensor says so rather than being read out as a room with no load.
+ *
+ * @param {object} row a store room row
+ * @param {string} state the band
+ * @returns {string} the label
+ */
+export function energyLabel(row, state) {
+  if (state === 'NONE') return `${row.room.label}. No circuit-energy sensor.`;
+  if (state === 'STALE') return `${row.room.label}. Circuit not reporting.`;
+  return `${row.room.label}. ${state} load, ${Math.round(row.watts)} watts of a `
+    + `${row.ratedW} watt circuit.`;
 }
 
 /**
@@ -123,6 +180,30 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
   // view can render the drawing without it.
   note.textContent = plan.provenance;
   mount.append(note);
+
+  // **WHAT THE ENERGY OVERLAY IS, SAID ON THE PLAN AND NOT IN A DISCLOSURE.**
+  //
+  // Two sentences, both required and neither optional. The first is coverage: only
+  // corridors, halls and plant rooms carry a circuit sensor, so most of a floor is
+  // hatched, and without the count that reads as a broken feature rather than as an
+  // honest one. The second is rule 1 — a coloured floor plan is the most
+  // credible-looking surface in this prototype and the likeliest to be photographed.
+  //
+  // Hidden while the plan is encoding severity, because a caveat about an inactive
+  // overlay is noise a reader has to step over on the screen they are actually using.
+  const overlayNote = document.createElement('div');
+  overlayNote.className = 'floor-plan__overlay-note';
+  overlayNote.hidden = true;
+
+  const coverage = document.createElement('p');
+  coverage.className = 'floor-plan__coverage';
+  overlayNote.append(coverage);
+
+  const provenance = document.createElement('p');
+  provenance.className = 'floor-plan__note floor-plan__provenance';
+  overlayNote.append(provenance);
+
+  mount.append(overlayNote);
 
   /** @type {Map<string, {group: SVGElement, rect: SVGElement, name: SVGElement, word: SVGElement}>} */
   let cells = new Map();
@@ -205,10 +286,11 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
      * @param {Array<object>} options.rows the store's room rows for this campus
      * @param {string|null} [options.selectedRoom] the selected room
      * @param {string|null} [options.domain] dim rooms outside this domain
+     * @param {string} [options.overlay] what the plan encodes: `severity` or `energy`
      * @returns {void}
      */
     show({
-      floorId: wantFloor, rows, selectedRoom = null, domain = null,
+      floorId: wantFloor, rows, selectedRoom = null, domain = null, overlay = 'severity',
     }) {
       const floor = plan.floors.find((f) => f.id === wantFloor) ?? plan.floors[0];
       if (!floor) return;
@@ -219,27 +301,70 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
       selected = selectedRoom;
 
       const byRoom = new Map(rows.map((r) => [r.room.id, r]));
+      const energy = overlay === 'energy';
+      svg.dataset.overlay = overlay;
+      let banded = 0;
+      let onFloor = 0;
 
       for (const [roomId, cell] of cells) {
         const row = byRoom.get(roomId);
         if (!row) continue;
-        const state = roomState(row);
+        onFloor += 1;
+        const state = stateFor(row, overlay);
+        if (energy && state !== 'NONE' && state !== 'STALE') banded += 1;
 
         cell.group.dataset.state = state;
-        cell.group.setAttribute('aria-label', roomLabel(row));
+        cell.group.dataset.overlay = overlay;
+        cell.group.setAttribute(
+          'aria-label',
+          energy ? energyLabel(row, state) : roomLabel(row),
+        );
         if (roomId === selected) cell.group.dataset.selected = 'true';
         else delete cell.group.dataset.selected;
 
         // THE WORD, NOT ONLY THE FILL. Blank when normal, so 40 rooms do not each shout
         // "NORMAL" at a reader looking for the one that is not.
-        cell.word.textContent = state === 'NORMAL' ? ''
-          : (state === 'NONE' ? 'not instrumented' : state);
+        //
+        // **THE ENERGY OVERLAY WORDS EVERY BAND, INCLUDING ITS MIDDLE ONE.** There is no
+        // "nothing to report" band in an energy scale: TYPICAL is a reading, not the
+        // absence of one, and leaving it blank would make a banded room and an unbanded
+        // room look the same.
+        if (energy) {
+          cell.word.textContent = state === 'NONE' ? 'no circuit sensor' : state;
+        } else {
+          cell.word.textContent = state === 'NORMAL' ? ''
+            : (state === 'NONE' ? 'not instrumented' : state);
+        }
 
         // The domain filter DIMS. A plan that loses rooms when a filter is applied is a
         // plan whose shape changes under the reader, and the shape is how they navigate.
         const inDomain = !domain || (row.domains ?? []).includes(domain);
         if (inDomain) delete cell.group.dataset.dim;
         else cell.group.dataset.dim = 'true';
+      }
+
+      // **THE OVERLAY ADMITS HOW MUCH OF THE FLOOR IT CAN SEE.** Only corridors, halls
+      // and plant rooms carry a circuit-energy sensor, so most of a floor is hatched —
+      // and a viewer looking at a mostly hatched plan deserves the count rather than the
+      // impression that the feature is broken.
+      //
+      // Beside it, rule 1: what these colours are, stated on the plan itself with
+      // nothing to expand. A coloured floor plan is the most credible-looking surface
+      // here and the one most likely to be photographed.
+      overlayNote.hidden = !energy;
+      if (energy) {
+        // Which OTHER floors have a metered circuit, so a reader who has landed on a
+        // wholly hatched one is pointed somewhere rather than left with it. Worked out
+        // from the rows the store already handed over for the whole campus, so this
+        // costs no second query and cannot disagree with what is drawn.
+        const elsewhere = banded > 0 ? [] : plan.floors
+          .filter((f) => f.id !== floor.id && f.rooms.some((r) => {
+            const other = byRoom.get(r.roomId);
+            return other && other.ratedW !== null && other.ratedW !== undefined;
+          }))
+          .map((f) => f.label);
+        coverage.textContent = coveragePhrase(banded, onFloor, elsewhere);
+        provenance.textContent = OVERLAY_PROVENANCE;
       }
     },
 

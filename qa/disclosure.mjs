@@ -52,6 +52,12 @@ const REQUIRED_PHRASES = [
   ['housekeeping levels', 'not measured'],
   ['savings, beside the money', 'Simulated readings, not metered consumption'],
   ['dispatch route', 'not a road route'],
+  // The two surfaces added for the brief's §13 gaps. Both are places a reader could
+  // most easily mistake generated data for telemetry: a washroom board looks exactly
+  // like an operations board, and a coloured floor plan is the likeliest thing in this
+  // prototype to be photographed.
+  ['washroom cluster', 'no sensor is installed at this campus'],
+  ['energy overlay', 'not metered consumption — no meter is installed'],
 ];
 
 /** Kept for the messages, which read better naming one thing. */
