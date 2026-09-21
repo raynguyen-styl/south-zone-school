@@ -117,11 +117,13 @@ Named explicitly, because several of these are things a reader will expect to fi
 Three, all recorded in `tasks.md` against the person who can settle them. None of them
 blocks starting.
 
-1. **How does the source reach the host?** `git remote -v` is empty — twelve commits and
-   nowhere to push. The baseline's process is push-then-pull, and it notes the host has no
-   route to GitLab, so that path needs a GitHub mirror provisioned and credentialed. The
-   runbook will document both that and a `git archive` + `scp` path that needs nothing but
-   SSH. **Whoever owns the repositories.**
+1. **How does the source reach the host?** — *half answered on 2026-09-21.* A remote has
+   since been provisioned: `origin` is the STYL GitLab and this development machine can
+   reach it, so the local half is settled. What is still open is whether the **host** can:
+   the baseline's note that it has no route to GitLab predates the remote and has not been
+   retested, and a route from here is not a route from there. One command from the VM
+   settles it. The runbook documents both the git path and a `git archive` + `scp` path
+   that needs nothing but SSH. **Whoever has SSH to the VM.**
 
 2. **Is `stylpoc.com` a real domain in the estate, and is `-uat` settled?** The baseline's
    runbook records the estate's domain semantics — `*.stylfleet.com` for DEV and POC,

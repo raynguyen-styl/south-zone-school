@@ -124,11 +124,20 @@ means the image build inherits a bundle that has been checked rather than one th
 
 Each is recorded rather than guessed. None blocks groups 1 to 5.
 
-- [ ] 7.1 **How does the source reach the host?** `git remote -v` is empty — twelve commits
-      and nowhere to push. The baseline notes the host has no route to GitLab and clones
-      from a GitHub mirror, so the git path needs a repository provisioned and credentials
-      on the host. **Whoever owns the repositories.** Until answered, deploy by tarball and
-      say so in the notes.
+- [x] 7.1 **How does the source reach the host? — half answered, 2026-09-21.** A remote
+      has since been provisioned: `origin` is the STYL GitLab, and `git ls-remote origin`
+      answers from this development machine, so the "nowhere to push" half of this question
+      is settled and `DEPLOY.md` path A is live. **The host half is not.** Nobody has run
+      `git ls-remote` from the VM, and the baseline's note that the host has no route to
+      GitLab was never retested — a route from here says nothing about a route from there.
+      Carried to 7.6 rather than closed silently, because deploying on the assumption that
+      the host can clone is exactly the assumption this group exists to stop.
+- [ ] 7.6 **Can the deployment host reach `origin`?** One command from the VM settles it:
+      `git ls-remote origin`. If it answers, path A works end to end and the mirror is
+      unnecessary. If it does not, the clone needs a mirror or path B, and the runbook
+      already documents both. **Whoever has SSH to the VM.** Split out of 7.1 on
+      2026-09-21, when the local half of it stopped being true.
+
 - [ ] 7.2 **Is `stylpoc.com` a real domain in the estate, and is `-uat` settled?** The
       baseline records `*.stylfleet.com` for DEV and POC, `*.styluat.com` for UAT and
       `*.styl.solutions` for production, with `stylpoc.com` absent from that list — and two

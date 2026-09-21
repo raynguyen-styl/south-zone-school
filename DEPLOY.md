@@ -47,23 +47,34 @@ deploy.
 
 ## Getting the source onto the host
 
-**There is currently no git remote on this repository** — `git remote -v` is empty. Until
-one is provisioned, use path B.
+**A remote now exists and this machine can reach it.** `origin` is the STYL GitLab, and
+`git ls-remote origin` answers from here — so path A is live and path B is the fallback
+rather than the only option. What remains unverified is the *host* end, below.
 
-### Path A — git (the process of record, once remotes exist)
+### Path A — git (the process of record)
 
 ```bash
-# Local
-git push origin main     # the host's reachable remote
-git push gitlab main     # the process of record
+# Local. One remote, and it is the process of record.
+git push origin main
 
 # On the host, first time only
 ssh ec2-user@<vm-ip>
 cd /data && git clone <repo-url> south-zone-schools
 ```
 
-The baseline records that **this host has no route to GitLab**, so the clone comes from a
-GitHub mirror. That mirror exists for exactly this and is not the process of record.
+There is **one** remote, not two: `origin` is the STYL GitLab. An earlier version of this
+runbook told you to push to a separate `gitlab` remote as well; there is no such remote and
+that second push would fail.
+
+**`origin/main` is what the host clones, so a stale `origin/main` deploys stale code.**
+Pushing the branch is not enough — the branch was on the remote for four days while
+`origin/main` still pointed at 17-Sep, which would have put a prototype on the host with
+none of the current work in it.
+
+**The host's route to GitLab is still unverified.** What is verified is that *this*
+development machine can reach `origin`; nobody has yet run `git ls-remote` from the VM, and
+the two are different networks. Until somebody does, assume the clone may need to come from
+a mirror or from path B. That check is `szs-uat-deployment` task 7.1.
 
 ### Path B — archive and copy (needs nothing but SSH)
 
