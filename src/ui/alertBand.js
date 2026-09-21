@@ -1,14 +1,23 @@
 /**
- * alertBand.js — the alert space that never moves.
+ * alertBand.js — the conditions control, and the drawer behind it.
  *
- * Build Brief §5.2 asks for a *"persistent alert band"*. Three properties are the whole
- * design, and each is a rule rather than a preference.
+ * Build Brief §5.2 asks for a *"persistent alert band"*. It was one, literally: a 76px
+ * strip across the top of every rail, holding three of twenty-four condition chips, the
+ * counts, and a `+N more` that opened the rest. The counts and the drawer are what
+ * survived. Four properties are the whole design, and each is a rule rather than a
+ * preference.
  *
- * **THE SPACE IS RESERVED, NOT ALLOCATED ON DEMAND.** The band holds its height when
- * nothing is wrong. A band that appears when a condition is raised pushes the entire
- * dashboard down at the exact moment the reader is trying to read it, and the reader's
- * eye has never learned where to look because the place keeps moving. The height is
- * `--band-h` in the layout grid, not the height of this element's content.
+ * **THE SPACE IS RESERVED, NOT ALLOCATED ON DEMAND.** The header holds the control
+ * whether or not anything is wrong — when nothing is, it says so in words. A surface that
+ * appears when a condition is raised pushes the dashboard down at the exact moment the
+ * reader is trying to read it, and the eye never learns where to look because the place
+ * keeps moving. What changed is only WHERE the reservation is: the header was always a
+ * fixed row, so it costs nothing, where `--band-h` cost 76px on all five rails.
+ *
+ * **WHAT IS KEPT VISIBLE IS WHAT IS COMPLETE.** "24 ACTIVE · 24 UNACKNOWLEDGED · 1 STALE"
+ * elides nothing. Three chips out of twenty-four could not say that, and the twenty-one
+ * they left out were a click away — exactly what the drawer costs from the header. So the
+ * strip was buying nothing with the height it spent.
  *
  * **MISSION-CRITICAL OUTRANKS SEVERITY.** A water leak and an ammonia exceedance come
  * before a burnt corridor lamp even when all three are graded the same. `CRITICAL_RANK`
@@ -16,23 +25,14 @@
  * to return. It now lives in `data/thresholds.js`, beside the severities it sorts by,
  * and is re-exported from here — see the note on the re-export below.
  *
- * **THE COUNT IS NEVER HIDDEN.** A band with room for three chips and eleven conditions
- * says so and opens the rest. The one thing an alert surface must never do is know about a
- * condition and not mention it.
+ * **THE COUNT IS NEVER HIDDEN, AND THE LIST IS ALWAYS ONE ACTIVATION AWAY.** The one
+ * thing an alert surface must never do is know about a condition and not mention it. The
+ * full list is a panel at the inline end of the shell: one condition per row, ordered by
+ * the same `orderConditions`, each row an address into the campus twin.
  *
- * **AND THE REST OPEN IN A DRAWER, NOT IN THE BAND.** `+N more` used to make the band grow
- * to a 30vh cap and wrap its chips into it. At forty-nine active conditions that stopped
- * being a band and became a second screen laid over the first, with the dashboard the
- * reader came for squeezed into what was left — and chips, which are sized to be scanned
- * three at a time, tiled into seven ragged rows.
- *
- * So the full list is a panel at the inline end of the shell, drawn OVER the view: one
- * condition per row, ordered by the same `orderConditions`, each row the same address the
- * chip beside it is. The band keeps its reserved height in every state there is, the grid
- * keeps one shape, and the list gets a column it can actually be read down.
- *
- * A fourth, from DoD 3 and 5: every chip states its severity as a WORD. Colour is
- * decoration on top of the word, never the signal itself.
+ * A fourth, from DoD 3 and 5: every severity is stated as a WORD — in the drawer's rows
+ * and in the header's counts, which is why they read `23 ACTIVE` and `1 STALE` rather
+ * than `23 / 1`. Colour is decoration on top of the word, never the signal itself.
  *
  * @module ui/alertBand
  */
@@ -56,8 +56,6 @@ export { CRITICAL_RANK, orderConditions } from '../data/thresholds.js';
 
 /** @typedef {import('../data/thresholds.js').Condition} Condition */
 
-/** How many chips fit before the band overflows. */
-const VISIBLE_CHIPS = 3;
 
 /**
  * Counts for the band's summary.
@@ -128,60 +126,23 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
   function renderQuiet() {
     mount.replaceChildren();
     mount.dataset.state = 'quiet';
-    const p = document.createElement('p');
-    p.className = 'alert-band__quiet';
-    // Not an empty strip. An empty region is indistinguishable from a failure to render,
-    // and the reader cannot tell "nothing is wrong" from "this did not load".
-    p.textContent = 'All campuses within thresholds. No sensor is reporting stale.';
-    mount.append(p);
     // The quiet sentence is a claim about NOW too, and a reader who is scrubbing would
     // otherwise read it as a claim about the report on screen. Same caveat, same words.
     if (replaying) mount.append(replayNote());
-  }
 
-  /**
-   * Builds one chip.
-   * @param {Condition} c the condition
-   * @returns {HTMLElement} the chip
-   */
-  function chip(c) {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'alert-chip';
-    el.dataset.severity = c.severity;
-    if (c.stale) el.dataset.stale = 'true';
-
-    // THE WORD, ALWAYS. DoD 5: severity is stated as text, and colour is decoration on
-    // top of it. A colour-blind reader and a washed-out projector both need this.
-    const sev = document.createElement('span');
-    sev.className = 'alert-chip__severity';
-    sev.textContent = c.stale ? 'STALE' : c.severity;
-
-    const where = document.createElement('span');
-    where.className = 'alert-chip__where';
-    where.textContent = `${c.schoolName} · ${c.location}`;
-
-    const what = document.createElement('span');
-    what.className = 'alert-chip__what';
-    what.textContent = c.summary;
-
-    el.append(sev, where, what);
-
-    if (c.acknowledged) {
-      const ack = document.createElement('span');
-      ack.className = 'alert-chip__ack';
-      // Acknowledged is not cleared. The chip stays; it just stops being unread.
-      ack.textContent = 'ACK';
-      el.append(ack);
-    }
-
-    el.setAttribute(
-      'aria-label',
-      `${sev.textContent}. ${c.schoolName}, ${c.location}. ${c.summary}.`
-      + `${c.acknowledged ? ' Acknowledged.' : ''}`,
-    );
-    el.addEventListener('click', () => onActivate?.(c));
-    return el;
+    const p = document.createElement('p');
+    p.className = 'alert-band__quiet';
+    // Not an empty space. An empty region is indistinguishable from a failure to render,
+    // and the reader cannot tell "nothing is wrong" from "this did not load". Shorter
+    // than it was, because it is in a header now and not across a strip — but still a
+    // sentence, and still positive.
+    // BOTH CLAIMS STAY VISIBLE. Shorter than the sentence this used to be, because it
+    // is in a header now rather than across a strip — but the stale half is NOT moved to
+    // a title. DoD 3 is that a silence is stated, and CLAUDE.md names a tooltip as the
+    // wrong home for exactly this kind of claim. Two facts, two words each, both read
+    // without hovering anything.
+    p.textContent = 'ALL WITHIN THRESHOLDS · NONE STALE';
+    mount.append(p);
   }
 
   /**
@@ -350,22 +311,47 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
     setDrawer(false);
   });
 
-  /** Renders the active state. */
+  /**
+   * Renders the active state: the counts, as one control, in the header.
+   *
+   * **THIS WAS A 76px STRIP ACROSS EVERY RAIL AND IT IS NOW A BUTTON.** The strip showed
+   * three of twenty-four conditions beside these counts. Seeing the other twenty-one
+   * cost a click — exactly what this control costs — so the strip was spending
+   * `--band-h` on all five rails, permanently, to save nothing. On a 720p projector that
+   * height is the difference between the ranked list ending above or below the fold.
+   *
+   * The counts stay, and stay visible without interaction, because they are COMPLETE.
+   * There is no elision in "24 ACTIVE · 24 UNACKNOWLEDGED · 1 STALE" and no "and more"
+   * — which is precisely what a sample of three chips could never claim.
+   */
   function renderActive() {
     mount.replaceChildren();
     mount.dataset.state = 'active';
-    // Read by the stylesheet only to mark the trigger while the drawer is showing. The
-    // chips themselves have exactly one arrangement now: one row, always.
     mount.dataset.drawerOpen = String(drawerOpen);
 
     const counts = summarise(current);
-    const head = document.createElement('div');
-    head.className = 'alert-band__head';
 
+    // THE CAVEAT SITS BESIDE THE NUMBERS IT QUALIFIES, NOT INSIDE A PANEL. A scrubbed
+    // twin next to an unqualified count reads as one moment and is two. It was on the
+    // band; the band is gone; it moved with the counts rather than being dropped, and it
+    // is outside the button so it is read rather than operated.
+    if (replaying) mount.append(replayNote());
+
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'alert-band__more';
+    more.setAttribute('aria-expanded', String(drawerOpen));
+    if (drawer?.id) more.setAttribute('aria-controls', drawer.id);
+    more.addEventListener('click', () => setDrawer(!drawerOpen));
+
+    // EVERY COUNT KEEPS ITS WORD. Not "24 / 24 / 1", and not three coloured numerals:
+    // DoD 5 is that a severity is said, and STALE is a severity. A count of silent
+    // sensors rendered as a bare digit beside two other bare digits is the exact reading
+    // DoD 3 exists to prevent.
     const n = document.createElement('span');
     n.className = 'alert-band__count';
     n.textContent = `${counts.active} ACTIVE`;
-    head.append(n);
+    more.append(n);
 
     // The unacknowledged count is never folded into the total. "Six active" and "six
     // active, none seen" are different operational facts.
@@ -374,63 +360,32 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
     u.textContent = counts.unacknowledged > 0
       ? `${counts.unacknowledged} UNACKNOWLEDGED`
       : 'ALL ACKNOWLEDGED';
-    head.append(u);
+    more.append(u);
 
+    // Suppressed rather than printed as a zero, which is the rule everywhere here: an
+    // absence of silent sensors is not the number nought.
     if (counts.stale > 0) {
-      const s = document.createElement('span');
-      s.className = 'alert-band__stale';
-      s.textContent = `${counts.stale} STALE`;
-      head.append(s);
+      const st = document.createElement('span');
+      st.className = 'alert-band__stale';
+      st.textContent = `${counts.stale} STALE`;
+      more.append(st);
     }
 
-    // THE BAND DOES NOT REPLAY, AND SAYS SO RATHER THAN LOOKING AS THOUGH IT HAD. While a
-    // twin is scrubbed, the readings on screen belong to an earlier report and these
-    // chips do not: a condition is a breach that has sustained across reports, and that
-    // accumulation exists only now. Reconstructing it would put a plausible alarm list
-    // beside real numbers, and it would be false.
-    if (replaying) head.append(replayNote());
+    const chev = document.createElement('span');
+    chev.className = 'alert-band__chevron';
+    chev.setAttribute('aria-hidden', 'true');
+    chev.textContent = drawerOpen ? '\u2303' : '\u2304';
+    more.append(chev);
 
-    // **THE BAND STANDS ITS CHIPS DOWN WHILE THE DRAWER IS SHOWING THEM.**
-    //
-    // The band and the drawer are one component at two densities, and they were both on
-    // screen at once: the identical twenty-one conditions rendered one above the other,
-    // with the same three counts printed twice. A reviewer walking the demo asked why one
-    // thing was shown in three places, and this was two of the three.
-    //
-    // Two renderings of one list do not make a reader twice as informed. They make the
-    // reader check whether the two agree — work the platform invented for itself. The
-    // denser rendering wins and the other stands down.
-    //
-    // The HEAD does not stand down with them. It carries the toggle that closes the
-    // drawer, and it carries the replay caveat, which is the one sentence on this surface
-    // that must never go unsaid. A caveat that disappears when a list collapses is a
-    // caveat that was not made.
-    const list = document.createElement('div');
-    list.className = 'alert-band__chips';
-    // ONE ROW, IN EVERY STATE. The band no longer has a second arrangement to switch to.
-    const shown = drawerOpen ? [] : current.slice(0, VISIBLE_CHIPS);
-    for (const c of shown) list.append(chip(c));
+    more.setAttribute(
+      'aria-label',
+      `${drawerOpen ? 'Hide' : 'Show'} all conditions. `
+        + `${counts.active} active, `
+        + `${counts.unacknowledged > 0 ? `${counts.unacknowledged} unacknowledged` : 'all acknowledged'}`
+        + `${counts.stale > 0 ? `, ${counts.stale} not reporting` : ''}.`,
+    );
 
-    const hidden = current.length - shown.length;
-    if (hidden > 0 || drawerOpen) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'alert-band__more';
-      // NEVER just truncate. The band knowing about a condition and not mentioning it is
-      // the one failure an alert surface cannot have — so the count of what is NOT shown
-      // is on the control that shows it.
-      more.textContent = drawerOpen ? 'Hide list' : `+${hidden} more`;
-      more.setAttribute('aria-expanded', String(drawerOpen));
-      if (drawer?.id) more.setAttribute('aria-controls', drawer.id);
-      more.addEventListener('click', () => setDrawer(!drawerOpen));
-      head.append(more);
-    }
-
-    // The empty chip row is not appended at all while the drawer is open: an empty flex
-    // container is invisible but it is still a thing a test can find, and "the band shows
-    // no chips" should be true of the document, not merely of the pixels.
-    if (drawerOpen) mount.append(head);
-    else mount.append(head, list);
+    mount.append(more);
   }
 
   /**
@@ -510,7 +465,7 @@ export function createAlertBand(mount, { onActivate, drawer } = {}) {
       current = orderConditions(conditions);
       // Nothing left to open the drawer FOR. Closing it is not hiding anything: every
       // condition there is is already on the band.
-      if (current.length <= VISIBLE_CHIPS) setDrawer(false);
+      if (current.length === 0) setDrawer(false);
       render();
       renderDrawer();
     },

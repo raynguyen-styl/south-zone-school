@@ -108,43 +108,116 @@
   line-height: var(--leading-tight);
 }
 
-/* --- alert band ----------------------------------------------------------- */
+/* --- conditions, in the header ----------------------------------------------
+ *
+ * **THIS WAS A 76px STRIP ACROSS THE TOP OF EVERY RAIL AND IT IS NOW ONE CONTROL.**
+ *
+ * The strip held these same counts, a sample of three condition chips, and a `+N more`.
+ * Reaching the other twenty-one cost one click — exactly what this control costs — so
+ * `--band-h` was being spent on all five rails, permanently, to save nothing. On a 720p
+ * projector that height decided whether the ranked list ended above or below the fold.
+ *
+ * WHAT MOVED IS THE PART THAT WAS COMPLETE. "24 ACTIVE · 24 UNACKNOWLEDGED · 1 STALE"
+ * elides nothing, which is why it earns space that is never reclaimed. Three chips out of
+ * twenty-four never could.
+ *
+ * It is shaped like `.theme-toggle` on purpose: same height, same border, same radius,
+ * same surface. They are the header's two controls and they should read as a pair rather
+ * than as a control beside a decorated label.
+ */
 
-.alert-band {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-  background: var(--surface-band);
-  border-bottom: 1px solid var(--band-edge);
-  box-shadow: var(--shadow-band);
-  overflow: hidden;
-}
-
-/* It never pushes the view down, and it no longer grows, so there is nothing to scroll:
-   what does not fit on the one row is reached through the drawer. */
-
-.alert-band__quiet {
-  align-self: center;
-  margin: auto 0;
-  color: var(--status-ok);
-  font-size: var(--text-sm);
-}
-
-.alert-band__head {
+/* The mount, which is present in both states — quiet renders a sentence into it, active
+   renders the button. `flex: none` so the zone line gives up width first. */
+.header__conditions {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  flex: none;
+  min-width: 0;
+}
+
+/* Nothing is wrong, said positively and in words. An empty space is indistinguishable
+   from a failure to render, and a reader cannot tell "all clear" from "did not load". */
+.header__conditions[data-state='quiet'] .alert-band__quiet {
+  margin: 0;
+  color: var(--status-ok);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   letter-spacing: var(--tracking-label);
+  white-space: nowrap;
+}
+
+/* THE CAVEAT SITS BESIDE THE NUMBERS IT QUALIFIES, and outside the button, because it is
+ * read rather than pressed. Warning-hued: a caveat the reader skips is a caveat that
+ * failed, and an unqualified count beside a scrubbed twin reads as one moment and is two.
+ */
+.alert-band__replaying {
+  color: var(--status-warn);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
   flex: none;
+}
+
+.alert-band__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  min-height: var(--control-h);
+  border: 1px solid var(--border-interactive);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/*
+ * THE HOVER MOVES THE EDGE, NOT THE FILL — unlike `.theme-toggle`, which swaps to
+ * `--surface-hover`. The three words inside this control are severity-coloured and that
+ * colour is carrying meaning, so every background it can sit on is a background those
+ * four hues have to clear at AA. Holding the surface fixed keeps the audited pairings
+ * the only ones that exist, and a colour-blind reader loses nothing either way because
+ * the severity is a word before it is a hue.
+ */
+.alert-band__more:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  transition:
+    border-color var(--motion-quick) var(--motion-ease),
+    box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+.alert-band__more:active {
+  transform: translateY(1px);
+}
+
+/* WHILE THE DRAWER IS SHOWING, THE CONTROL THAT OPENED IT LOOKS HELD DOWN. A toggle whose
+   only state is a chevron is a toggle a presenter presses twice. */
+.header__conditions[data-drawer-open='true'] .alert-band__more {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Each count keeps its word — DoD 5 — and each keeps its own hue, so the eye finds STALE
+   without reading the row. Hairline rules rather than middots: three numerals and three
+   words in one control need separating more than they need punctuating. */
+.alert-band__count,
+.alert-band__unack,
+.alert-band__stale {
+  padding-inline-end: var(--space-2);
+  border-inline-end: 1px solid var(--border-subtle);
 }
 
 .alert-band__count {
   color: var(--status-alarm);
-  font-weight: var(--weight-semibold);
 }
 
 .alert-band__unack {
@@ -155,92 +228,20 @@
   color: var(--status-stale);
 }
 
-/* The band never replays, and says so. Warning-hued because a caveat the reader skips is
- * a caveat that failed, and it sits in the head row so it is read before the chips are. */
-.alert-band__replaying {
-  margin-inline-start: auto;
-  color: var(--status-warn);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.04em;
+/* The chevron closes the row, so whichever count is last loses its rule. */
+.alert-band__chevron {
+  padding-inline-end: 0;
+  border-inline-end: 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-sm);
+  line-height: 1;
 }
 
-/* In the quiet state there is no head row to sit in, so it sits under the sentence it
- * qualifies and centres with it. */
-.alert-band[data-state='quiet'] .alert-band__replaying {
-  align-self: center;
-  margin: 0 auto;
+.alert-band__more > :nth-last-child(2) {
+  padding-inline-end: 0;
+  border-inline-end: 0;
 }
 
-/*
- * **THE BAND'S ONLY CONTROL, AND IT WAS THE ONE CONTROL WITH NO POINTER FEEDBACK.**
- *
- * `+N more` is how a reader reaches the conditions the collapsed band cannot fit — the
- * band knowing about a condition and not showing it is the one failure an alert surface
- * cannot have, which is the argument alertBand.js makes where it builds this button. And
- * it was bare underlined text: no hover, no press. On a borrowed trackpad that is
- * indistinguishable from a caption.
- *
- * IT TAKES THE HALO THE CHIPS BESIDE IT ALREADY TAKE, rather than a background change.
- * Not only for consistency: a surface swap has no token that works here. The band has its
- * own tone, and in the light theme `--surface-hover` (#eef1f6) sits four values from
- * `--surface-band` (#eef3fb) — a hover nobody in the room would see. A halo is drawn in
- * the control's OWN colour, so it clears the band in both themes for the same reason the
- * text does.
- *
- * The padding is at rest and the negative end margin cancels it, so the label's right edge
- * stays optically where it was and nothing moves when the pointer arrives. Same trick as
- * `.footnote__trigger`. The halo fits inside the band's padding, as the chips' does.
- */
-.alert-band__more {
-  margin-inline-start: auto;
-  margin-inline-end: calc(var(--space-2) * -1);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  color: var(--accent);
-  font-size: var(--text-2xs);
-  text-decoration: underline;
-}
-
-.alert-band__more:hover {
-  box-shadow: 0 0 0 1px var(--accent);
-  transition: box-shadow var(--motion-quick) var(--motion-ease);
-}
-
-.alert-band__more:active {
-  transform: translateY(1px);
-}
-
-/* WHILE THE DRAWER IS SHOWING, THE CONTROL THAT OPENED IT LOOKS HELD DOWN. A toggle whose
-   only state is its own label is a toggle a presenter presses twice. */
-.alert-band[data-drawer-open='true'] .alert-band__more {
-  background: var(--accent-bg);
-  box-shadow: 0 0 0 1px var(--accent);
-  text-decoration: none;
-}
-
-/* ONE ROW, ALWAYS — AND NOW THERE IS NO SECOND ARRANGEMENT TO SWITCH TO.
- *
- * The band's height is a grid row of a fixed size, so chips that wrap onto a second line
- * are simply cut off — and because the band is ordered worst-first, the chip being cut in
- * half was the STALE one. That is the single most important chip in this pitch.
- *
- * The chips therefore share the width and their summaries ellipsise, in every state. What
- * does not fit is not wrapped into a taller band; it is in the drawer, which is a column
- * rather than a strip and can hold forty-nine rows without touching the layout. */
-.alert-band__chips {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: nowrap;
-  min-height: 0;
-}
-
-.alert-band__chips > .alert-chip {
-  /* Equal shares of the row, and allowed to shrink below their content width — without
-   * min-width:0 a flex item refuses to go under its longest word and overflows instead. */
-  flex: 1 1 0;
-  min-width: 0;
-}
 
 /* --- the conditions drawer --------------------------------------------------
  *
@@ -424,10 +425,13 @@
  * In the header, at the end of the row, stating the choice in words. Three choices and one
  * of them is "whatever the machine says", so there is nothing here a two-state switch
  * could have carried.
+ *
+ * It no longer pushes itself to the end with an auto margin: the conditions control is
+ * now its neighbour, and two auto margins would have split the slack between them and
+ * stranded the counts in the middle of the row. The zone line takes the slack instead.
  */
 
 .theme-toggle {
-  margin-inline-start: auto;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -473,12 +477,14 @@
 
 /* --- severity, everywhere --------------------------------------------------
  *
- * The same four treatments are used by the band's chips, the portfolio's rows, the
- * campus pins and the housekeeping cards. Defined once so a CRITICAL in one view cannot
- * be a different red from a CRITICAL in another.
+ * The same four treatments are used by the portfolio's rows, the campus pins, the
+ * housekeeping cards and the conditions drawer. Defined once so a CRITICAL in one view
+ * cannot be a different red from a CRITICAL in another.
+ *
+ * The band's chips used to be the fifth caller and had a parallel `.alert-chip` half of
+ * every rule here. The chips went with the strip; so did their hundred lines.
  */
 
-.alert-chip,
 .severity {
   display: inline-flex;
   align-items: center;
@@ -492,26 +498,22 @@
   max-width: 100%;
 }
 
-.alert-chip[data-severity='CRITICAL'],
 .severity[data-severity='CRITICAL'] {
   background: var(--status-alarm-bg);
   border-color: var(--status-alarm);
 }
 
-.alert-chip[data-severity='WARNING'],
 .severity[data-severity='WARNING'] {
   background: var(--status-warn-bg);
   border-color: var(--status-warn);
 }
 
-.alert-chip[data-severity='NORMAL'],
 .severity[data-severity='NORMAL'] {
   background: var(--status-ok-bg);
   border-color: var(--status-ok);
 }
 
 /* Stale overrides severity, because the severity is not known. */
-.alert-chip[data-stale='true'],
 .severity[data-stale='true'] {
   background: var(--status-stale-bg);
   border-color: var(--status-stale);
@@ -519,45 +521,6 @@
   border-style: dashed;
 }
 
-/*
- * THE CHIPS ARE BUTTONS AND NOTHING SAID SO.
- *
- * Every chip in the band opens the campus twin at the room it names — it is the first
- * thing the pitch clicks — and it had no hover state at all. The affordance cannot be a
- * background change, because the background IS the severity tint and overwriting it
- * would trade DoD 5 for a mouse cue. So it is a 1px halo in the chip's OWN severity
- * colour: the edge reads heavier, the hue is the one already there, nothing is recoloured
- * and a colour-blind reader loses nothing they had.
- *
- * The halo fits inside the band's padding, so a hovered chip does not shift its
- * neighbours or get cut off against the band's edge.
- */
-.alert-chip:hover {
-  box-shadow: 0 0 0 1px var(--border-interactive);
-  transition: box-shadow var(--motion-quick) var(--motion-ease);
-}
-
-.alert-chip[data-severity='CRITICAL']:hover {
-  box-shadow: 0 0 0 1px var(--status-alarm);
-}
-
-.alert-chip[data-severity='WARNING']:hover {
-  box-shadow: 0 0 0 1px var(--status-warn);
-}
-
-.alert-chip[data-severity='NORMAL']:hover {
-  box-shadow: 0 0 0 1px var(--status-ok);
-}
-
-.alert-chip[data-stale='true']:hover {
-  box-shadow: 0 0 0 1px var(--status-stale);
-}
-
-.alert-chip:active {
-  transform: translateY(1px);
-}
-
-.alert-chip__severity,
 .severity__word {
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
@@ -566,47 +529,20 @@
   flex: none;
 }
 
-.alert-chip[data-severity='CRITICAL'] .alert-chip__severity,
 .severity[data-severity='CRITICAL'] .severity__word {
   color: var(--status-alarm);
 }
 
-.alert-chip[data-severity='WARNING'] .alert-chip__severity,
 .severity[data-severity='WARNING'] .severity__word {
   color: var(--status-warn);
 }
 
-.alert-chip[data-severity='NORMAL'] .alert-chip__severity,
 .severity[data-severity='NORMAL'] .severity__word {
   color: var(--status-ok);
 }
 
-.alert-chip[data-stale='true'] .alert-chip__severity,
 .severity[data-stale='true'] .severity__word {
   color: var(--status-stale);
-}
-
-.alert-chip__where {
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
-.alert-chip__what {
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Acknowledged is not cleared. The chip stays; it stops being unread. */
-.alert-chip__ack {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--text-tertiary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-1);
-  flex: none;
 }
 
 /* --- cards and tables ------------------------------------------------------ */

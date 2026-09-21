@@ -1,21 +1,21 @@
 /**
  * shell.js — the frame everything else is mounted into.
  *
- * The shell owns six regions and knows nothing about any of them beyond where they go:
- * header, rail, alert band, conditions drawer, view, status bar. A view receives its
- * region and a state handle and nothing else — no access to the router, the clock, or its
- * siblings. That constraint is what makes the five views of Build Brief §5.2 independently
+ * The shell owns five regions and knows nothing about any of them beyond where they go:
+ * header, rail, conditions drawer, view, status bar. A view receives its region and a
+ * state handle and nothing else — no access to the router, the clock, or its siblings.
+ * That constraint is what makes the five views of Build Brief §5.2 independently
  * replaceable in the days before the pitch.
  *
- * **THE DRAWER IS A SHELL REGION, NOT SOMETHING THE BAND APPENDS TO ITSELF.** The band
- * repaints whenever what it would paint has changed, which is most ticks; a panel built
- * inside it would be destroyed and rebuilt under the reader's pointer. It is also drawn
- * over the VIEW rather than inside the band's row, and a region that spans two grid rows
- * belongs to whoever owns the grid. So the shell makes it and hands it over.
+ * **THERE WAS A SIXTH, AND IT WAS A 76px CONDITION STRIP.** It is gone; its counts are a
+ * control in the header, which was always a fixed row. See the reasoning where that
+ * control is built, below.
  *
- * **THE BAND'S HEIGHT LIVES IN THE GRID, NOT IN THE BAND.** `--band-h` is a row of the
- * layout, so the region holds its size whether or not anything is active. See the
- * reasoning in alertBand.js; this file is the half that enforces it.
+ * **THE DRAWER IS A SHELL REGION, NOT SOMETHING THE CONDITIONS CONTROL APPENDS TO
+ * ITSELF.** The control repaints whenever what it would paint has changed, which is most
+ * ticks; a panel built inside it would be destroyed and rebuilt under the reader's
+ * pointer. It is also drawn over the VIEW, and a region that spans two grid rows belongs
+ * to whoever owns the grid. So the shell makes it and hands it over.
  *
  * **NO CREST, NO INSTITUTION NAME AS A PRODUCT NAME.** The header carries STYL identity
  * and a factual description of what is on screen. Putting the MOE crest on a prototype
@@ -101,15 +101,27 @@ export function createShell(root, { zoneLine, onSection, onCondition, onTheme })
   themeButton.append(themeGlyph, themeText);
   themeButton.addEventListener('click', () => onTheme?.());
 
-  header.append(brand, zone, themeButton);
+  // --- the conditions control -----------------------------------------------
+  //
+  // **THE COUNTS EARN PERMANENT SPACE. A SAMPLE OF THREE CONDITIONS DID NOT.**
+  //
+  // This was a full-width strip below the header, `--band-h` — 76px — on every rail,
+  // showing three of twenty-four conditions plus these counts and this toggle. Seeing
+  // the other twenty-one cost a click, which is exactly what a header control costs, so
+  // the strip was spending 76px of every screen to save nothing. On a 720p projector
+  // that is the difference between the ranked list ending above or below the fold.
+  //
+  // The counts stay because they are COMPLETE — no elision, no "and more" — and that is
+  // what a reader needs continuously. They sit beside the theme toggle because that is
+  // the only other control in this header that does something.
+  const conditionsMount = document.createElement('div');
+  conditionsMount.className = 'header__conditions';
+
+  header.append(brand, zone, conditionsMount, themeButton);
 
   // --- rail -----------------------------------------------------------------
   const railRegion = document.createElement('nav');
   railRegion.className = 'shell__rail';
-
-  // --- band -----------------------------------------------------------------
-  const bandRegion = document.createElement('div');
-  bandRegion.className = 'shell__band';
 
   // --- conditions drawer ----------------------------------------------------
   // An <aside> because that is what it is: material related to the dashboard beside it,
@@ -178,10 +190,14 @@ export function createShell(root, { zoneLine, onSection, onCondition, onTheme })
   skip.href = '#view';
   skip.textContent = 'Skip to content';
 
-  root.append(skip, header, railRegion, bandRegion, view, drawerRegion, status);
+  root.append(skip, header, railRegion, view, drawerRegion, status);
 
   const rail = createRail(railRegion, { onSelect: onSection });
-  const band = createAlertBand(bandRegion, {
+  // The module is still called `alertBand` and still exposes `update`/`setReplaying`, so
+  // `main.js` is untouched. Renaming it would touch every importer and every test that
+  // names it, in a change whose subject is layout — so the rename is left out
+  // deliberately rather than smuggled in here.
+  const band = createAlertBand(conditionsMount, {
     onActivate: onCondition,
     drawer: drawerRegion,
   });

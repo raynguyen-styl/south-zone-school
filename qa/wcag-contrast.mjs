@@ -95,15 +95,12 @@ const TEXT_PAIRS = [
   ['--text-primary', '--surface-page'],
   ['--text-primary', '--surface-card'],
   ['--text-primary', '--surface-raised'],
-  ['--text-primary', '--surface-band'],
   ['--text-secondary', '--surface-page'],
   ['--text-secondary', '--surface-card'],
   ['--text-secondary', '--surface-raised'],
-  ['--text-secondary', '--surface-band'],
   ['--text-tertiary', '--surface-page'],
   ['--text-tertiary', '--surface-card'],
   ['--text-tertiary', '--surface-raised'],
-  ['--text-tertiary', '--surface-band'],
   ['--status-ok', '--surface-page'],
   ['--status-ok', '--surface-card'],
   ['--status-ok', '--status-ok-bg'],
@@ -112,7 +109,6 @@ const TEXT_PAIRS = [
   ['--status-warn', '--status-warn-bg'],
   ['--status-alarm', '--surface-page'],
   ['--status-alarm', '--surface-card'],
-  ['--status-alarm', '--surface-band'],
   ['--status-alarm', '--status-alarm-bg'],
   ['--status-stale', '--surface-page'],
   ['--status-stale', '--surface-card'],
@@ -150,7 +146,6 @@ const NON_TEXT_PAIRS = [
   ['--focus-ring', '--surface-page'],
   ['--focus-ring', '--surface-card'],
   ['--focus-ring', '--surface-raised'],
-  ['--focus-ring', '--surface-band'],
   ['--border-interactive', '--surface-page'],
   ['--border-interactive', '--surface-card'],
   ['--border-interactive', '--surface-raised'],
@@ -307,8 +302,9 @@ const REPLAY_TEXT_PAIRS = [
   ['--text-tertiary', '--status-warn-bg'],
   ['--text-secondary', '--status-warn-bg'],
   ['--text-primary', '--status-warn-bg'],
-  // "SHOWING NOW — not the report being replayed", on the band's own surface.
-  ['--status-warn', '--surface-band'],
+  // "SHOWING NOW — not the report being replayed", which is in the HEADER now, beside
+  // the counts it qualifies, rather than on a strip with a surface of its own.
+  ['--status-warn', '--surface-raised'],
   // The room panel's caveat, under the condition list on a card.
   ['--text-secondary', '--surface-card'],
 ];
@@ -424,12 +420,17 @@ NON_TEXT_PAIRS.push(
   ['--accent', '--surface-raised'],
   ['--accent', '--surface-hover'],
   ['--border-interactive', '--surface-hover'],
-  // The alert chip's halo, in each severity it can carry, on the band it sits in.
-  ['--status-warn', '--surface-band'],
-  ['--status-ok', '--surface-band'],
-  ['--status-stale', '--surface-band'],
-  ['--border-interactive', '--surface-band'],
+  // THE CONDITIONS CONTROL'S EDGE, resting and hovered, on the header it sits in. It
+  // replaces the chips' severity halos: the chips are gone with the strip, and the
+  // control's own edge is one colour rather than four, because the severities inside it
+  // are words on a fixed surface now instead of tinted pills.
+  ['--border-interactive', '--surface-raised'],
 );
+
+// THE QUIET STATE'S SENTENCE, which sits directly on the header rather than inside the
+// control — there is no control when there is nothing to open. `--status-ok` had never
+// been audited against `--surface-raised` because nothing had put it there before.
+TEXT_PAIRS.push(['--status-ok', '--surface-raised']);
 
 // The map's zoom buttons tint to the accent well while held. The glyph on them is text.
 TEXT_PAIRS.push(['--text-primary', '--accent-bg']);

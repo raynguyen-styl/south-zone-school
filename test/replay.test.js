@@ -282,7 +282,10 @@ test('the alert band says it is showing now, and repaints when told', () => {
     band.setReplaying(true);
     assert.match(textOf(mount), /SHOWING NOW/);
     assert.equal(mount.dataset.replaying, 'true');
-    assert.equal(byClass(mount, 'alert-chip').length, 1, 'the chips do not move');
+    // The caveat is added BESIDE the counts, not in place of them. A repaint that drops
+    // what it was qualifying leaves a caveat about nothing.
+    assert.equal(byClass(mount, 'alert-band__more').length, 1, 'the counts do not move');
+    assert.match(textOf(mount), /1 ACTIVE/);
 
     band.setReplaying(false);
     assert.doesNotMatch(textOf(mount), /SHOWING NOW/);

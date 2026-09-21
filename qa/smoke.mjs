@@ -184,65 +184,90 @@ async function main() {
     await page.goto(BASE, { waitUntil: 'networkidle' });
 
     // 1 — the shell boots.
+    //
+    // FOUR REGIONS, NOT FIVE. The condition strip was the fifth and it is gone: the
+    // counts it carried are a control in the header, which was always there.
     const regions = await page.evaluate(() => ({
       header: !!document.querySelector('.shell__header'),
       rail: !!document.querySelector('.shell__rail'),
-      band: !!document.querySelector('.shell__band'),
       view: !!document.querySelector('.shell__view'),
       status: !!document.querySelector('.shell__status'),
     }));
     const missing = Object.entries(regions).filter(([, v]) => !v).map(([k]) => k);
-    check('shell renders all five regions', missing.length === 0, missing.join(', '));
+    check('shell renders all four regions', missing.length === 0, missing.join(', '));
     check('no console errors on boot', consoleErrors.length === 0, consoleErrors.join(' | '));
 
-    // 2 — THE BAND IS ALREADY CARRYING THE MORNING'S FAULTS.
+    // 2 — THE HEADER IS ALREADY CARRYING THE MORNING'S FAULTS.
     //
     // The worst opening this demonstration could have is an empty portfolio at the moment
     // of highest attention, so the simulation runs the hour before 07:00 at composition
-    // and the room's first sight of the screen is three real conditions.
+    // and the room's first sight of the screen is a count that is not zero.
     const band = await page.evaluate(() => {
-      const el = document.querySelector('.alert-band');
-      const chips = [...el?.querySelectorAll('.alert-chip') ?? []];
+      const mount = document.querySelector('.header__conditions');
+      const more = mount?.querySelector('.alert-band__more');
+      const txt = (sel) => mount?.querySelector(sel)?.textContent?.trim() ?? '';
       return {
-        state: el?.getAttribute('data-state') ?? '',
-        height: el ? Math.round(el.getBoundingClientRect().height) : 0,
-        count: el?.querySelector('.alert-band__count')?.textContent?.trim() ?? '',
-        chips: chips.map((c) => ({
-          severity: c.getAttribute('data-severity') ?? '',
-          stale: c.getAttribute('data-stale') === 'true',
-          word: c.querySelector('.alert-chip__severity')?.textContent?.trim() ?? '',
-          text: c.textContent ?? '',
-        })),
+        state: mount?.getAttribute('data-state') ?? '',
+        inHeader: !!document.querySelector('.shell__header .header__conditions'),
+        control: !!more,
+        count: txt('.alert-band__count'),
+        unack: txt('.alert-band__unack'),
+        stale: txt('.alert-band__stale'),
+        expanded: more?.getAttribute('aria-expanded') ?? '',
+        controls: more?.getAttribute('aria-controls') ?? '',
+        label: more?.getAttribute('aria-label') ?? '',
+        // The counts must not be clipped by the header they now live in.
+        clipped: more ? more.scrollWidth > more.clientWidth + 1 : false,
       };
     });
-    check('band is active at boot, not quiet', band.state === 'active', band.state);
-    check('band holds its reserved height', band.height >= 40, `${band.height}px`);
-    check('band states how many conditions are active', /\d+\s+ACTIVE/.test(band.count), band.count);
-    check('scripted faults are on screen at boot', band.chips.length >= 3, `${band.chips.length} chips`);
-
-    // DoD 5 — the severity is a WORD on every chip, not only a colour.
+    check('conditions are active at boot, not quiet', band.state === 'active', band.state);
     check(
-      'every chip states its severity in words',
-      band.chips.length > 0 && band.chips.every((c) => /^(CRITICAL|WARNING|NORMAL|STALE)$/.test(c.word)),
-      band.chips.map((c) => c.word).join(', '),
+      'the counts are in the header',
+      band.inHeader && band.control,
+      band.inHeader ? 'present' : 'NOT IN THE HEADER',
+    );
+    check('the header states how many conditions are active', /\d+\s+ACTIVE/.test(band.count), band.count);
+    check(
+      'the header states how many are unacknowledged',
+      /UNACKNOWLEDGED|ALL ACKNOWLEDGED/.test(band.unack),
+      band.unack,
+    );
+    check('the counts are not clipped by the header', !band.clipped, band.clipped ? 'THE CONTROL IS CUT OFF' : 'fits');
+    check(
+      'the control says what it opens, to a screen reader as well',
+      band.controls === 'conditions-drawer' && band.expanded === 'false' && /active/i.test(band.label),
+      `${band.controls} / ${band.expanded} / ${band.label}`,
+    );
+
+    // DoD 5 — the severity is a WORD, in the header and in the drawer. THE HEADER'S
+    // WORDS ARE THE COUNTS' OWN: a bare "23 / 23 / 1" is three numerals a colour-blind
+    // reader cannot tell apart, and the last of them is the one that matters most.
+    check(
+      'each count in the header is named, not just coloured',
+      /ACTIVE/.test(band.count) && /ACKNOWLEDGED/.test(band.unack)
+        && (band.stale === '' || /STALE/.test(band.stale)),
+      [band.count, band.unack, band.stale].filter(Boolean).join(' · '),
     );
 
     // ---- ONE CONDITION, ONE SURFACE ---------------------------------------
     //
     // **A REVIEWER WALKING THE DEMO ASKED WHY ONE THING WAS SHOWN IN THREE PLACES.** The
-    // band and the drawer are the same component at two densities and both were on
-    // screen at once, with the same three counts printed twice inside a hundred pixels.
-    // None of that is visible to a unit test: it is geometry and simultaneity, so it is
-    // measured here.
+    // strip and the drawer were the same component at two densities, both on screen at
+    // once, with the same three counts printed twice inside a hundred pixels. The strip
+    // is gone. What is measured here is that nothing came back: no condition surface
+    // above the view, the counts stated once, and the drawer sitting BESIDE the list it
+    // used to cover. None of that is visible to a unit test — it is geometry.
     const surfaces = await page.evaluate(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const trigger = () => document.querySelector('.alert-band__more');
-      const bandBox = () => document.querySelector('.shell__band').getBoundingClientRect();
+      const viewTop = () => document.querySelector('.shell__view').getBoundingClientRect().top;
+      const header = document.querySelector('.shell__header').getBoundingClientRect();
 
       const shut = {
-        chips: document.querySelectorAll('.alert-band__chips > .alert-chip').length,
-        bandH: Math.round(bandBox().height),
         drawerShown: !document.querySelector('#conditions-drawer').hidden,
+        // NOTHING SITS BETWEEN THE HEADER AND THE VIEW. The strip used to, at 76px.
+        gapAboveView: Math.round(viewTop() - header.bottom),
+        strip: !!document.querySelector('.shell__band, .alert-band__chips, .alert-chip'),
       };
 
       trigger().click();
@@ -260,54 +285,51 @@ async function main() {
 
       const countText = (el) => (el?.textContent ?? '').replace(/\s+/g, ' ');
       const open = {
-        chips: document.querySelectorAll('.alert-band__chips > .alert-chip').length,
-        headPresent: !!document.querySelector('.alert-band__head'),
-        togglePresent: !!trigger(),
-        bandH: Math.round(bandBox().height),
-        drawerRows: drawer.querySelectorAll('.alert-drawer__item').length,
-        sliced,
-        bandStatesCount: /\d+\s+ACTIVE/.test(countText(document.querySelector('.alert-band__count'))),
+        headerStatesCount: /\d+\s+ACTIVE/.test(countText(document.querySelector('.alert-band__count'))),
         drawerRestatesCount: /\d+ active/.test(countText(drawer.querySelector('.alert-drawer__head'))),
+        drawerRows: drawer.querySelectorAll('.alert-drawer__item').length,
+        expanded: trigger()?.getAttribute('aria-expanded') ?? '',
+        togglePresent: !!trigger(),
+        gapAboveView: Math.round(viewTop() - header.bottom),
+        sliced,
       };
 
       trigger().click();
       await sleep(260);
       const reshut = {
-        chips: document.querySelectorAll('.alert-band__chips > .alert-chip').length,
-        bandH: Math.round(bandBox().height),
+        drawerShown: !drawer.hidden,
+        expanded: trigger()?.getAttribute('aria-expanded') ?? '',
+        gapAboveView: Math.round(viewTop() - header.bottom),
       };
-
-      // THE PROBE PUTS THE PAGE BACK AS IT FOUND IT. Closing the drawer returns focus to
-      // the trigger that opened it, which is correct for a keyboard user and wrong for
-      // the next check in this file: the tab-order check walks forward from wherever
-      // focus is, and starting halfway down the document it never reaches the rail.
-      document.activeElement?.blur?.();
 
       return { shut, open, reshut };
     });
 
     check(
-      'the band stands its chips down while the drawer is listing them',
-      surfaces.shut.chips > 0 && surfaces.open.chips === 0 && surfaces.open.drawerRows > 0,
-      `${surfaces.shut.chips} chips shut, ${surfaces.open.chips} open, `
-        + `${surfaces.open.drawerRows} rows in the drawer`,
+      'no condition strip sits between the header and the view',
+      !surfaces.shut.strip && surfaces.shut.gapAboveView === 0,
+      surfaces.shut.strip
+        ? 'A STRIP IS BACK ABOVE THE VIEW'
+        : `${surfaces.shut.gapAboveView}px between header and view`,
     );
     check(
-      'and the chips come back when it closes, so nothing is lost',
-      surfaces.reshut.chips === surfaces.shut.chips,
-      `${surfaces.reshut.chips} chips back`,
+      'the header control opens the drawer and lists every condition',
+      surfaces.shut.drawerShown === false && surfaces.open.drawerRows > 0
+        && surfaces.open.expanded === 'true',
+      `${surfaces.open.drawerRows} rows, aria-expanded ${surfaces.open.expanded}`,
     );
     check(
-      'the head survives the collapse, so the drawer can always be dismissed',
-      surfaces.open.headPresent && surfaces.open.togglePresent,
-      surfaces.open.togglePresent ? 'toggle still on the band' : 'THE TOGGLE WENT WITH THE CHIPS',
+      'and closes it again, from the control that opened it',
+      surfaces.open.togglePresent && surfaces.reshut.drawerShown === false
+        && surfaces.reshut.expanded === 'false',
+      surfaces.reshut.drawerShown ? 'THE DRAWER STAYED OPEN' : 'closed from the header',
     );
     check(
-      'the counts are stated once between the band and the drawer',
-      surfaces.open.bandStatesCount && !surfaces.open.drawerRestatesCount,
+      'the counts are stated once between the header and the drawer',
+      surfaces.open.headerStatesCount && !surfaces.open.drawerRestatesCount,
       surfaces.open.drawerRestatesCount
-        ? 'THE DRAWER REPRINTS THE BAND\'S COUNTS'
-        : 'band states them, drawer does not',
+        ? 'THE DRAWER REPRINTS THE COUNTS THE HEADER ALREADY STATED'
+        : 'header states them, drawer does not',
     );
     check(
       'no row behind the drawer is left cut in half at its edge',
@@ -317,29 +339,49 @@ async function main() {
         : `${surfaces.open.sliced} rows sliced by the drawer edge`,
     );
     check(
-      'the band holds the same height open and shut, so nothing below it jumps',
-      surfaces.shut.bandH === surfaces.open.bandH
-        && surfaces.open.bandH === surfaces.reshut.bandH,
-      `${surfaces.shut.bandH}px shut, ${surfaces.open.bandH}px open`,
+      'the view keeps its top edge whether the drawer is open or shut',
+      surfaces.shut.gapAboveView === surfaces.open.gapAboveView
+        && surfaces.open.gapAboveView === surfaces.reshut.gapAboveView,
+      `${surfaces.shut.gapAboveView} / ${surfaces.open.gapAboveView} / ${surfaces.reshut.gapAboveView}`,
     );
 
     // DoD 3 — the one that matters most. A silent sensor reads STALE, and there is no
     // number beside it, because a number on screen is read as a measurement however it
-    // is labelled.
-    const staleChip = band.chips.find((c) => c.stale);
-    check('a stale sensor is on the band at boot', !!staleChip, staleChip ? staleChip.text.trim() : 'none');
+    // is labelled. THE ROW IS IN THE DRAWER NOW; the header carries its count.
+    const staleRow = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('.alert-band__more').click();
+      await sleep(260);
+      const el = document.querySelector('.alert-drawer__item[data-stale="true"]');
+      const out = {
+        found: !!el,
+        word: el?.querySelector('.alert-drawer__severity')?.textContent?.trim() ?? '',
+        text: el?.textContent ?? '',
+        headerCount: document.querySelector('.alert-band__stale')?.textContent?.trim() ?? '',
+      };
+      document.querySelector('.alert-band__more').click();
+      await sleep(260);
+      return out;
+    });
+    check('a stale sensor is listed at boot', staleRow.found, staleRow.found ? staleRow.text.trim() : 'none');
     check(
-      'the stale chip says STALE rather than a severity',
-      staleChip?.word === 'STALE',
-      staleChip?.word ?? '',
+      'the stale row says STALE rather than a severity',
+      staleRow.word === 'STALE',
+      staleRow.word,
     );
     check(
-      'the stale chip shows no measurement beside it',
+      'and the header counts it separately from the rest',
+      /^\d+\s+STALE$/.test(staleRow.headerCount),
+      staleRow.headerCount || 'THE HEADER DID NOT COUNT IT',
+    );
+    check(
+      'the stale row shows no measurement beside it',
       // No value carrying a unit. The summary may count missed REPORTS — that is the
       // point of DoD 3 — but it must never show ppm, lux, litres or degrees.
-      !!staleChip && !/\d[\d.,]*\s*(ppm|lx|L\/min|%RH|°C|W\b|mm\/s)/.test(staleChip.text),
-      staleChip ? staleChip.text.trim() : '',
+      staleRow.found && !/\d[\d.,]*\s*(ppm|lx|L\/min|%RH|°C|W\b|mm\/s)/.test(staleRow.text),
+      staleRow.text.trim(),
     );
+
 
     // 3 — the disclosure is on screen without being asked for.
     const disclosure = await page.textContent('.status-field--disclosure');
@@ -563,13 +605,20 @@ async function main() {
     check('the map says it has no basemap', /no network request/i.test(portfolio.note), portfolio.note);
     check('the scale bar is drawn and labelled', /\d/.test(portfolio.scale), portfolio.scale);
 
-    // 8 — THE SPINE OF THE DEMONSTRATION. A chip in the band is an address: activating it
-    // must land on that school's floor plan with that room selected and its devices on
-    // screen. If this check goes red the demo has no middle.
+    // 8 — THE SPINE OF THE DEMONSTRATION. A row in the conditions drawer is an address:
+    // activating it must land on that school's floor plan with that room selected and its
+    // devices on screen. If this check goes red the demo has no middle.
     //
-    // THE STALE CHIP IS CHOSEN DELIBERATELY. It is the one that has to survive the walk:
+    // THE STALE ROW IS CHOSEN DELIBERATELY. It is the one that has to survive the walk:
     // the room panel must show the word where the number would be, and no number at all.
-    await page.click('.alert-chip[data-stale="true"]');
+    //
+    // It is two clicks now rather than one — the drawer opens, then the row is activated.
+    // That is the trade the header control makes, and it is measured here rather than
+    // asserted: the strip it replaced would have shown three of twenty-four conditions,
+    // and this row is not reliably among the first three.
+    await page.click('.alert-band__more');
+    await page.waitForSelector('.alert-drawer__item[data-stale="true"]', { timeout: 5000 });
+    await page.click('.alert-drawer__item[data-stale="true"]');
     await page.waitForSelector('.floor-plan__room', { timeout: 5000 });
     const twin = await page.evaluate(() => {
       const rows = [...document.querySelectorAll('.device-row')];
@@ -684,8 +733,16 @@ async function main() {
       const where = () => document.querySelector('.replay__where')?.textContent ?? '';
       const values = () => [...document.querySelectorAll('.room-panel__devices li')]
         .map((li) => li.textContent).join('|');
-      const chips = () => [...document.querySelectorAll('.alert-chip')]
-        .map((c) => c.textContent).join('|');
+      // The header's counts stand in for the chips this used to read: the question is
+      // whether scrubbing changes what the platform believes is wrong, and the counts are
+      // that belief stated in three numbers.
+      //
+      // THE COUNTS ONLY, NOT THE WHOLE MOUNT. Scrubbing is SUPPOSED to change the mount —
+      // that is where the "SHOWING NOW" caveat appears, and a probe that read the mount
+      // whole would report the caveat arriving as the conditions moving.
+      const chips = () => ['.alert-band__count', '.alert-band__unack', '.alert-band__stale']
+        .map((sel) => document.querySelector(sel)?.textContent?.trim() ?? '')
+        .join('|');
       // The status bar is the honest witness here: it carries the condition count and
       // the work-order count as two separate fields, on screen the whole time.
       const status = () => [...document.querySelectorAll('.status-field')]
@@ -934,7 +991,9 @@ async function main() {
 
     // ---- acknowledge -------------------------------------------------------
     const ackBefore = await page.evaluate(() => ({
-      chips: document.querySelectorAll('.alert-chip').length,
+      // THE HEADER'S ACTIVE COUNT IS THE WITNESS NOW. It used to be the number of chips
+      // on the strip, which was only ever a sample; the count is the whole estate.
+      counts: document.querySelector('.alert-band__count')?.textContent?.trim() ?? '',
       conditions: document.querySelectorAll('.condition-row').length,
       buttons: document.querySelectorAll('.condition-row [data-action="acknowledge"]').length,
     }));
@@ -949,7 +1008,9 @@ async function main() {
     const afterAck = await statusFields();
     const ackRow = await page.evaluate(() => ({
       text: document.querySelector('.condition-row__ack')?.textContent?.trim() ?? '',
-      chips: document.querySelectorAll('.alert-chip').length,
+      // THE HEADER'S ACTIVE COUNT IS THE WITNESS NOW. It used to be the number of chips
+      // on the strip, which was only ever a sample; the count is the whole estate.
+      counts: document.querySelector('.alert-band__count')?.textContent?.trim() ?? '',
       stillSevere: document.querySelectorAll('.condition-row[data-severity]').length,
       staleValue: [...document.querySelectorAll('.device-row__value')]
         .map((v) => v.textContent?.trim() ?? '')
@@ -967,8 +1028,8 @@ async function main() {
       ackRow.text,
     );
     check(
-      'the acknowledged alarm stays on the band and stays counted',
-      ackRow.chips === ackBefore.chips
+      'the acknowledged alarm stays in the count, and the count does not fall',
+      ackRow.counts === ackBefore.counts
         && (afterAck.Conditions ?? '').split('active')[0]
           === (atBoot.Conditions ?? '').split('active')[0],
       `${atBoot.Conditions} -> ${afterAck.Conditions}`,
@@ -1061,7 +1122,9 @@ async function main() {
       conditions: [...document.querySelectorAll('.condition-row')]
         .map((r) => `${r.dataset.id}:${r.dataset.severity}:${r.dataset.acknowledged ?? '-'}`)
         .join('|'),
-      chips: document.querySelectorAll('.alert-chip').length,
+      // THE HEADER'S ACTIVE COUNT IS THE WITNESS NOW. It used to be the number of chips
+      // on the strip, which was only ever a sample; the count is the whole estate.
+      counts: document.querySelector('.alert-band__count')?.textContent?.trim() ?? '',
     }));
     const beforeCloseStatus = await statusFields();
 
@@ -1088,7 +1151,9 @@ async function main() {
       conditions: [...document.querySelectorAll('.condition-row')]
         .map((r) => `${r.dataset.id}:${r.dataset.severity}:${r.dataset.acknowledged ?? '-'}`)
         .join('|'),
-      chips: document.querySelectorAll('.alert-chip').length,
+      // THE HEADER'S ACTIVE COUNT IS THE WITNESS NOW. It used to be the number of chips
+      // on the strip, which was only ever a sample; the count is the whole estate.
+      counts: document.querySelector('.alert-band__count')?.textContent?.trim() ?? '',
       job: document.querySelector('.work-order')?.dataset.status ?? '',
       staleValue: [...document.querySelectorAll('.device-row__value')]
         .map((v) => v.textContent?.trim() ?? '')
@@ -1101,7 +1166,7 @@ async function main() {
     check(
       'closing a work order does not move its alarm',
       afterClose.conditions === beforeClose.conditions
-        && afterClose.chips === beforeClose.chips,
+        && afterClose.counts === beforeClose.counts,
       `${beforeClose.conditions} -> ${afterClose.conditions}`,
     );
     check(

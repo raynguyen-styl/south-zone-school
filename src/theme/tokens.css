@@ -76,14 +76,14 @@
   --border-interactive: #6b7d99;
 
   /*
-   * The alert band's own surface. A band drawn on the same surface as the views
-   * scrolling beneath it reads as just another card that happens to be stuck —
-   * the eye cannot tell which layer it is on. It gets its own tone and a shadow,
-   * so content visibly passes BEHIND it.
+   * **THE ALERT BAND'S SURFACE, ITS EDGE AND ITS SHADOW ARE GONE, WITH THE BAND.**
+   *
+   * A strip that spans the viewport needs its own tone or it reads as a card that happens
+   * to be stuck; a control inside the header does not, because the header already is a
+   * layer. The counts now sit on `--surface-card` inside `--surface-raised`, which are
+   * both audited surfaces already. Three tokens with no reader are three values a
+   * reviewer has to work out are dead.
    */
-  --surface-band: #161e2b;
-  --band-edge: #2c3a4f;
-  --shadow-band: 0 6px 16px -8px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.04);
 
   --scroll-thumb: #2f3a4d;
   --scroll-thumb-hover: #3f4d64;
@@ -200,8 +200,8 @@
    *
    * A pure-black shadow on a near-black page is a smudge, and on a near-white one it is a
    * grey halo that reads as dirt. Each theme's shadows carry that theme's own ink, so a
-   * raised edge looks lit rather than stained — the same reason `--shadow-band` was
-   * already written twice rather than once.
+   * raised edge looks lit rather than stained, which is why each is written once per
+   * theme rather than once in total.
    *
    * `sm` is a hairline lift for a resting card, `md` is a panel a reader can tell is above
    * its neighbours, and `drawer` throws to the INLINE start because the drawer enters from
@@ -277,27 +277,14 @@
    * every other value does: two files need the rail's width, and a second copy
    * drifts.
    *
-   * --band-h IS RESERVED HEIGHT. The alert band holds it whether or not anything
-   * is wrong. A band that appears on alarm pushes the whole dashboard down at the
-   * exact moment the reader is trying to read it, and the eye never learns where
-   * to look because the place keeps moving.
+   * `--header-h` IS RESERVED HEIGHT, and now carries the argument `--band-h` used to.
+   * A surface that appears on alarm pushes the whole dashboard down at the exact moment
+   * the reader is trying to read it, and the eye never learns where to look because the
+   * place keeps moving. The conditions control lives inside a row that was always there,
+   * so there is nothing left that can push anything.
    */
   --rail-w: 72px;
   --header-h: 52px;
-  --band-h: 76px;
-  /*
-   * **THE BAND NO LONGER GROWS AT ALL, AND `--band-h-expanded` IS GONE WITH THE RULE THAT
-   * USED IT.**
-   *
-   * It was the one sanctioned exception to the reserved-height rule above: `+N more` grew
-   * the grid row to 30vh so the rest of the conditions could wrap into it. At 49 active
-   * conditions that is not a band, it is a second screen laid over the first — the
-   * dashboard the reader came for was reduced to a strip while they read a list.
-   *
-   * The rest of the conditions live in a drawer now, which is drawn OVER the view instead
-   * of inside the layout, so the grid has exactly one shape and the band has exactly one
-   * height. The exception is not narrowed; it is removed.
-   */
   --drawer-w: 27rem;
   /* How far an expanded basis disclosure may grow. A VIEWPORT FRACTION, because the thing
      it must not swallow is the evidence below it and that is measured in screens rather
@@ -322,10 +309,6 @@
     --border-strong: #b9c2d0;
     --border-interactive: #6b7482;
 
-    --surface-band: #eef3fb;
-    --band-edge: #c5d4ea;
-    --shadow-band: 0 6px 14px -6px rgba(20, 24, 31, 0.28),
-      0 1px 0 rgba(20, 24, 31, 0.05);
 
     --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
     --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14),
@@ -390,9 +373,6 @@
   --border-strong: #b9c2d0;
   --border-interactive: #6b7482;
 
-  --surface-band: #eef3fb;
-  --band-edge: #c5d4ea;
-  --shadow-band: 0 6px 14px -6px rgba(20, 24, 31, 0.28), 0 1px 0 rgba(20, 24, 31, 0.05);
   --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
   --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14), 0 1px 0 rgba(20, 24, 31, 0.04);
   --shadow-drawer: -14px 0 36px -14px rgba(20, 24, 31, 0.24),

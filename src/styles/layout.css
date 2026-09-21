@@ -1,42 +1,31 @@
 /*
  * layout.css — the shell grid.
  *
- * THE ALERT BAND'S HEIGHT IS A GRID ROW, NOT A CHILD'S CONTENT.
+ * **THE CONDITIONS ROW IS GONE, AND WITH IT THE PROBLEM IT WAS SOLVING.**
  *
- * `--band-h` is stated in the template below, so the row occupies its height whether the
- * band is showing three chips or the words "all campuses within thresholds". A band sized
- * by its content grows when a condition is raised and shoves the dashboard down at the
- * exact moment the reader is trying to read it — and the reader's eye never learns where
- * to look, because the place keeps moving. This one line is that entire argument.
+ * This file used to open by arguing that the alert band's height had to be a grid row
+ * rather than its content, so that raising a condition could not shove the dashboard
+ * down at the moment somebody was reading it. That argument was correct and it is now
+ * moot: the counts are a control in the header, which is a fixed row already, and there
+ * is no strip of conditions left to change height.
+ *
+ * What the band cost was `--band-h`, 76px, on all five rails, permanently, to show three
+ * of twenty-four conditions. Every rail has that height back.
  */
 
 .shell {
   display: grid;
   height: 100dvh;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--header-h) var(--band-h) minmax(0, 1fr) var(--status-h);
+  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--status-h);
   grid-template-areas:
     'header header'
-    'rail   band'
     'rail   view'
     'status status';
   /* The containing block for the conditions drawer, which is positioned against the shell
      rather than the viewport so it stops at the header and the status bar. */
   position: relative;
 }
-
-/*
- * **THE EXCEPTION IS GONE, AND THE GRID NOW HAS EXACTLY ONE SHAPE.**
- *
- * `+N more` used to grow the band's row to a 30vh cap so the remaining conditions could
- * wrap into it. That was defensible at six conditions and indefensible at forty-nine: the
- * band stopped being a band and became a second screen laid over the first, with the
- * dashboard the reader came for squeezed into whatever was left.
- *
- * The rest of the conditions are in the drawer below, which is drawn OVER the view. So the
- * band holds `--band-h` in every state there is, and the rule this file exists to state has
- * no exception left to qualify it.
- */
 
 /*
  * THE CONDITIONS DRAWER — OVER THE VIEW, NEVER INSIDE THE LAYOUT.
@@ -108,7 +97,6 @@
   grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--drawer-w);
   grid-template-areas:
     'header header header'
-    'rail   band   drawer'
     'rail   view   drawer'
     'status status status';
 }
@@ -134,7 +122,6 @@
     grid-template-columns: var(--rail-w) minmax(0, 1fr);
     grid-template-areas:
       'header header'
-      'rail   band'
       'rail   view'
       'status status';
   }
@@ -169,12 +156,6 @@
   overflow-y: auto;
 }
 
-.shell__band {
-  grid-area: band;
-  min-width: 0;
-  overflow: hidden;
-}
-
 .shell__view {
   grid-area: view;
   min-width: 0;
@@ -196,12 +177,19 @@
   white-space: nowrap;
 }
 
+/*
+ * THE ZONE LINE ABSORBS THE HEADER'S SLACK, so the two controls at the end sit flush
+ * against the trailing edge and against each other. It shrinks first and ellipsises,
+ * because "South Zone · 48 campuses" losing its tail costs the reader a fact they can
+ * recover, and the conditions control losing its tail costs them a count.
+ */
 .shell__zone {
   color: var(--text-secondary);
   font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
