@@ -3428,11 +3428,49 @@ select.onboard__input {
 
 /* The mark is the only accent on the control, and it is what makes it read as an
    information affordance rather than a filter or a sort. */
+/*
+ * THE INFORMATION MARK, DRAWN FOR THE SAME REASON THE CHEVRON IS — and a worse one.
+ * `ⓘ` U+24D8 is absent from Segoe UI, so `system-ui` fell through to a symbol face and
+ * the mark was set in a different TYPEFACE from the words beside it. The reasoning is
+ * beside `--mark-size` in tokens.css.
+ *
+ * A ring, a dot and a stem. The two inner parts are positioned as percentages of the
+ * ring's interior, so the proportions hold at any size the label is set at.
+ */
 .footnote__mark {
   flex: none;
-  font-size: var(--text-sm);
-  line-height: 1;
+  position: relative;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border: var(--mark-ring) solid currentColor;
+  border-radius: 50%;
   color: var(--accent);
+}
+
+/* The tittle. */
+.footnote__mark::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 15%;
+  width: 15%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* The stem, its foot sitting where the letter's would. */
+.footnote__mark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 41%;
+  width: 15%;
+  height: 40%;
+  transform: translateX(-50%);
+  border-radius: var(--mark-ring);
+  background: currentColor;
 }
 
 .footnote__label {

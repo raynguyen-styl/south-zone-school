@@ -2289,6 +2289,41 @@ async function main() {
       spreads.map((s) => `${s.label} spread ${s.spread}px`).join(', '),
     );
 
+    // THE INFORMATION MARK, FOR A WORSE VERSION OF THE SAME REASON. U+24D8 is absent
+    // from Segoe UI, so `system-ui` fell through to a symbol face and the mark was set
+    // in a different TYPEFACE from the words beside it — heavier, and off their
+    // baseline. Not a nudge that needed tuning; a glyph that was never going to match.
+    // This check is what says it is drawn rather than typed.
+    const mark = await page.evaluate(() => {
+      const el = document.querySelector('.footnote__mark');
+      if (!el) return null;
+      const label = el.closest('.footnote__trigger')?.querySelector('.footnote__label');
+      const m = el.getBoundingClientRect();
+      const l = label?.getBoundingClientRect();
+      return {
+        text: el.textContent,
+        w: Math.round(m.width * 100) / 100,
+        h: Math.round(m.height * 100) / 100,
+        off: l ? Math.round(((m.top + m.bottom) / 2 - (l.top + l.bottom) / 2) * 100) / 100 : 99,
+        dot: parseFloat(getComputedStyle(el, '::before').width) || 0,
+        stem: parseFloat(getComputedStyle(el, '::after').height) || 0,
+      };
+    });
+    check(
+      'the information mark is drawn, not typed, so no font can substitute for it',
+      !!mark && mark.text === '' && mark.dot > 0 && mark.stem > 0
+        && Math.abs(mark.w - mark.h) < 0.05,
+      mark
+        ? `${mark.w}x${mark.h} ring, ${mark.dot}px dot, ${mark.stem}px stem, `
+          + `${mark.text === '' ? 'no character' : 'STILL A CHARACTER'}`
+        : 'no footnote on this rail',
+    );
+    check(
+      'and sits on the centre line of the label it marks',
+      !!mark && Math.abs(mark.off) <= 0.75,
+      mark ? `${mark.off > 0 ? '+' : ''}${mark.off}px` : '',
+    );
+
     check(
       'the select\'s chevron is centred by half its own height, with no fudge factor',
       !!chev.select && chev.select.ty !== null

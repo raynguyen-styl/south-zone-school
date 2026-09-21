@@ -339,6 +339,29 @@
      stroke keeps its weight when the chevron is set beside larger or smaller text. */
   --chevron-ink: 36%;
 
+  /*
+   * ---- The information mark ----------------------------------------------
+   *
+   * **`ⓘ` U+24D8 IS NOT IN SEGOE UI, SO WINDOWS WAS RENDERING IT IN A DIFFERENT
+   * TYPEFACE ALTOGETHER.**
+   *
+   * Not a nudge this time — a font fallback. The label beside it is `system-ui`; the
+   * mark was whatever the browser reached for when `system-ui` came up empty, which on
+   * this machine is a symbol face with its own weight, its own optical size and its own
+   * baseline. That is why it read heavier than the words next to it and sat slightly
+   * off their line, and why it would look different again on the machine that presents.
+   *
+   * Drawn from a ring, a dot and a stem, it is the same shape everywhere and takes
+   * `currentColor` like the chevron. Sized in `em` so it tracks the label it marks.
+   */
+  /* THE RING'S DIAMETER IS THE LABEL'S FONT SIZE, which is a rule rather than a taste:
+     it overshoots the caps by about the amount a circled letter should, and it needs no
+     re-tuning when the mark is set beside a different step of the scale. The stroke is
+     a hair under a tenth of that, which lands on the same weight as the text beside it
+     at every size the label is set at. */
+  --mark-size: 1em;
+  --mark-ring: 0.09em;
+
   /* ---- Layout metrics -----------------------------------------------------
    * Structural rather than decorative, but they live here for the same reason
    * every other value does: two files need the rail's width, and a second copy

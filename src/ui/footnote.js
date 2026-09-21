@@ -50,10 +50,14 @@ export function createFootnotes(mount, { label, notes }) {
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-controls', id);
 
+  // DRAWN IN CSS, NOT TYPED. It was `ⓘ`, which Segoe UI does not contain — so
+  // `system-ui` fell through to a symbol face and the mark was set in a different
+  // TYPEFACE from the label beside it, heavier and off its baseline. It is a ring, a dot
+  // and a stem now. Hidden from the accessibility tree either way: the label says
+  // "Basis and assumptions" in words, which is what a screen reader needs.
   const mark = document.createElement('span');
   mark.className = 'footnote__mark';
   mark.setAttribute('aria-hidden', 'true');
-  mark.textContent = 'ⓘ';
 
   const text = document.createElement('span');
   text.className = 'footnote__label';
