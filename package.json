@@ -30,5 +30,8 @@
   "devDependencies": {
     "@playwright/test": "^1.62.1",
     "vite": "^7.1.5"
+  },
+  "dependencies": {
+    "three": "^0.186.0"
   }
 }

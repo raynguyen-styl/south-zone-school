@@ -30,6 +30,17 @@ campus — its blocks, rooms, devices, readings, alarms and work orders — is s
 3. **Morning dispatch** — the overnight faults across the whole zone, resolved into the
    parts to pack and the route to drive.
 
+The demonstration opens one step before all three, on **Estate**: the island in relief
+with every campus under contract standing on it under its own school crest. It answers
+where the contract is, which is the question that comes before what is wrong with it.
+Singapore's planning-area boundaries are URA's, via data.gov.sg; the crests are each
+school's own, via MOE SchoolFinder; the pilot campus is drawn on its real building
+footprint from OpenStreetMap. Every one of those is named on the screen it appears on,
+and the rooms inside that footprint are synthetic and say so.
+
+**[docs/demo-run-of-show.md](docs/demo-run-of-show.md)** is the seven minutes, beat by
+beat: what to click, what to say, and the answer to every question the room will ask.
+
 ## Running it
 
 ```bash

@@ -21,16 +21,23 @@
 
 /**
  * The five views of Build Brief §5.2, plus the morning dispatch that Level 3 of the
- * demo story needs.
+ * demo story needs, and the estate map the pitch now opens on.
  *
  * ORDER IS THE PITCH ORDER. Build Brief §2 is explicit that a presentation leads with
  * washroom servicing and energy — the two things an estates manager can act on
- * immediately — and does NOT open with occupancy. Portfolio first because it frames the
- * problem; dispatch last because it is the answer.
+ * immediately — and does NOT open with occupancy. The estate map first because it says
+ * WHERE the contract is before anything says what is wrong with it; the portfolio next
+ * because it frames the problem; dispatch last because it is the answer.
  *
  * @type {ReadonlyArray<Section>}
  */
 export const SECTIONS = Object.freeze([
+  Object.freeze({
+    id: 'estate',
+    label: 'Estate',
+    glyph: '◎',
+    hint: 'Every campus under contract on one map of Singapore — choose a school to open its twin',
+  }),
   Object.freeze({
     id: 'portfolio',
     label: 'Portfolio',
@@ -79,9 +86,9 @@ export function isSection(id) {
  * Resolves the section to open at boot.
  *
  * An explicit, valid `?section` wins so a rehearsal, a screenshot or a deep link can
- * start anywhere. Anything else opens the portfolio, which is where the pitch begins —
- * and an unknown value falls back rather than throwing, because a mistyped URL in front
- * of the room should show the wrong screen, not a blank one.
+ * start anywhere. Anything else opens the first section — the estate map, which is where
+ * the pitch begins — and an unknown value falls back rather than throwing, because a
+ * mistyped URL in front of the room should show the wrong screen, not a blank one.
  *
  * @param {string|null|undefined} requested the URL value
  * @returns {string} a valid section id

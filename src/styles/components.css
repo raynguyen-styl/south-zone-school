@@ -4146,3 +4146,499 @@ select.onboard__input {
   border-left: 2px solid var(--status-warn);
   border-radius: var(--radius-sm);
 }
+
+/* --- the estate: the screen the pitch opens on ------------------------------
+ *
+ * A relief model of the island beside a list of every campus by cluster. Both read the
+ * same roster and the same answer to "does this campus open", so the greyed crests on the
+ * map and the disabled rows in the list are one decision drawn twice.
+ */
+
+.estate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+.estate__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  flex: none;
+}
+
+.estate__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+  line-height: var(--leading-tight);
+}
+
+.estate__scope {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.estate__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 32%);
+  gap: var(--space-4);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* The LIST is the column that survives a narrow viewport, because it names every campus
+   and the map, at that width, cannot. */
+@media (max-width: 1100px) {
+  .estate__split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(260px, 55%) minmax(0, 1fr);
+  }
+}
+
+/* --- the relief map ---------------------------------------------------------- */
+
+.estate__map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--map-sea);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.estate-map__svg {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.estate-map[data-panning='true'] .estate-map__svg {
+  cursor: grabbing;
+}
+
+/* What is under the pointer, in words: the same held-height slot the portfolio's map has,
+   for the same reason: a slot that appears on hover pushes the note below it. */
+.estate-map__caption {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: calc(var(--text-xs) * var(--leading-tight) + var(--space-2) * 2);
+}
+
+.estate-map__caption[data-saying='true'] {
+  color: var(--text-primary);
+}
+
+.estate-map__note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-base);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
+/* THE ISLAND IS A SLAB: a shadow under it, a side a shade below the page, a top a shade
+   above it. The stroke on every face is the sea colour, so the seams between neighbouring
+   planning areas, which no longer share an exact edge after simplification, read as the
+   gaps between tiles rather than as tears. data/singapore.js says why. */
+/* NO BLUR FILTER. A CSS blur over a group this size is a full-viewport raster on every
+   paint, and it measured a quarter of a second into the delivery figure on the bar — on
+   the opening screen, where that figure is the DoD 1 claim a reader is looking at. An
+   offset silhouette at low opacity reads as the same shadow and costs one more path. */
+.estate-map__shadow {
+  opacity: 0.55;
+}
+
+.estate-map__shadow path {
+  fill: var(--map-shadow);
+}
+
+.estate-map__side {
+  fill: var(--map-land-side);
+  stroke: var(--map-sea);
+  stroke-width: 0.6;
+  stroke-linejoin: round;
+}
+
+.estate-map__side[data-estate='true'] {
+  fill: var(--map-estate-side);
+}
+
+.estate-map__top {
+  fill: var(--map-land);
+  stroke: var(--map-sea);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.estate-map__top[data-estate='true'] {
+  fill: var(--map-estate);
+}
+
+.estate-map__area {
+  fill: var(--map-label);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  /* Under the crests it shares the map with, and it is context rather than content: the
+     list beside the map is where a campus is read. */
+  opacity: 0.75;
+}
+
+/* --- the pins ---------------------------------------------------------------- */
+
+.estate-map__pin {
+  cursor: pointer;
+}
+
+.estate-map__pin[data-enabled='false'] {
+  cursor: not-allowed;
+}
+
+.estate-map__pin:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+
+/* The foot and the stem mark where the campus actually is; the crest above them is what
+   a hand reaches for. Leaving them hittable makes a pin's target a tall thin column that
+   crosses every pin below it on the map. */
+.estate-map__foot,
+.estate-map__stem {
+  pointer-events: none;
+}
+
+.estate-map__foot {
+  fill: var(--pin-stem);
+  opacity: 0.6;
+}
+
+.estate-map__stem {
+  stroke: var(--pin-stem);
+  stroke-width: 1.5;
+}
+
+/* Far out, a pin is a dot on its ground point; close in, a crest on a stem. Which is
+   decided by the zoom and written on the mount, so the two never show at once. */
+.estate-map__dot {
+  fill: var(--crest-plate);
+  stroke: var(--pin-stem);
+  stroke-width: 1.5;
+}
+
+.estate-map[data-crests='true'] .estate-map__dot {
+  display: none;
+}
+
+.estate-map[data-crests='false'] .estate-map__disc,
+.estate-map[data-crests='false'] .estate-map__label,
+.estate-map[data-crests='false'] .estate-map__stem {
+  display: none;
+}
+
+/* The plate a crest sits on: white in both themes, because that is the ground every one
+   of these badges was drawn for. The ring says whether the campus opens, and it is not
+   the only thing that says so: a disabled pin is also greyed, skipped by Tab, and worded
+   in the caption. DoD 5. */
+.estate-map__plate {
+  fill: var(--crest-plate);
+}
+
+.estate-map__ring {
+  fill: none;
+  stroke: var(--crest-ring);
+  stroke-width: 2;
+}
+
+.estate-map__pin[data-enabled='true'] .estate-map__ring {
+  stroke: var(--crest-ring-open);
+  stroke-width: 3;
+}
+
+.estate-map__pin[data-enabled='false'] .estate-map__disc {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+
+.estate-map__pin[data-highlight='true'] .estate-map__ring {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+}
+
+.estate-map__pin:hover .estate-map__ring {
+  transition: stroke-width var(--motion-quick) var(--motion-ease);
+}
+
+.estate-map__monogram {
+  fill: var(--crest-ink);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* THE NAME BESIDE A CREST IS NOT A TARGET. It is a wide plate reaching to the right of
+   the pin, and left hittable it sits over whatever campus is behind it and takes the
+   pointer that was meant for that one. The crest is the target; the name is a caption
+   that happens to be on the map. */
+.estate-map__label {
+  pointer-events: none;
+}
+
+.estate-map__label-plate {
+  fill: var(--surface-raised);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.estate-map__label-text {
+  fill: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* --- the list ---------------------------------------------------------------- */
+
+.estate__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.estate__list-head {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.estate__note {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+  color: var(--text-tertiary);
+}
+
+.estate__cluster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.estate__cluster-head {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+
+.estate__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.estate__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  text-align: start;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.estate__row:hover {
+  background: var(--surface-hover);
+  transition: background-color var(--motion-quick) var(--motion-ease);
+}
+
+.estate__row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-ring-offset) * -1);
+}
+
+.estate__row[data-highlight='true'] {
+  background: var(--surface-hover);
+  border-color: var(--border-interactive);
+}
+
+/* The row that opens carries a bar as well as a ring: shape, not only colour. */
+.estate__row[data-enabled='true'] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.estate__row:disabled {
+  cursor: not-allowed;
+}
+
+.estate__row:disabled .estate__crest {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.estate__row:disabled .estate__row-name {
+  color: var(--text-secondary);
+}
+
+.estate__crest {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--crest-plate);
+  border: 2px solid var(--crest-ring);
+  overflow: hidden;
+  color: var(--crest-ink);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-xs);
+}
+
+.estate__row[data-enabled='true'] .estate__crest {
+  border-color: var(--crest-ring-open);
+}
+
+.estate__crest-img {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+}
+
+.estate__row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.estate__row-name {
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.estate__row-meta {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- the floor plan's site: the building the floor belongs to -----------------
+ *
+ * Drawn under the rooms of an authored plan. The grounds are a dashed boundary; a
+ * building is a body a shade below the rooms, so a room reads as a room and the rest of
+ * the block reads as the block; a courtyard is the sunken ground showing through, labelled
+ * so nobody takes it for a hall. Three surfaces the theme already owns, in the order the
+ * theme already ranks them.
+ */
+
+.floor-plan__grounds {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 6 4;
+}
+
+.floor-plan__outline {
+  fill: var(--surface-page);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.floor-plan__courtyard {
+  fill: var(--surface-sunken);
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.floor-plan__site-label {
+  fill: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  text-anchor: middle;
+}
+
+.floor-plan__north-arrow,
+.floor-plan__north-letter {
+  fill: var(--text-secondary);
+}
+
+.floor-plan__scale line {
+  stroke: var(--text-tertiary);
+  stroke-width: 1.5;
+}
+
+/* A polygon room is labelled at its anchor rather than its corner, and a sector of a ring
+   is a third the width of a generated room, so the type sits one step down the scale. */
+.floor-plan__name--centred,
+.floor-plan__word--centred {
+  text-anchor: middle;
+}
+
+.floor-plan__name--centred {
+  font-size: var(--text-xs);
+}
+
+.floor-plan__word--centred {
+  font-size: var(--text-2xs);
+}
+
+/* A LABEL THAT WOULD LAND ON ANOTHER IS NOT DRAWN. The room keeps everything that
+   matters: its outline, its state, its focus ring, its full name to a screen reader, and
+   its name in the panel when it is chosen. See `hideCollidingLabels`. */
+.floor-plan__room[data-label='hidden'] .floor-plan__name,
+.floor-plan__room[data-label='hidden'] .floor-plan__word {
+  display: none;
+}

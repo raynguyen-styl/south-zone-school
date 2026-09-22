@@ -24,7 +24,8 @@
 import {
   assertIdentifier, sensorTypeById, SENSOR_TYPES, topicFor,
 } from './taxonomy.js';
-import { campusById } from './roster.js';
+import { campusById, sitePlanIdFor } from './roster.js';
+import { floorRooms, sitePlanFor } from './sitePlans.js';
 import { streamFor } from '../sim/random.js';
 
 /**
@@ -256,51 +257,83 @@ export function registryFor(campusId, seed) {
   const rooms = [];
   const devices = [];
 
-  const blockCount = rng.int(size.blocks[0], size.blocks[1]);
-
-  for (let b = 0; b < blockCount; b += 1) {
-    const letter = BLOCK_LETTERS[b];
-    const blockId = `block-${letter}`;
-    assertIdentifier(blockId, 'building id');
-    const floors = rng.int(size.floors[0], size.floors[1]);
-    blocks.push(Object.freeze({
-      id: blockId,
+  /**
+   * Adds one room. The id and the label follow one scheme whether the room was drawn by
+   * share or read off an authored floor, so a topic, a condition and a work order never
+   * have to know which kind of campus they are at.
+   *
+   * @param {string} letter the block letter
+   * @param {number} level the level
+   * @param {number} i the room's position on its floor, from zero
+   * @param {string} kind the room kind
+   * @returns {void}
+   */
+  function addRoom(letter, level, i, kind) {
+    const spec = roomKind(kind);
+    const roomId = `${letter}${level}-${String(i + 1).padStart(2, '0')}-${kind}`;
+    assertIdentifier(roomId, 'room id');
+    const capacity = spec.capacity
+      ? rng.int(spec.capacity[0], spec.capacity[1])
+      : null;
+    rooms.push({
+      id: roomId,
       campusId,
-      label: `Block ${letter.toUpperCase()}`,
-      floors,
-    }));
+      blockId: `block-${letter}`,
+      level,
+      kind,
+      label: `${spec.label} ${letter.toUpperCase()}${level}-${String(i + 1).padStart(2, '0')}`,
+      capacity,
+      // Filled in below, once the budget has decided. A room is not instrumented
+      // because of what it is; it is instrumented because phase one reached it.
+      instrumented: false,
+    });
+  }
 
-    for (let level = 1; level <= floors; level += 1) {
-      // Every floor has exactly one corridor and one staircase — they are circulation,
-      // not a random draw — and then a handful of rooms by share.
-      const fixed = ['corridor', 'staircase'];
-      const drawn = [];
-      const roomCount = rng.int(size.rooms[0], size.rooms[1]);
-      const weights = ROOM_KINDS
-        .filter((k) => !fixed.includes(k.kind))
-        .map((k) => [k.kind, k.share]);
-      for (let i = 0; i < roomCount; i += 1) drawn.push(rng.weighted(weights));
+  const sitePlanId = sitePlanIdFor(campusId);
+  if (sitePlanId) {
+    // **AN AUTHORED SITE: THE BLOCKS AND ROOMS ARE READ OFF THE FOOTPRINT.** Which rooms
+    // exist is decided by `data/sitePlans.js`; everything after this branch — capacity,
+    // the device budget, placement priority, topics — is the same code the generated
+    // estate runs, so an authored campus is instrumented exactly as a generated one is.
+    const site = sitePlanFor(sitePlanId);
+    for (const block of site.blocks) {
+      const blockId = `block-${block.letter}`;
+      assertIdentifier(blockId, 'building id');
+      blocks.push(Object.freeze({
+        id: blockId, campusId, label: block.label, floors: block.floors,
+      }));
+      for (let level = 1; level <= block.floors; level += 1) {
+        floorRooms(site, block, level).forEach((spec, i) => addRoom(block.letter, level, i, spec.kind));
+      }
+    }
+  } else {
+    const blockCount = rng.int(size.blocks[0], size.blocks[1]);
 
-      [...fixed, ...drawn].forEach((kind, i) => {
-        const spec = roomKind(kind);
-        const roomId = `${letter}${level}-${String(i + 1).padStart(2, '0')}-${kind}`;
-        assertIdentifier(roomId, 'room id');
-        const capacity = spec.capacity
-          ? rng.int(spec.capacity[0], spec.capacity[1])
-          : null;
-        rooms.push({
-          id: roomId,
-          campusId,
-          blockId,
-          level,
-          kind,
-          label: `${spec.label} ${letter.toUpperCase()}${level}-${String(i + 1).padStart(2, '0')}`,
-          capacity,
-          // Filled in below, once the budget has decided. A room is not instrumented
-          // because of what it is; it is instrumented because phase one reached it.
-          instrumented: false,
-        });
-      });
+    for (let b = 0; b < blockCount; b += 1) {
+      const letter = BLOCK_LETTERS[b];
+      const blockId = `block-${letter}`;
+      assertIdentifier(blockId, 'building id');
+      const floors = rng.int(size.floors[0], size.floors[1]);
+      blocks.push(Object.freeze({
+        id: blockId,
+        campusId,
+        label: `Block ${letter.toUpperCase()}`,
+        floors,
+      }));
+
+      for (let level = 1; level <= floors; level += 1) {
+        // Every floor has exactly one corridor and one staircase — they are circulation,
+        // not a random draw — and then a handful of rooms by share.
+        const fixed = ['corridor', 'staircase'];
+        const drawn = [];
+        const roomCount = rng.int(size.rooms[0], size.rooms[1]);
+        const weights = ROOM_KINDS
+          .filter((k) => !fixed.includes(k.kind))
+          .map((k) => [k.kind, k.share]);
+        for (let i = 0; i < roomCount; i += 1) drawn.push(rng.weighted(weights));
+
+        [...fixed, ...drawn].forEach((kind, i) => addRoom(letter, level, i, kind));
+      }
     }
   }
 
@@ -385,11 +418,16 @@ export function registryFor(campusId, seed) {
      * happened, so the label travels with the data rather than being a view's
      * responsibility to remember.
      */
-    provenance: campus.onboarded
-      ? 'Synthetic layout — blocks, rooms and devices are generated. Campus name, address '
-        + 'and location are as entered when this campus was added.'
-      : 'Synthetic layout — blocks, rooms and devices are generated. '
-        + 'Campus name, address and location are real.',
+    provenance: (() => {
+      if (sitePlanId) return sitePlanFor(sitePlanId).provenance;
+      return campus.onboarded
+        ? 'Synthetic layout — blocks, rooms and devices are generated. Campus name, address '
+          + 'and location are as entered when this campus was added.'
+        : 'Synthetic layout — blocks, rooms and devices are generated. '
+          + 'Campus name, address and location are real.';
+    })(),
+    /** The authored site plan this estate was read from, or null when it was generated. */
+    sitePlanId,
   });
 }
 

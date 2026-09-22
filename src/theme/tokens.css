@@ -184,6 +184,35 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
+  /* ---- The estate map -----------------------------------------------------
+   * THE ISLAND IS A RELIEF MODEL, SO IT NEEDS A TOP, A SIDE AND A SHADOW. The top face
+   * is a shade above the page and the side a shade below it, which is what makes an
+   * extruded polygon read as a slab rather than as a second outline. Planning areas the
+   * contract reaches are lifted higher and take the accent's wash, so the estate is a
+   * raised region before a single crest is read.
+   *
+   * A crest sits on a plate of its own: the crests come from forty-eight schools with
+   * forty-eight ideas about a background, and a white plate under all of them is the
+   * one ground on which every one of them was drawn to be seen. `--crest-ink` is the
+   * monogram for a campus with no crest file — it is text, and it is audited against the
+   * plate at 4.5:1.
+   */
+  --map-sea: #0b0f16;
+  --map-shadow: #05070b;
+  --map-land: #1d2736;
+  --map-land-side: #121925;
+  --map-estate: #16384c;
+  --map-estate-side: #0d2330;
+  --map-label: #a8b5c7;
+  --crest-plate: #f7f9fc;
+  /* 14.29 on the plate */
+  --crest-ink: #1f2937;
+  --crest-ring: #6b7d99;
+  /* The plate is white in both themes, so the ring that says "opens" is the light theme's
+     accent in both: the sky-blue accent of the dark theme measures under 2:1 on white. */
+  --crest-ring-open: #1f5fbf;
+  --pin-stem: #8595ab;
+
   /* ---- Motion -------------------------------------------------------------
    * ONE DURATION, AND IT IS SHORT ENOUGH NOT TO BE A DELAY.
    *
@@ -489,6 +518,21 @@
     /* Amber on a white ground is the classic AA failure; the light theme's focus
      * ring is the accent blue instead, at 5.45:1. */
     --focus-ring: #1f5fbf;
+
+    /* The relief model in daylight: paper-coloured land a shade above the page, sides a
+       shade below, the estate in the accent wash. */
+    --map-sea: #e3e9f1;
+    --map-shadow: #b9c2d0;
+    --map-land: #ffffff;
+    --map-land-side: #c9d2df;
+    --map-estate: #cfe0f8;
+    --map-estate-side: #9db8dd;
+    --map-label: #4f5b6b;
+    --crest-plate: #ffffff;
+    --crest-ink: #1f2937;
+    --crest-ring: #6b7482;
+    --crest-ring-open: #1f5fbf;
+    --pin-stem: #5f6875;
   }
 }
 
@@ -547,4 +591,17 @@
   --sim-border: #d4c4ea;
 
   --focus-ring: #1f5fbf;
+
+  --map-sea: #e3e9f1;
+  --map-shadow: #b9c2d0;
+  --map-land: #ffffff;
+  --map-land-side: #c9d2df;
+  --map-estate: #cfe0f8;
+  --map-estate-side: #9db8dd;
+  --map-label: #4f5b6b;
+  --crest-plate: #ffffff;
+  --crest-ink: #1f2937;
+  --crest-ring: #6b7482;
+  --crest-ring-open: #1f5fbf;
+  --pin-stem: #5f6875;
 }

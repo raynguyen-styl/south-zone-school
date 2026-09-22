@@ -11,6 +11,7 @@ import process from 'node:process';
 import { CAMPUSES } from '../src/data/roster.js';
 import { placedTypes, registryFor } from '../src/data/registry.js';
 import { PLAN_HEIGHT, PLAN_WIDTH, planFor } from '../src/data/floorplan.js';
+import { inside, roomsOverlap } from '../src/data/sitePlans.js';
 import {
   parseTopic, RESERVED_SEGMENTS, ROLLUP_WILDCARD, sensorTypeById, SENSOR_TYPES,
 } from '../src/data/taxonomy.js';
@@ -20,6 +21,12 @@ const SEED = 7;
 /** The plausible span for a phase-one deployment. See registry.js DEVICE_BUDGET. */
 const MIN_DEVICES = 35;
 const MAX_DEVICES = 85;
+
+/**
+ * How far one authored room's vertex may sit inside another before it is an overlap
+ * rather than a shared wall, in plan units. About half a metre at the pilot's scale.
+ */
+const SHARED_WALL_UNITS = 1.8;
 
 const failures = [];
 
@@ -200,15 +207,40 @@ for (const campus of CAMPUSES) {
 
     // Rooms that overlap read as a mistake rather than as a simplification, and the whole
     // value of the plan is that a technician recognises the building in it.
+    //
+    // A GENERATED ROOM IS A RECTANGLE; AN AUTHORED ROOM IS A POLYGON CUT FROM A FOOTPRINT,
+    // and two sectors of a ring have boxes that overlap while the rooms do not. So a pair
+    // is judged by its polygons when it has them, with a margin for the wall they share,
+    // and by its boxes otherwise.
     for (let i = 0; i < floor.rooms.length; i += 1) {
       for (let j = i + 1; j < floor.rooms.length; j += 1) {
         const a = floor.rooms[i];
         const b = floor.rooms[j];
-        if (a.x < b.x + b.width && b.x < a.x + a.width
-          && a.y < b.y + b.height && b.y < a.y + a.height) {
+        const collide = a.points && b.points
+          ? roomsOverlap(
+            { polygon: a.points, hole: a.hole ?? undefined },
+            { polygon: b.points, hole: b.hole ?? undefined },
+            SHARED_WALL_UNITS,
+          )
+          : a.x < b.x + b.width && b.x < a.x + a.width
+            && a.y < b.y + b.height && b.y < a.y + a.height;
+        if (collide) {
           overlaps += 1;
           fail('two rooms overlap on a floor', `${campus.id} ${a.roomId} / ${b.roomId}`);
         }
+      }
+    }
+    // And an authored room stays inside its own building, and out of its courtyard — the
+    // one promise a real footprint lets the plan make that a generated one cannot.
+    if (plan.site) {
+      for (const rect of floor.rooms) {
+        if (!rect.points) continue;
+        const inBuilding = plan.site.outlines.some(
+          (o) => rect.points.every((p) => inside(p, o)),
+        );
+        if (!inBuilding) fail('an authored room leaves its building outline', `${campus.id} ${rect.roomId}`);
+        const anchorInCourtyard = plan.site.courtyards.some((c) => inside(rect.anchor, c));
+        if (anchorInCourtyard) fail('an authored room is labelled inside a courtyard', `${campus.id} ${rect.roomId}`);
       }
     }
   }

@@ -1,0 +1,2 @@
+Reference how it's done on TreeTilt, but replace the tree icons with the school crests: C:\Users\STYLVN\Desktop\Ray\Projects\presales-prototypes\atlantic-platform\tree-digital-twin
+After zooming into a specific school, reference how it's done on MPA out-of-band (a scaled down version with a floor map and device management): C:\Users\STYLVN\Desktop\Ray\Projects\presales-prototypes\atlantic-platform\mpa-oob-monitoring-demo

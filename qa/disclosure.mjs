@@ -58,6 +58,15 @@ const REQUIRED_PHRASES = [
   // prototype to be photographed.
   ['washroom cluster', 'no sensor is installed at this campus'],
   ['energy overlay', 'not metered consumption — no meter is installed'],
+  // The estate map. Two claims of PROVENANCE rather than of simulation — whose
+  // boundaries, whose crests — because this is the one screen where everything drawn
+  // is real and borrowed, and a borrowed thing unattributed is the mirror-image failure
+  // of a simulated thing undisclosed.
+  ['estate map boundaries', 'URA Master Plan 2019'],
+  ['estate map crests', 'as published on MOE SchoolFinder'],
+  // The authored floor plan: a real footprint, and the sentence that says the rooms in it
+  // are not.
+  ['authored site plan', 'Building footprint from OpenStreetMap'],
 ];
 
 /** Kept for the messages, which read better naming one thing. */

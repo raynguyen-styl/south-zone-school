@@ -507,6 +507,23 @@ TEXT_PAIRS.push(['--status-ok', '--surface-raised']);
 // The map's zoom buttons tint to the accent well while held. The glyph on them is text.
 TEXT_PAIRS.push(['--text-primary', '--accent-bg']);
 
+// THE ESTATE MAP. A monogram is text on the crest plate; a planning area's name is text
+// on the raised estate face; the enabled campus's name sits on a label plate that is the
+// raised surface. The ring that says a crest opens is a non-text indicator on the plate,
+// and the stem is a non-text mark on both kinds of land.
+TEXT_PAIRS.push(
+  ['--crest-ink', '--crest-plate'],
+  ['--map-label', '--map-estate'],
+  ['--map-label', '--map-land'],
+);
+// The ring's job is against the plate it encloses; the plate itself is the mark against
+// the land, at a contrast no ring could add to.
+NON_TEXT_PAIRS.push(
+  ['--crest-ring-open', '--crest-plate'],
+  ['--pin-stem', '--map-estate'],
+  ['--pin-stem', '--map-land'],
+);
+
 /* ------------------------------------------------------------------- check */
 
 const failures = [];

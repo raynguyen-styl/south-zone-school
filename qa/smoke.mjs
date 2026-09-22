@@ -251,7 +251,16 @@ async function main() {
     );
     check(
       'the delivery figure survives its own disclosure closing',
-      delivery.headlineAfter === delivery.headline && delivery.headlineAfter.length > 0,
+      // **STILL STATED AND STILL WELL FORMED, NOT STILL THE SAME NUMBER.** It used to
+      // assert the two readings were identical, which held only while every repaint
+      // between them happened to cost the same. The measured hop is a LIVE figure — that
+      // is the whole of its value — so a screen that repaints between the two reads
+      // legitimately reports a different one, and pinning the string made the check a
+      // test of how fast the opening screen happens to paint. What the check is for is
+      // written above it: the claim must not be one that only holds while a panel is
+      // open.
+      /< 30 s to screen/.test(delivery.headlineAfter)
+        && /\d+ ms this hop/.test(delivery.headlineAfter),
       delivery.headlineAfter,
     );
     check(
@@ -891,7 +900,7 @@ async function main() {
     const sectionIds = await page.evaluate(
       () => [...document.querySelectorAll('.rail__item')].map((b) => b.dataset.section),
     );
-    check('rail declares its sections', sectionIds.length >= 5, sectionIds.join(', '));
+    check('rail declares its sections', sectionIds.length >= 6, sectionIds.join(', '));
 
     /** @type {string[]} */
     const reached = [];
@@ -2872,7 +2881,7 @@ async function main() {
       const quiet = new Set();
       const seen = new Set();
 
-      for (const sec of ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']) {
+      for (const sec of ['estate', 'portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']) {
         document.querySelector(`.rail__item[data-section="${sec}"]`).click();
         await sleep(320);
 
@@ -2942,7 +2951,7 @@ async function main() {
     const surface = await page.evaluate(async () => {
       const out = {};
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      for (const sec of ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']) {
+      for (const sec of ['estate', 'portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']) {
         document.querySelector(`.rail__item[data-section="${sec}"]`).click();
         await sleep(320);
         const root = document.querySelector('main');
@@ -2962,7 +2971,14 @@ async function main() {
             .some((p) => /no camera/i.test(p.textContent)
               && p.getBoundingClientRect().height > 0),
           // Rule 1, asked of this rail alone and with nothing expanded.
-          saysSimulated: /simulated|synthetic|generated|no basemap|not measured|not metered|not a road route|held in memory|modelled/i
+          //
+          // **THE ESTATE RAIL ANSWERS IT THE OTHER WAY ROUND, AND THAT COUNTS.** Every
+          // other rail admits what it made up; that one is the single screen where
+          // nothing is made up at all — real boundaries, real coordinates, real crests —
+          // so what it owes the reader is whose they are. An unattributed borrowing is
+          // the mirror image of an undisclosed simulation, and the same sentence has to
+          // survive to the screen either way.
+          saysSimulated: /simulated|synthetic|generated|no basemap|not measured|not metered|not a road route|held in memory|modelled|URA Master Plan|SchoolFinder/i
             .test(root.textContent ?? ''),
         };
       }
@@ -2976,17 +2992,17 @@ async function main() {
 
     check(
       'every disclosure on every rail starts shut',
-      ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
+      ['estate', 'portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
         .every((s) => surface[s].shut),
       'nothing is expanded on arrival',
     );
     check(
       'every rail still states the simulation with nothing expanded',
-      ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
+      ['estate', 'portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
         .every((s) => surface[s].saysSimulated),
-      ['portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
+      ['estate', 'portfolio', 'campus', 'housekeeping', 'savings', 'dispatch']
         .filter((s) => !surface[s].saysSimulated).join(', ')
-        || 'all five, in the view rather than the chrome',
+        || 'all six, in the view rather than the chrome',
     );
     check(
       'every severity a screen reports is still a word, with nothing expanded',

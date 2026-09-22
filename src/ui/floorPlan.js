@@ -24,6 +24,16 @@ import { OVERLAY_PROVENANCE, coveragePhrase, energyBand } from '../data/energy.j
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
+ * How wide one character of a room name is, and how tall a line is, in plan units.
+ *
+ * Estimates, used only to decide which labels collide — see `hideCollidingLabels`. They
+ * track `--text-xs` and `--text-2xs` in the sans stack at the one scale an authored plan
+ * is ever drawn at.
+ */
+const LABEL_CHAR_W = 6.6;
+const LABEL_LINE = 12;
+
+/**
  * One SVG element.
  * @param {string} name the tag
  * @param {Record<string, string|number>} [attrs] attributes
@@ -33,6 +43,138 @@ function el(name, attrs = {}) {
   const node = document.createElementNS(SVG_NS, name);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
   return node;
+}
+
+/**
+ * SVG path data for a polygon, with an optional hole. Even-odd fill makes the hole.
+ *
+ * @param {ReadonlyArray<[number, number]>} points the outline
+ * @param {ReadonlyArray<[number, number]>|null} [hole] a courtyard inside it
+ * @returns {string} the `d` attribute
+ */
+export function pathOf(points, hole = null) {
+  const ring = (r) => `M ${r.map((p) => `${p[0]} ${p[1]}`).join(' L ')} Z`;
+  return hole ? `${ring(points)} ${ring(hole)}` : ring(points);
+}
+
+/**
+ * The kind half of a room label — "Washroom" from "Washroom A1-05".
+ * @param {string} label the label
+ * @returns {string} the kind
+ */
+export function kindOf(label) {
+  return label.replace(/\s+\S+$/, '');
+}
+
+/**
+ * The number half of a room label — "A1-05" from "Washroom A1-05".
+ * @param {string} label the label
+ * @returns {string} the code
+ */
+export function codeOf(label) {
+  return label.slice(label.lastIndexOf(' ') + 1);
+}
+
+/**
+ * The site context of an authored plan: grounds, outlines, courtyards, north, scale.
+ *
+ * Under the rooms, never interactive, and stated rather than decorative: the north arrow
+ * exists because the site is rotated to fit the box, and the scale bar because the
+ * footprint is real and a reader is entitled to measure it.
+ *
+ * @param {object} site the plan's site record
+ * @returns {SVGElement} the layer
+ */
+function buildSite(site) {
+  const g = el('g', { class: 'floor-plan__site', 'aria-hidden': 'true' });
+  g.append(el('path', { class: 'floor-plan__grounds', d: pathOf(site.grounds) }));
+  for (const outline of site.outlines) {
+    g.append(el('path', { class: 'floor-plan__outline', d: pathOf(outline) }));
+  }
+  for (const court of site.courtyards) {
+    g.append(el('path', { class: 'floor-plan__courtyard', d: pathOf(court) }));
+    const xs = court.map((p) => p[0]);
+    const ys = court.map((p) => p[1]);
+    const label = el('text', {
+      class: 'floor-plan__site-label',
+      x: (Math.min(...xs) + Math.max(...xs)) / 2,
+      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    });
+    label.textContent = 'open to sky';
+    g.append(label);
+  }
+  return g;
+}
+
+/**
+ * The north arrow and the scale bar, as a layer that is moved to the corner of whichever
+ * window is on screen.
+ *
+ * **BOTH ARE THERE BECAUSE THE PLAN IS REAL ENOUGH TO INVITE THE QUESTION.** The site is
+ * rotated to fit a landscape box, so north is not up and the plan has to say which way it
+ * is; the footprint is a real building, so a reader is entitled to measure it.
+ *
+ * @param {object} site the plan's site record
+ * @returns {{layer: SVGElement, place: (view: object) => void}} the chrome
+ */
+function buildChrome(site) {
+  const layer = el('g', { class: 'floor-plan__chrome', 'aria-hidden': 'true' });
+
+  // THE ARROW TURNS; THE LETTER DOES NOT. A rotated `N` is not a letter any more, and the
+  // one thing this mark exists to say is which way north is.
+  const north = el('g', { class: 'floor-plan__north' });
+  const needle = el('g', { class: 'floor-plan__north-needle' });
+  needle.append(el('path', { class: 'floor-plan__north-arrow', d: 'M 0 -16 L 7 8 L 0 3 L -7 8 Z' }));
+  const n = el('text', { class: 'floor-plan__site-label floor-plan__north-letter', x: 0, y: 26 });
+  n.textContent = 'N';
+  north.append(needle, n);
+
+  const bar = el('g', { class: 'floor-plan__scale' });
+  const line = el('line', { x1: 0, y1: 0, x2: 0, y2: 0 });
+  const capA = el('line', { x1: 0, y1: -5, x2: 0, y2: 5 });
+  const capB = el('line', { x1: 0, y1: -5, x2: 0, y2: 5 });
+  const measure = el('text', { class: 'floor-plan__site-label', x: 0, y: -9 });
+  measure.textContent = `${site.scaleBar.metres} m`;
+  bar.append(line, capA, capB, measure);
+
+  layer.append(north, bar);
+
+  return {
+    layer,
+    /**
+     * Moves the chrome into the corners of one window.
+     * @param {{x: number, y: number, width: number, height: number}} view the window
+     * @returns {void}
+     */
+    place(view) {
+      const inset = Math.min(view.width, view.height) * 0.08;
+      north.setAttribute(
+        'transform',
+        `translate(${(view.x + view.width - inset).toFixed(1)} ${(view.y + inset).toFixed(1)})`,
+      );
+      needle.setAttribute('transform', `rotate(${site.northDeg + 90})`);
+      // The bar is a fixed length in PLAN UNITS, which are a fixed length in metres — the
+      // site is drawn at one scale whatever window is over it, so the bar means the same
+      // thing on every floor.
+      const sx = view.x + inset;
+      const sy = view.y + view.height - inset;
+      const len = site.scaleBar.units;
+      line.setAttribute('x1', String(sx));
+      line.setAttribute('y1', String(sy));
+      line.setAttribute('x2', String(sx + len));
+      line.setAttribute('y2', String(sy));
+      capA.setAttribute('x1', String(sx));
+      capA.setAttribute('x2', String(sx));
+      capA.setAttribute('y1', String(sy - 5));
+      capA.setAttribute('y2', String(sy + 5));
+      capB.setAttribute('x1', String(sx + len));
+      capB.setAttribute('x2', String(sx + len));
+      capB.setAttribute('y1', String(sy - 5));
+      capB.setAttribute('y2', String(sy + 5));
+      measure.setAttribute('x', String(sx + len / 2));
+      measure.setAttribute('y', String(sy - 9));
+    },
+  };
 }
 
 /**
@@ -169,8 +311,18 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
   defs.append(hatch);
   svg.append(defs);
 
+  // **THE BUILDING THE FLOOR BELONGS TO, WHEN THE PLAN KNOWS IT.** An authored plan
+  // carries the real footprint — grounds, every block's outline, the courtyards — and the
+  // floor on screen is drawn inside it, so a reader sees which building they are looking
+  // at and where the other blocks are. Built once; it does not change with the floor.
+  if (plan.site) svg.append(buildSite(plan.site));
+
   const layer = el('g', { class: 'floor-plan__rooms' });
   svg.append(layer);
+
+  // After the rooms, so the arrow and the bar are never behind a wall.
+  const chrome = plan.site ? buildChrome(plan.site) : null;
+  if (chrome) svg.append(chrome.layer);
 
   mount.append(svg);
 
@@ -230,33 +382,50 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
       group.dataset.room = rect.roomId;
       group.dataset.kind = rect.kind;
 
-      const shape = el('rect', {
-        class: 'floor-plan__rect',
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
-        rx: 3,
-      });
+      // A GENERATED ROOM IS A RECTANGLE; AN AUTHORED ROOM IS THE POLYGON IT WAS CUT AS.
+      // Same group, same classes, same states — only the outline differs, so every rule
+      // below and every stylesheet rule applies to both.
+      const polygon = Boolean(rect.points);
+      const shape = polygon
+        ? el('path', {
+          class: 'floor-plan__rect',
+          d: pathOf(rect.points, rect.hole),
+          'fill-rule': 'evenodd',
+        })
+        : el('rect', {
+          class: 'floor-plan__rect',
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          rx: 3,
+        });
 
-      // The severity mark: a wedge in the top-left corner. SHAPE, so the plan reads in
-      // grayscale and on a washed-out projector. DoD 5.
+      // The severity mark: a wedge in the top-left corner of a rectangle, or a pennant
+      // above the label of a polygon, which has no corner a reader would call top-left.
+      // SHAPE, so the plan reads in grayscale and on a washed-out projector. DoD 5.
+      const [ax, ay] = polygon ? rect.anchor : [rect.x + 8, rect.y + rect.height - 16];
       const mark = el('path', {
         class: 'floor-plan__mark',
-        d: `M ${rect.x} ${rect.y} L ${rect.x + 22} ${rect.y} L ${rect.x} ${rect.y + 22} Z`,
+        d: polygon
+          ? `M ${ax - 7} ${ay - 30} L ${ax + 7} ${ay - 30} L ${ax} ${ay - 19} Z`
+          : `M ${rect.x} ${rect.y} L ${rect.x + 22} ${rect.y} L ${rect.x} ${rect.y + 22} Z`,
       });
 
       const name = el('text', {
-        class: 'floor-plan__name',
-        x: rect.x + 8,
-        y: rect.y + rect.height - 16,
+        class: polygon ? 'floor-plan__name floor-plan__name--centred' : 'floor-plan__name',
+        x: ax,
+        y: ay,
       });
-      name.textContent = rect.label;
+      // A sector of a ring is a third the width of a generated room, so a polygon room
+      // shows its kind and keeps its number for the line below; the full label is the
+      // room's accessible name and the panel's heading.
+      name.textContent = polygon ? kindOf(rect.label) : rect.label;
 
       const word = el('text', {
-        class: 'floor-plan__word',
-        x: rect.x + 8,
-        y: rect.y + rect.height - 4,
+        class: polygon ? 'floor-plan__word floor-plan__word--centred' : 'floor-plan__word',
+        x: ax,
+        y: polygon ? ay + 13 : rect.y + rect.height - 4,
       });
 
       group.append(shape, mark, name, word);
@@ -269,8 +438,51 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
 
       layer.append(group);
       cells.set(rect.roomId, {
-        group, rect: shape, name, word,
+        group, rect: shape, name, word, code: polygon ? codeOf(rect.label) : null,
       });
+    }
+    if (floor.view) hideCollidingLabels(floor);
+  }
+
+  /**
+   * Suppresses the labels that would sit on top of one another.
+   *
+   * **A PLAN WHOSE NAMES OVERLAP IS A PLAN A PRESENTER CANNOT POINT AT.** Rooms cut from a
+   * real footprint are not a grid, so two anchors can land a few units apart however
+   * carefully the cut is made. Bigger rooms keep their names — they are the ones a reader
+   * is navigating by — and a suppressed label costs nothing that matters: the room is
+   * still drawn, still selectable, still named in full to a screen reader, and still names
+   * itself in the panel when it is chosen.
+   *
+   * Widths are estimated from the character count rather than measured. Measuring means
+   * `getComputedTextLength`, which forces a layout per label on a plan that is rebuilt
+   * whenever the floor changes, to decide something an estimate settles.
+   *
+   * @param {object} floor the floor being built
+   * @returns {void}
+   */
+  function hideCollidingLabels(floor) {
+    const byArea = [...floor.rooms]
+      .filter((r) => cells.has(r.roomId))
+      .sort((a, b) => b.width * b.height - a.width * a.height);
+    /** @type {Array<{x0: number, y0: number, x1: number, y1: number}>} */
+    const taken = [];
+    const overlaps = (b) => taken.some(
+      (t) => b.x0 < t.x1 && t.x0 < b.x1 && b.y0 < t.y1 && t.y0 < b.y1,
+    );
+    for (const rect of byArea) {
+      const cell = cells.get(rect.roomId);
+      const text = kindOf(rect.label);
+      const half = (text.length * LABEL_CHAR_W) / 2;
+      const [ax, ay] = rect.anchor;
+      const box = {
+        x0: ax - half, x1: ax + half, y0: ay - LABEL_LINE, y1: ay + LABEL_LINE * 1.6,
+      };
+      if (overlaps(box)) cell.group.dataset.label = 'hidden';
+      else {
+        delete cell.group.dataset.label;
+        taken.push(box);
+      }
     }
   }
 
@@ -297,6 +509,14 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
       if (floor.id !== floorId) {
         floorId = floor.id;
         build(floor);
+        // THE WINDOW MOVES WITH THE FLOOR, AND ONLY WITH THE FLOOR. An authored campus is
+        // a whole site at one scale, so each floor names the part of it to look through;
+        // a generated campus is one block filling the box and keeps it.
+        if (floor.view) {
+          const v = floor.view;
+          svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.width} ${v.height}`);
+          chrome?.place(v);
+        }
       }
       selected = selectedRoom;
 
@@ -335,6 +555,9 @@ export function createFloorPlan(mount, { campusId, seed, onSelect }) {
           cell.word.textContent = state === 'NORMAL' ? ''
             : (state === 'NONE' ? 'not instrumented' : state);
         }
+        // A polygon room's second line is its number when there is nothing to say —
+        // "A1-05" is how the alert band and the panel name it, and the plan should too.
+        if (cell.code && cell.word.textContent === '') cell.word.textContent = cell.code;
 
         // The domain filter DIMS. A plan that loses rooms when a filter is applied is a
         // plan whose shape changes under the reader, and the shape is how they navigate.

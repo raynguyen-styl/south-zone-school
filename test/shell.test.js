@@ -411,18 +411,21 @@ test('activating a condition reports the condition, not an index', () => {
   }
 });
 
-test('a valid ?section opens anywhere; anything else opens the portfolio', () => {
+test('a valid ?section opens anywhere; anything else opens the estate map', () => {
   assert.equal(resolveSection('dispatch'), 'dispatch');
   assert.equal(resolveSection('portfolio'), 'portfolio');
   assert.equal(resolveSection('not-a-section'), SECTIONS[0].id);
-  assert.equal(resolveSection(null), 'portfolio');
+  // The estate map is the establishing shot: where the contract is, before what is wrong
+  // with it. A mistyped URL lands there rather than on a blank screen.
+  assert.equal(resolveSection(null), 'estate');
   assert.equal(isSection('campus'), true);
   assert.equal(isSection('CAMPUS'), false);
 });
 
-test('the pitch order starts at the portfolio and ends at the dispatch', () => {
+test('the pitch order opens on the estate, frames with the portfolio, ends at the dispatch', () => {
   const ids = SECTIONS.map((s) => s.id);
-  assert.equal(ids[0], 'portfolio', 'the portfolio frames the problem');
+  assert.equal(ids[0], 'estate', 'the estate map says where the contract is');
+  assert.equal(ids[1], 'portfolio', 'the portfolio frames the problem');
   assert.equal(ids.at(-1), 'dispatch', 'the dispatch is the answer');
   assert.equal(new Set(ids).size, ids.length, 'section ids must be unique');
 });

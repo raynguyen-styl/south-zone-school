@@ -180,13 +180,51 @@ export const CAMPUSES = Object.freeze([
 export const PILOT_CAMPUS_ID = 'gan-eng-seng-school';
 
 /**
- * The zero-new-code onboarding target — DoD 2.
+ * The campus that makes the onboarding story legible — DoD 2.
  *
- * Gan Eng Seng Primary: same cluster, same name, next door. The demonstration adds it
- * without a deployment, and the point of naming it HERE is that the onboarding flow reads
- * it from the roster rather than hardcoding the one school it was rehearsed with.
+ * Gan Eng Seng Primary: same cluster, almost the same name, next door to the pilot. Its
+ * job is to show that two schools which obviously belong together are two entries in one
+ * roster rather than two dashboards, so the audience already understands what a campus IS
+ * before anybody adds one.
+ *
+ * **IT IS UNDER CONTRACT, SO IT IS NOT THE CAMPUS TO ADD ON STAGE.** It is one of the 48 —
+ * `qa/roster-validity.mjs` requires that — and `parseCampusDraft` refuses a duplicate
+ * name or identifier, correctly. This constant used to be described as "the campus the
+ * demonstration adds", which would have failed in front of the buyer at the climax of the
+ * demonstration; nothing in the application ever read it that way, and the run of show in
+ * `docs/demo-run-of-show.md` now names a school that is genuinely not under contract.
+ *
+ * The campus added on stage must be a real school that is NOT in this array. Any of them
+ * works: the estate is generated from an identifier and nothing else.
  */
 export const ONBOARDING_CAMPUS_ID = 'gan-eng-seng-primary';
+
+/**
+ * Campuses whose plan is authored around a real footprint — see `data/sitePlans.js`.
+ *
+ * **A FACT ABOUT A CAMPUS, SO IT LIVES HERE.** The site plan itself knows a shape and not
+ * a school; this is the one line that says which school has that shape. Every other
+ * campus gets the generated layout, and the estate map offers a campus twin only where an
+ * authored plan exists — so adding a second authored campus is a second line here plus a
+ * second entry in `sitePlans.js`, and nothing in `ui/` changes.
+ *
+ * The pilot carries the one plan built for the pitch. Its footprint is public
+ * (OpenStreetMap); its rooms are synthetic and the plan says so.
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SITE_PLAN_OF = Object.freeze({
+  [PILOT_CAMPUS_ID]: 'henderson-road',
+});
+
+/**
+ * The authored site plan a campus carries, or null for the generated layout.
+ * @param {string} campusId the campus
+ * @returns {string|null} the site plan id
+ */
+export function sitePlanIdFor(campusId) {
+  return SITE_PLAN_OF[campusId] ?? null;
+}
 
 /**
  * Where each demonstration scenario happens.

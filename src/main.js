@@ -26,10 +26,14 @@ import {
 } from './config/clock.js';
 import { DELIVERY_HEADLINE } from './data/latency.js';
 import {
-  CAMPUSES, CLUSTERS, COVERAGE, onboardedCampuses, PILOT_CAMPUS_ID, rosterBounds,
-  SCENARIO_HOSTS,
+  allCampuses, CAMPUSES, CLUSTERS, COVERAGE, onboardedCampuses, PILOT_CAMPUS_ID,
+  rosterBounds, SCENARIO_HOSTS, sitePlanIdFor,
 } from './data/roster.js';
 import { parseCampusDraft } from './data/onboarding.js';
+import { BOUNDARY_SOURCE, islandBounds, PLANNING_AREAS } from './data/singapore.js';
+import { CREST_SOURCE, crestUrl, monogram } from './data/crests.js';
+import { UNAUTHORED_REASON } from './data/sitePlans.js';
+import { createEstate } from './ui/estate.js';
 import { createEngine } from './sim/engine.js';
 import { allDeviations } from './sim/scenarios.js';
 import { createStore } from './state/store.js';
@@ -343,6 +347,29 @@ function boot() {
     shell.band.setReplaying(false);
     const meta = SECTIONS.find((s) => s.id === id);
     try {
+      if (id === 'estate') {
+        shell.view.replaceChildren();
+        mounted = createEstate(shell.view, {
+          campuses: allCampuses(),
+          clusters: CLUSTERS,
+          areas: PLANNING_AREAS,
+          // WHICH CAMPUS OPENS IS A FACT IN THE ROSTER, READ HERE AND DECIDED NOWHERE
+          // ELSE. A campus with an authored site plan opens; every other one says why it
+          // does not, in words that come from the data rather than from this file.
+          enabledFor: (campusId) => (sitePlanIdFor(campusId)
+            ? { enabled: true }
+            : { enabled: false, reason: UNAUTHORED_REASON }),
+          crestUrl,
+          monogram,
+          island: islandBounds(),
+          estate: rosterBounds(),
+          scope: zoneLine(),
+          basis: `${BOUNDARY_SOURCE} ${CREST_SOURCE} Real coordinates, no basemap tiles, `
+            + 'no network request.',
+          onOpen: (campusId) => openCampus(campusId),
+        });
+        return;
+      }
       if (id === 'portfolio') {
         shell.view.replaceChildren();
         const view = createPortfolio(shell.view, {

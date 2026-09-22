@@ -1,0 +1,253 @@
+## ADDED Requirements
+
+### Requirement: One platform module is hosted by the browser in demonstration mode and by the API in live mode
+
+The reading generator, the rule engine, the staleness sweeper, both ledgers and the device
+registry SHALL live in one module that imports no view module, touches no document and
+reads no clock, and both hosts SHALL run that same module. Time SHALL enter it as an
+argument on every call rather than being read inside it.
+
+The first question a technical evaluator asks is whether the live system is the same system
+as the one on the presenter's laptop. "The same file, the same tests" is only a defensible
+answer while it is mechanically checked. The day a view import or a call to the current time
+slips in, the two hosts begin to judge differently, quietly, and the claim becomes something
+nobody noticed was no longer true.
+
+#### Scenario: A view import or a clock read fails the build
+
+- **WHEN** a module in the platform layer imports a view module, touches the document or
+  reads the current time
+- **THEN** the build fails and names the file and the reference
+
+#### Scenario: Both hosts reach the same judgement
+
+- **WHEN** the platform is booted from a browser-shaped harness and from a server-shaped
+  harness over the same 200-tick simulated day
+- **THEN** both produce identical alarm sequences, entry for entry
+
+#### Scenario: One module owns the clock in the browser
+
+- **WHEN** the browser modules are searched for a wall-clock read
+- **THEN** only the entry module reads the URL, asks for the current time or holds a timer
+
+### Requirement: The demonstration runs with no server, no database and no network
+
+In demonstration mode the platform SHALL be hosted in the browser, and the whole
+demonstration, including firing a scenario, raising an alarm, drilling to a device and
+onboarding a school package, SHALL complete with no API process, no database and no
+outbound request. No capability the demonstration depends on SHALL be reachable only
+through a server.
+
+The pitch is the deliverable and the pitch machine may be borrowed, on a network that is not
+ours. A demonstration that needs a container to start before it shows anything has a failure
+mode whose recovery time is longer than the meeting, and the buyer watching that recovery
+concludes the product is fragile rather than that the venue is.
+
+#### Scenario: The built bundle works with the network off
+
+- **WHEN** the built bundle is opened with no API running and every network interface
+  disabled
+- **THEN** the estate, the school twin, the control board and package onboarding all work,
+  and no request leaves the page
+
+#### Scenario: The demonstration survives the API being down
+
+- **WHEN** the API host is unavailable and the application is in demonstration mode
+- **THEN** the full demonstration walk completes unchanged
+- **AND** nothing on screen reports an error against a service the demonstration does not use
+
+### Requirement: Changing mode swaps the transport and nothing above it
+
+Both modes SHALL be served through one transport interface, and changing mode SHALL stop one
+transport, start the other and remount the current section without recreating the store, the
+views or the ledgers. No module above the transport SHALL branch on which mode is running.
+
+The claim being made on stage is that these are two hostings of one system. If the screens
+are written twice, once per mode, then the mode that was rehearsed is not the mode that is
+demonstrated, and every per-mode branch is a defect that only one audience ever sees.
+
+#### Scenario: A mode change keeps the screen it was on
+
+- **WHEN** the mode is changed from demonstration to live and back while a section is open
+- **THEN** the same section is on screen afterwards with the same selection, and the store
+  and both ledgers were never recreated
+
+#### Scenario: No view names a mode
+
+- **WHEN** the modules outside the transport layer and the data layer are searched for either
+  mode name
+- **THEN** none of them contains one
+
+#### Scenario: One interface answers for both hosts
+
+- **WHEN** the operations a view may call on the transport are enumerated
+- **THEN** the same set is implemented by both transports, and no view calls anything outside
+  it
+
+### Requirement: A reading is classified once, by the platform, and never again by a view
+
+The platform SHALL be the only place a reading is compared with a threshold, and a severity
+SHALL reach a view only on an envelope the platform emitted. The store SHALL project
+envelopes and SHALL NOT derive a severity, a band or an ordering of its own.
+
+Two classifiers eventually disagree, and the disagreement arrives as a room shown as normal
+in the twin and as a warning in the table beside it, in front of the buyer. It would also
+break the seam itself: a view that can classify is a second rule engine running in the
+browser, in live mode, beside the one in the API.
+
+#### Scenario: Every surface states one severity
+
+- **WHEN** a room holds a reading outside its threshold
+- **THEN** the twin, the sensors table and the estate all state the same severity word, taken
+  from the same emitted envelope
+
+#### Scenario: The store cannot classify
+
+- **WHEN** the store's operations are enumerated
+- **THEN** none of them compares a reading with a threshold
+
+#### Scenario: A reading with no condition carries no severity
+
+- **WHEN** a reading arrives and the platform reports no condition for it
+- **THEN** no surface shows a severity for that reading
+
+### Requirement: Staleness is counted in missed reports and never divided out of elapsed time
+
+The platform SHALL hold a next expected report instant for each device, advance it by one
+expected interval per sweep, and increment that device's missed report count when nothing
+arrived in the window it just closed. No module in either host SHALL derive a missed report
+count by dividing an elapsed duration by an interval.
+
+This is Definition of Done criterion 3 made arithmetically defensible. At one times real time
+the two arithmetics agree; under a skewed clock, a paused container or a restarted API they
+do not, and only the boundary count can be explained out loud to somebody who asks why the
+number is what it is.
+
+#### Scenario: A silenced clamp reaches stale by counting
+
+- **WHEN** a device whose type declares a 60 000 ms expected interval and 4 missed reports
+  before stale stops reporting
+- **THEN** it reads STALE once 4 reports have been missed, which is about five minutes at one
+  times real time
+- **AND** its row shows the word and the missed report count and no value
+
+#### Scenario: Elapsed-time arithmetic fails the build
+
+- **WHEN** any module divides an elapsed duration by an interval to produce a missed report
+  count
+- **THEN** the build fails and names the module
+
+#### Scenario: A pause does not inflate the count
+
+- **WHEN** a host is paused and resumed
+- **THEN** each device's missed report count has advanced by the boundaries the sweeper
+  actually swept, and not by the length of the pause
+
+### Requirement: Live mode runs at one times real time and offers no speed control
+
+Live mode SHALL emit readings for each sensor type at the interval that type declares, and
+SHALL NOT offer a speed multiplier. The time controls SHALL stay visible in live mode and be
+disabled with the reason stated on screen.
+
+A live screen that runs many times faster than the sensors it claims to read invites exactly
+the question this prototype exists to survive, and it cannot be answered honestly. The
+controls stay visible rather than disappearing because the claim is that both modes are one
+system, and a control that vanishes contradicts that as loudly as a wrong number would.
+
+#### Scenario: The time controls are present and refused
+
+- **WHEN** the control surface is rendered in live mode
+- **THEN** each time control is present and disabled, and the reason is readable without
+  interaction
+
+#### Scenario: Readings arrive at the declared cadence
+
+- **WHEN** readings from one sensor type are observed in live mode over several intervals
+- **THEN** they arrive at the interval that type declares and at no multiple of it
+
+### Requirement: Every envelope on the internal bus carries the contract topic it would be published on
+
+Every telemetry, occupancy, consumable, asset, alarm and work order envelope SHALL carry a
+topic built by the taxonomy's own builders, matching one of the six published patterns and
+matching the portfolio wildcard, in both hosts, whether or not a broker is present. The build
+SHALL fail on a generated topic that does not match.
+
+The ordering, school and building before sensor type, is the commercial argument: a portfolio
+consumes the whole cluster through one wildcard subscription instead of one integration per
+campus. If the contract exists only at the edge where a broker might one day be attached,
+then what has been demonstrated is a naming convention, and the ordering can be broken by
+anyone who finds it inconvenient before the broker arrives.
+
+#### Scenario: Every envelope in a simulated day is on contract
+
+- **WHEN** a simulated day is run in either host
+- **THEN** every envelope carries a topic, and every one of them parses and matches the
+  portfolio wildcard
+
+#### Scenario: An off-contract topic fails the build
+
+- **WHEN** a topic is generated that does not match one of the six published patterns
+- **THEN** the build fails and names the topic
+
+#### Scenario: Alarms and work orders travel on separate topics
+
+- **WHEN** an alarm envelope and a work order envelope are emitted for the same school
+- **THEN** each carries its own contract topic and neither is published on the other's
+
+### Requirement: A stream that has stopped says so rather than leaving the last values on screen
+
+In live mode the transport SHALL count heartbeats on a five second heartbeat, SHALL state a
+disconnected condition in words once three heartbeats have been missed, and SHALL NOT go on
+presenting the last received values as current. Where no event has arrived for forty-five
+seconds the transport SHALL fall back to polling and SHALL state that it has.
+
+The worst failure this system can have is one that looks like calm. Rule 4 says a silent
+sensor is never a zero, and the same argument applies to the feed itself: a frozen screen of
+nominal readings is a misrepresentation, and a buyer who later learns the stream had been
+dead for a minute stops believing every other figure on the screen.
+
+#### Scenario: A dead API is visible, not silent
+
+- **WHEN** the API host stops while live mode is on screen
+- **THEN** the word DISCONNECTED appears with the count of missed heartbeats within the
+  heartbeat budget
+- **AND** no reading is left on screen presented as current
+
+#### Scenario: A short interruption loses nothing
+
+- **WHEN** the stream reconnects after a brief interruption
+- **THEN** the transport resumes from the last envelope it received and the envelopes issued
+  during the interruption are delivered
+
+#### Scenario: A buffering proxy leaves a working screen
+
+- **WHEN** forty-five seconds pass with no event arriving
+- **THEN** the transport polls for a snapshot and the system surface states that the stream is
+  buffered and it is polling
+
+### Requirement: A command is answered by whichever host owns the ledgers
+
+An operator command SHALL be sent through the transport and applied by the host running the
+platform, and the view that issued it SHALL change nothing until the resulting envelope
+arrives. No view, control board or table SHALL write to a ledger.
+
+In live mode the API owns both ledgers, and a view that mutates optimistically gives two open
+tabs two different estates, of which the one on the projector is as likely to be the wrong
+one. It is also what keeps every operator surface incapable of inventing state the rule
+engine never produced, which is the property that makes an injected condition distinguishable
+from an emergent one.
+
+#### Scenario: Two tabs stay one estate
+
+- **WHEN** two browsers are connected in live mode and one of them raises a work order
+- **THEN** exactly one work order exists, and both show it with the same identifier
+
+#### Scenario: A command with no answer changes nothing
+
+- **WHEN** a view issues a command and no envelope comes back
+- **THEN** nothing on screen changes state
+
+#### Scenario: No surface reaches a ledger
+
+- **WHEN** the view and control-board modules are enumerated
+- **THEN** none of them imports a ledger or writes to one
