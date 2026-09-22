@@ -213,6 +213,51 @@
   --crest-ring-open: #1f5fbf;
   --pin-stem: #8595ab;
 
+  /* ---- The scene ----------------------------------------------------------
+   * **THREE.JS READS THESE, WHICH IS WHY THEY ARE HERE AND NOT IN A SHADER.**
+   *
+   * A WebGL material takes a number, not a custom property, so there is exactly one module
+   * — `src/scene/palette.js` — that resolves these at scene build and on every theme
+   * change. Everything else asks it. The alternative is a second palette living in
+   * JavaScript, which is how the tree-digital-twin reference ended up with its status
+   * colours defined twice and drifting; `qa/no-colour-literals.mjs` covers `src/scene/`
+   * for exactly that reason.
+   *
+   * The fog is the sea on purpose. Fogging to any other colour puts a visible band where
+   * the island meets the horizon, and on a projector that band reads as a rendering fault
+   * rather than as distance.
+   */
+  --scene-fog: #0b0f16;
+  --scene-key: #ffffff;
+  --scene-fill: #9fb4d0;
+  /* The ground wash under a planning area that holds an onboarded school. It is a glow, not
+     a fill: the area is already taller, and the light is what makes the height read on a
+     washed-out projector where a tonal step does not. */
+  --scene-estate-glow: #1d5c82;
+  /* A floor slab in the school twin, and the hairline between two stacked floors. Without
+     the edge, four floors read as one solid block from any angle but the side. */
+  --scene-slab: #263243;
+  --scene-slab-edge: #0b0f16;
+
+  /* ---- Glass ---------------------------------------------------------------
+   * The panels that float over a scene rather than sitting in the grid. They are
+   * translucent so the estate stays visible behind them, which is the whole reason a
+   * floating panel is worth having over a docked one — and they carry a border because a
+   * translucent panel with no edge has no boundary on a bright scene.
+   */
+  --glass-bg: rgba(20, 26, 36, 0.82);
+  --glass-border: rgba(107, 125, 153, 0.5);
+
+  /* ---- Hatches -------------------------------------------------------------
+   * **A HATCH IS A SHAPE, AND THAT IS THE POINT.** A room the platform cannot see is drawn
+   * hatched as well as tinted, so it survives a projector that has flattened every fill to
+   * the same grey and a reader who cannot separate the hues. Two absences, two hatches: one
+   * for a room phase one never reached, one for a room whose sensors have gone quiet. They
+   * must not look the same, because they are not the same claim.
+   */
+  --hatch-none: #35435a;
+  --hatch-stale: #c4b5fd;
+
   /* ---- Motion -------------------------------------------------------------
    * ONE DURATION, AND IT IS SHORT ENOUGH NOT TO BE A DELAY.
    *
@@ -533,6 +578,21 @@
     --crest-ring: #6b7482;
     --crest-ring-open: #1f5fbf;
     --pin-stem: #5f6875;
+
+    /* The scene in daylight. The sea is a light wash rather than white, so the island's
+       own paper-coloured land still reads as land against it on a washed-out projector. */
+    --scene-fog: #e3e9f1;
+    --scene-key: #ffffff;
+    --scene-fill: #c9d6e8;
+    --scene-estate-glow: #9dc0e8;
+    --scene-slab: #e7ecf4;
+    --scene-slab-edge: #b9c2d0;
+
+    --glass-bg: rgba(255, 255, 255, 0.86);
+    --glass-border: rgba(107, 116, 130, 0.45);
+
+    --hatch-none: #b9c2d0;
+    --hatch-stale: #5b3a9e;
   }
 }
 
@@ -604,4 +664,19 @@
   --crest-ring: #6b7482;
   --crest-ring-open: #1f5fbf;
   --pin-stem: #5f6875;
+
+  /* The scene in daylight. The sea is a light wash rather than white, so the island's
+     own paper-coloured land still reads as land against it on a washed-out projector. */
+  --scene-fog: #e3e9f1;
+  --scene-key: #ffffff;
+  --scene-fill: #c9d6e8;
+  --scene-estate-glow: #9dc0e8;
+  --scene-slab: #e7ecf4;
+  --scene-slab-edge: #b9c2d0;
+
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(107, 116, 130, 0.45);
+
+  --hatch-none: #b9c2d0;
+  --hatch-stale: #5b3a9e;
 }
