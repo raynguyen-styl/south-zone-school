@@ -312,9 +312,9 @@ function alarmRow(e, at) {
  */
 async function describeSource() {
   const producing = PRODUCER === 'generator'
-    ? `Readings are produced by the platform’s own model running in the API container — `
-      + `${NO_SENSOR_INSTALLED} at any school in this demonstration.`
-    : 'Readings arrive from the configured broker.';
+    ? `Readings are read from the API’s store, produced by the platform’s own model — `
+      + `${NO_SENSOR_INSTALLED} at any school.`
+    : 'Readings are read from the API’s store, fed by the configured broker.';
 
   const depth = store && storeReachable
     ? await store.depth()
@@ -322,8 +322,7 @@ async function describeSource() {
 
   const history = depth
     ? storedHistorySentence(depth)
-    : 'There is no store behind this API, so history is the window held in the API’s '
-      + 'memory and goes no deeper.';
+    : 'History is the window held in the API’s memory — there is no store behind it.';
 
   return {
     // THE ONE PLACE THE WORD APPEARS ON THIS SIDE. The browser reads it back and prints it.

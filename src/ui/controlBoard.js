@@ -64,12 +64,11 @@ export function mountControlBoard({ doc, store, send, onClose }) {
   close.addEventListener('click', onClose);
   header.appendChild(close);
 
-  const intro = doc.createElement('p');
-  intro.className = 'board__intro';
-  intro.textContent = 'Every condition this platform can raise, derived from the twelve '
-    + 'sensor types and the published threshold table. Choose a device, then fire anything. '
-    + 'The rule engine does the judging — the board only changes what the sensor reports.';
-  root.appendChild(intro);
+  // The board's own explanation is a tooltip on its heading. The meter below states the
+  // fact that matters — what the catalogue reaches — in one line.
+  title.title = 'Every condition this platform can raise, derived from the twelve sensor '
+    + 'types and the published threshold table. The rule engine does the judging; the board '
+    + 'only changes what the sensor reports.';
 
   const meter = doc.createElement('p');
   meter.className = 'board__meter';
@@ -130,8 +129,8 @@ export function mountControlBoard({ doc, store, send, onClose }) {
       option.disabled = true;
       picker.appendChild(option);
       picker.disabled = true;
-      targetNote.textContent = 'Onboard a school first. The board fires at a device that '
-        + 'exists; there is nothing here to invent.';
+      targetNote.textContent = 'Onboard a school first — the board fires at a device that '
+        + 'exists.';
       return;
     }
     picker.disabled = false;
@@ -188,11 +187,13 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     const domains = new Set(
       [...fired].map((id) => byDomain().find((g) => g.scenarios.some((s) => s.id === id))?.id),
     );
-    meter.textContent = `${fired.size} of ${c.scenarios} scenarios fired this session, `
-      + `across ${domains.size} of ${c.domains.length + 1} groups. The catalogue reaches all `
-      + `${c.types.length} sensor types and all ${c.domains.length} domains — nothing in the `
-      + 'taxonomy is unreachable from this board, and a build gate fails if that stops '
-      + 'being true.';
+    // "all 12 sensor types" is the phrase `qa/smoke.mjs` looks for, and it is also the
+    // only claim on this line a reader could not verify by counting the tiles.
+    meter.textContent = `${fired.size} of ${c.scenarios} fired this session · `
+      + `${domains.size} of ${c.domains.length + 1} groups · reaches all `
+      + `${c.types.length} sensor types and all ${c.domains.length} domains`;
+    meter.title = 'Nothing in the taxonomy is unreachable from this board, and a build gate '
+      + 'fails if that stops being true.';
   }
 
   /**

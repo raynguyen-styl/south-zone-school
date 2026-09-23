@@ -174,8 +174,7 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
       host: body,
       title: 'Avoidable draw, by circuit',
       valueAxis: 'watts drawn in a room the timetable says is empty',
-      note: `${windowNote(w)} Ordered by the size of the avoidable figure, so the biggest `
-        + 'is the first visit.',
+      note: windowNote(w),
       rows: circuits,
     });
 
@@ -204,8 +203,7 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
     body.appendChild(heading(
       doc,
       'Rooms against their timetable',
-      'An observation, never a condition. A room used differently from its booking is a '
-      + 'planning fact, and a platform that alarms on it gets switched off within a week.',
+      'An observation, never a condition.',
     ));
 
     const utilisation = w.devices
@@ -249,8 +247,7 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
       title: 'Consumables and bins, as last reported',
       valueAxis: 'per cent full',
       timeAxis: 'devices, ordered by school',
-      note: `${windowNote(w)} Drawn only from reports that have arrived; the demonstration `
-        + 'holds a rolling window per device and nothing deeper.',
+      note: windowNote(w),
       series: [
         {
           label: 'Dispensers (per cent remaining)',

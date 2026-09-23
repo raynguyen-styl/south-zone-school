@@ -10,6 +10,14 @@
  * accent colour — which is the same rule severity follows, applied to the control that
  * decides how every severity on screen should be read.
  *
+ * **THE WORD IS ALL THAT IS ON SCREEN.** An earlier version printed each mode's full
+ * description beside its button, on the theory that a buyer deciding whether to trust a
+ * number should not have to hover for it. That was a paragraph of standing prose in the one
+ * region that is on screen at every moment of the demonstration, and it crowded out the
+ * thing it was explaining. The explanation moved to the accessible name and the tooltip;
+ * the sentence that actually has to be legible without interaction — where the numbers came
+ * from — is a shell region and is printed on every tab regardless.
+ *
  * **NO CREST AND NO INSTITUTION NAME AS A PRODUCT NAME.** The bar carries STYL identity and
  * a factual description of what is on screen. Putting the MOE crest on a prototype MOE has
  * not seen implies an endorsement that does not exist, and an evaluator who notices it stops
@@ -57,7 +65,7 @@ export function createNavbar({ doc, theme, onMode }) {
 
   const modeHeading = doc.createElement('span');
   modeHeading.className = 'modeToggle__heading';
-  modeHeading.textContent = 'Data source';
+  modeHeading.textContent = 'Source';
   modes.appendChild(modeHeading);
 
   /** @type {Map<string, HTMLButtonElement>} */
@@ -75,13 +83,10 @@ export function createNavbar({ doc, theme, onMode }) {
     label.textContent = choice.label;
     button.appendChild(label);
 
-    // THE DESCRIPTION IS BESIDE THE CONTROL, NOT IN A TOOLTIP. A buyer deciding whether to
-    // trust a number needs to know what the toggle did, and a tooltip is not something that
-    // appears in a screenshot.
-    const description = doc.createElement('span');
-    description.className = 'modeToggle__description';
-    description.textContent = choice.description;
-    button.appendChild(description);
+    // The description reaches a screen reader through the accessible name and a pointer
+    // through the tooltip. It does not occupy the navigation bar.
+    button.title = choice.description;
+    button.setAttribute('aria-label', `${choice.label}. ${choice.description}`);
 
     button.addEventListener('click', () => onMode(choice.id));
     modes.appendChild(button);

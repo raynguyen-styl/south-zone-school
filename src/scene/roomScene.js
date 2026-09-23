@@ -23,7 +23,7 @@
 
 import { sensorTypeById } from '../data/taxonomy.js';
 import { STATUS, STATUS_WORDS } from '../platform/rollup.js';
-import { statusColour } from './palette.js';
+import { setText, statusColour } from './palette.js';
 
 /** Floor-to-ceiling, in metres. */
 const CEILING = 3.0;
@@ -130,6 +130,8 @@ export function buildRoom({
 
   // --- the devices --------------------------------------------------------------
   const labels = [];
+  /** The marker and label of each device, so a reading can be written in place. */
+  const parts = new Map();
   const perimeter = insetPerimeter(local, WALL_INSET);
 
   devices.forEach((device, i) => {
@@ -176,10 +178,9 @@ export function buildRoom({
     );
     group.add(dropper);
 
-    labels.push({
-      element: deviceLabel(doc, device, status, reading, device.id === selectedDevice),
-      at: [at[0], y + 0.45, at[1]],
-    });
+    const element = deviceLabel(doc, device, status, reading, device.id === selectedDevice);
+    labels.push({ element, at: [at[0], y + 0.45, at[1]] });
+    parts.set(device.id, { device, marker, element });
   });
 
   stage.setContent(group);
@@ -191,6 +192,45 @@ export function buildRoom({
 
   return {
     group,
+
+    /**
+     * Writes the newest reading onto each device in place.
+     *
+     * **A DEVICE THAT HAS GONE SILENT CHANGES SHAPE, AND A SHAPE CANNOT BE UPDATED IN
+     * PLACE.** So this reports whether a rebuild is needed rather than doing one: the
+     * caller owns the scene's lifetime. Everything else — the colour, the value, the word —
+     * is written onto the objects that already exist.
+     *
+     * @param {object} spec the new state
+     * @param {(topic: string) => object|null} spec.readingOf what the store holds
+     * @param {(topic: string, type: string) => string} spec.statusOf one device's status
+     * @returns {boolean} true when a device changed to or from STALE and must be rebuilt
+     */
+    update({ readingOf: read, statusOf: statusNow }) {
+      let needsRebuild = false;
+      for (const part of parts.values()) {
+        const status = statusNow(part.device.topic, part.device.type);
+        const was = part.element.dataset.status;
+        if ((was === STATUS.STALE) !== (status === STATUS.STALE)) needsRebuild = true;
+        part.element.dataset.status = status;
+        part.marker.material.color.set(statusColour(palette, status));
+        setText(part.element.querySelector('.deviceTag__word'), STATUS_WORDS[status]);
+        const value = part.element.querySelector('.deviceTag__value');
+        if (!value) continue;
+        const held = read(part.device.topic);
+        if (status === STATUS.STALE) {
+          setText(value, 'no reading');
+          value.dataset.absent = 'true';
+        } else if (!held || held.values === null) {
+          setText(value, 'no report yet');
+          value.dataset.absent = 'true';
+        } else {
+          delete value.dataset.absent;
+          setText(value, formatReading(sensorTypeById(part.device.type), held.values));
+        }
+      }
+      return needsRebuild;
+    },
     /** Frames the room. */
     overview() {
       stage.flyTo([span * 0.55, span * 0.5, span * 0.75], [0, 1.2, 0]);

@@ -103,8 +103,24 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
    * colours have to be current — but the viewpoint is the reader's.
    */
   let framedKey = null;
+  /**
+   * What the scene is currently MADE OF, as opposed to what it is showing.
+   *
+   * **THE SCENE IS BUILT ONCE PER PLACE AND UPDATED ON EVERY REPORT.** Rebuilding it on
+   * every repaint tore down and recreated every mesh and every label ten times a minute —
+   * forty-eight crest elements removed from the document and put back, which is precisely
+   * what a blinking map is. It also churned GPU buffers through a demonstration that has to
+   * stay smooth for twenty minutes.
+   *
+   * The key changes when the reader moves or the estate changes. A severity changing is not
+   * either of those: it is a colour and two words, written onto objects that already exist.
+   */
+  let builtKey = null;
   const untheme = theme.onChange(() => {
     if (!flat) stage.retheme();
+    // Every material was built from the old palette, so the scene is no longer what its key
+    // says it is. Forgetting the key is what makes the next repaint rebuild it.
+    builtKey = null;
     render();
   });
 
@@ -179,32 +195,41 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
     const known = new Set(store.schools());
 
     if (!flat) {
-      current = buildEstate({
-        stage,
-        doc,
-        schools: CAMPUSES,
-        statusOf: (id) => store.rollUp(id)?.school ?? null,
-        isOnboarded: (id) => known.has(id),
-        crestUrl,
-        monogram,
-      });
-      if (frameIfNew('estate')) current.overview();
-      stageHost.querySelectorAll('.pin').forEach((pin) => {
-        pin.addEventListener('click', () => {
-          const id = pin.dataset.school;
-          if (known.has(id)) select({ school: id, block: null, room: null, device: null });
-          else onOnboard(id);
+      const statusOf = (id) => store.rollUp(id)?.school ?? null;
+      // The estate's GEOMETRY depends only on which schools are onboarded. A school
+      // arriving rebuilds it; a school turning amber does not.
+      const key = `estate:${[...known].sort().join(',')}`;
+      if (key === builtKey && current?.update) {
+        current.update({ statusOf });
+      } else {
+        builtKey = key;
+        current = buildEstate({
+          stage,
+          doc,
+          schools: CAMPUSES,
+          statusOf,
+          isOnboarded: (id) => known.has(id),
+          crestUrl,
+          monogram,
         });
-      });
+        stageHost.querySelectorAll('.pin').forEach((pin) => {
+          pin.addEventListener('click', () => {
+            const id = pin.dataset.school;
+            if (known.has(id)) select({ school: id, block: null, room: null, device: null });
+            else onOnboard(id);
+          });
+        });
+      }
+      if (frameIfNew('estate')) current.overview();
       nudge();
     }
 
     // The ranked list beside the map. Read from the store, never recomputed here.
     const ranked = store.ranked();
     panel.replaceChildren();
-    panel.appendChild(heading(doc, 'Ranked by what needs attention', ranked.length === 0
+    panel.appendChild(heading(doc, 'Needs attention', ranked.length === 0
       ? 'No school has reported yet.'
-      : `${ranked.length} onboarded · ${CAMPUSES.length - ranked.length} under contract, not instrumented`));
+      : `${ranked.length} onboarded · ${CAMPUSES.length - ranked.length} not instrumented`));
 
     const list = doc.createElement('ol');
     list.className = 'rankList';
@@ -243,8 +268,7 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
       panel.appendChild(heading(
         doc,
         'Under contract, not instrumented',
-        `${others.length} schools. No device exists at any of them, so they carry no reading `
-        + 'of any kind. Choose one to onboard it.',
+        `${others.length} schools · no device at any of them · choose one to onboard`,
       ));
       const grid = doc.createElement('div');
       grid.className = 'catalogue';
@@ -275,21 +299,29 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
     const rolled = store.rollUp(s.school);
 
     if (!flat) {
-      current = buildSchool({
-        stage, doc, registry, rolled, selectedBlock: s.block, selectedRoom: s.room,
-      });
+      // Which section is open changes the geometry — the floors separate. Which room is
+      // selected and what every status is do not.
+      const key = `school:${s.school}:${s.block ?? ''}:${s.room ?? ''}`;
+      if (key === builtKey && current?.update) {
+        current.update(rolled);
+      } else {
+        builtKey = key;
+        current = buildSchool({
+          stage, doc, registry, rolled, selectedBlock: s.block, selectedRoom: s.room,
+        });
+        stageHost.querySelectorAll('.sectionTag').forEach((tag) => {
+          tag.addEventListener('click', () => select({
+            block: tag.dataset.block, room: null, device: null,
+          }));
+        });
+        stageHost.querySelectorAll('.roomTag').forEach((tag) => {
+          tag.addEventListener('click', () => select({ room: tag.dataset.room, device: null }));
+        });
+      }
       if (frameIfNew(`school:${s.school}:${s.block ?? ''}`)) {
         if (s.block) current.focusBlock(s.block);
         else current.overview();
       }
-      stageHost.querySelectorAll('.sectionTag').forEach((tag) => {
-        tag.addEventListener('click', () => select({
-          block: tag.dataset.block, room: null, device: null,
-        }));
-      });
-      stageHost.querySelectorAll('.roomTag').forEach((tag) => {
-        tag.addEventListener('click', () => select({ room: tag.dataset.room, device: null }));
-      });
       nudge();
     }
 
@@ -297,7 +329,7 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
     panel.appendChild(heading(
       doc,
       'Sections',
-      `${registry.blocks.length} sections · ${rolled.school.rooms} rooms · `
+      `${registry.blocks.length} · ${rolled.school.rooms} rooms · `
       + `${rolled.school.devices} devices`,
     ));
 
@@ -339,8 +371,8 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
         .sort((a, b) => b.node.critical - a.node.critical);
       panel.appendChild(heading(
         doc,
-        'Rooms needing attention in this section',
-        rooms.length === 0 ? 'None. Every instrumented room here is reporting normally.' : '',
+        'Rooms needing attention',
+        rooms.length === 0 ? 'None here.' : '',
       ));
       if (rooms.length > 0) {
         const roomList = doc.createElement('ul');
@@ -375,19 +407,24 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
     const devices = registry.devices.filter((d) => d.roomId === room.id);
 
     if (!flat) {
-      current = buildRoom({
-        stage,
-        doc,
-        room,
-        devices,
-        readingOf: (topic) => store.deviceAt(topic),
-        statusOf: (topic, type) => store.statusOf(topic, type),
-        selectedDevice: s.device,
-      });
+      const readingOf = (topic) => store.deviceAt(topic);
+      const statusOf = (topic, type) => store.statusOf(topic, type);
+      const key = `room:${s.room}:${s.device ?? ''}`;
+      // A device going silent changes its SHAPE, and a shape cannot be recoloured. The
+      // scene says so and the rebuild happens here rather than inside it.
+      const staleChanged = key === builtKey && current?.update
+        ? current.update({ readingOf, statusOf })
+        : true;
+      if (key !== builtKey || staleChanged) {
+        builtKey = key;
+        current = buildRoom({
+          stage, doc, room, devices, readingOf, statusOf, selectedDevice: s.device,
+        });
+        stageHost.querySelectorAll('.deviceTag').forEach((tag) => {
+          tag.addEventListener('click', () => select({ device: tag.dataset.device }));
+        });
+      }
       if (frameIfNew(`room:${s.room}`)) current.overview();
-      stageHost.querySelectorAll('.deviceTag').forEach((tag) => {
-        tag.addEventListener('click', () => select({ device: tag.dataset.device }));
-      });
       nudge();
     }
 
@@ -396,8 +433,7 @@ export function mountTwin(host, { doc, store, selection, select, onOnboard, them
       doc,
       room.label,
       devices.length === 0
-        ? 'No device is installed in this room. Phase one instrumented the spaces that drive '
-          + 'the morning walk; this room is not one of them.'
+        ? 'Not instrumented — phase one reached the spaces that drive the morning walk.'
         : `${devices.length} devices · ${room.kind.replace(/-/g, ' ')}`
           + (room.capacity ? ` · seats ${room.capacity}` : ''),
     ));

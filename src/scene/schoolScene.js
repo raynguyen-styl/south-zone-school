@@ -21,7 +21,7 @@
  */
 
 import { STATUS, STATUS_WORDS, needsAttention } from '../platform/rollup.js';
-import { statusColour } from './palette.js';
+import { setText, statusColour } from './palette.js';
 
 /** How tall one storey is drawn, in metres. Close enough to a real school floor-to-floor. */
 const FLOOR_H = 3.6;
@@ -87,6 +87,9 @@ export function buildSchool({ stage, doc, registry, rolled, selectedBlock, selec
   }
 
   const labels = [];
+  /** The meshes and label nodes a status change touches, by block and by room. */
+  const blockParts = new Map();
+  const roomParts = new Map();
 
   for (const block of registry.blocks) {
     const node = rolled.blocks.get(block.id) ?? { status: STATUS.NOT_INSTRUMENTED };
@@ -132,6 +135,8 @@ export function buildSchool({ stage, doc, registry, rolled, selectedBlock, selec
           mesh.castShadow = true;
           mesh.receiveShadow = true;
           blockGroup.add(mesh);
+          if (!blockParts.has(block.id)) blockParts.set(block.id, { meshes: [] });
+          blockParts.get(block.id).meshes.push(mesh);
         }
         // ONE OUTLINE ROUND THE WHOLE BLOCK, not one per room. Edging every room of a closed
         // block draws the internal walls through the roof and turns the massing into a wire
@@ -172,6 +177,7 @@ export function buildSchool({ stage, doc, registry, rolled, selectedBlock, selec
         mesh.receiveShadow = true;
         mesh.userData.pick = { kind: 'room', id: room.id, blockId: block.id };
         blockGroup.add(mesh);
+        roomParts.set(room.id, { mesh });
         blockGroup.add(outlineOf(THREE, mesh.geometry, palette['scene-slab-edge'], base + FLOOR_H * 0.7));
 
         // A ROOM WITH SOMETHING WRONG GETS A WORD; A QUIET ROOM DOES NOT. Labelling every
@@ -219,12 +225,53 @@ export function buildSchool({ stage, doc, registry, rolled, selectedBlock, selec
   }
 
   stage.setContent(group);
-  for (const l of labels) stage.addLabel(l.element, l.at);
+  for (const l of labels) {
+    stage.addLabel(l.element, l.at);
+    const blockId = l.element.dataset?.block;
+    const roomId = l.element.dataset?.room;
+    if (blockId && blockParts.has(blockId)) blockParts.get(blockId).label = l.element;
+    if (roomId && roomParts.has(roomId)) roomParts.get(roomId).label = l.element;
+  }
 
   const extent = boundsOf(registry.footprint.grounds);
 
   return {
     group,
+
+    /**
+     * Recolours the sections and rooms in place.
+     *
+     * **BUILT ONCE, UPDATED THEREAFTER.** A school is several hundred extruded room
+     * prisms; rebuilding them every report is both a visible flicker and a steady churn of
+     * GPU buffers through a demonstration that has to stay smooth for twenty minutes.
+     *
+     * @param {object} next the school rolled up again
+     * @returns {void}
+     */
+    update(next) {
+      for (const [blockId, part] of blockParts) {
+        const node = next.blocks.get(blockId);
+        if (!node) continue;
+        const colour = statusColour(palette, node.status);
+        for (const mesh of part.meshes) mesh.material.color.set(colour);
+        if (!part.label) continue;
+        part.label.dataset.status = node.status;
+        setText(part.label.querySelector('.sectionTag__word'), STATUS_WORDS[node.status]);
+        setText(part.label.querySelector('.sectionTag__counts'), [
+            node.critical ? `${node.critical} critical` : null,
+            node.stale ? `${node.stale} not reporting` : null,
+            node.warning ? `${node.warning} warning` : null,
+        ].filter(Boolean).join(' \u00b7 '));
+      }
+      for (const [roomId, part] of roomParts) {
+        const node = next.rooms.get(roomId);
+        if (!node) continue;
+        part.mesh.material.color.set(statusColour(palette, node.status));
+        if (!part.label) continue;
+        part.label.dataset.status = node.status;
+        setText(part.label.querySelector('.roomTag__word'), STATUS_WORDS[node.status]);
+      }
+    },
     /** Frames the whole school. */
     overview() {
       const span = Math.max(extent.width, extent.height);

@@ -55,11 +55,17 @@
   min-height: var(--status-h);
 }
 
+/*
+ * **THE ONE PIECE OF STANDING TEXT THAT STAYS.** Working-agreement rule 1 and
+ * `qa/disclosure.mjs`: every screen states where its numbers came from, without a panel to
+ * open. It is one line now rather than three, which is saying it in fewer words rather than
+ * saying less of it.
+ */
 .shell__sourceText {
   color: var(--text-secondary);
   font-size: var(--text-2xs);
   line-height: var(--leading-snug);
-  max-width: 120ch;
+  max-width: 150ch;
 }
 
 .shell__stamp {
@@ -88,9 +94,9 @@
 
 .navbar {
   display: grid;
-  grid-template-columns: auto auto 1fr auto auto auto;
+  grid-template-columns: minmax(0, 14rem) auto 1fr auto auto auto;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-card);

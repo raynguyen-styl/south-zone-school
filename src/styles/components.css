@@ -115,12 +115,16 @@
   color: var(--text-tertiary);
 }
 
+/*
+ * A SEGMENTED CONTROL, NOT TWO EXPLAINED CHOICES.
+ *
+ * Each option used to carry its own three-line description, which put a paragraph of
+ * standing prose in the region on screen at every moment of the demonstration. The
+ * description is the tooltip and the accessible name now; what is on screen is the word.
+ */
 .modeToggle__option {
-  display: grid;
-  gap: var(--space-1);
-  text-align: start;
-  max-width: 22ch;
-  padding: var(--space-2) var(--space-3);
+  white-space: nowrap;
+  padding: var(--space-1) var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -156,12 +160,6 @@
   content: " · showing";
   font-weight: var(--weight-regular);
   color: var(--accent);
-}
-
-.modeToggle__description {
-  font-size: var(--text-2xs);
-  line-height: var(--leading-snug);
-  color: var(--text-tertiary);
 }
 
 .navbar__chip {
@@ -295,12 +293,6 @@
 .sidebar__label {
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-}
-
-.sidebar__question {
-  font-size: var(--text-2xs);
-  line-height: var(--leading-snug);
-  color: var(--text-tertiary);
 }
 
 .sidebar__badge {
@@ -739,10 +731,7 @@ tr[data-status] td:first-child {
 /* ---------------------------------------------------------------- op panels */
 
 .ops__panelTab {
-  display: grid;
-  gap: 2px;
   font: inherit;
-  text-align: start;
   padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
   border-bottom: none;
@@ -757,11 +746,6 @@ tr[data-status] td:first-child {
   border-color: var(--border-subtle);
   color: var(--text-primary);
   font-weight: var(--weight-medium);
-}
-
-.ops__panelHint {
-  font-size: var(--text-2xs);
-  color: var(--text-tertiary);
 }
 
 .ops__note,

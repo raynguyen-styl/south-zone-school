@@ -65,10 +65,9 @@ export function mountDevices(host, { doc, store, selection, select }) {
     button.setAttribute('role', 'tab');
     button.dataset.panel = panel.id;
     button.textContent = panel.label;
-    const hint = doc.createElement('span');
-    hint.className = 'ops__panelHint';
-    hint.textContent = panel.hint;
-    button.appendChild(hint);
+    // The hint is a tooltip and an accessible name, not a second line of standing text.
+    button.title = panel.hint;
+    button.setAttribute('aria-label', `${panel.label}. ${panel.hint}`);
     button.addEventListener('click', () => select({ panel: panel.id }));
     tabs.appendChild(button);
   }
@@ -116,10 +115,10 @@ export function mountDevices(host, { doc, store, selection, select }) {
     body.appendChild(heading(
       doc,
       'Installed devices',
-      `${rows.length} devices across ${schools.length} schools. `
+      `${rows.length} devices · ${schools.length} schools · `
       + (needing.length === 0
-        ? 'Every one of them is reporting normally.'
-        : `${needing.length} need attention; they are listed first.`),
+        ? 'all reporting normally'
+        : `${needing.length} need attention, listed first`),
     ));
 
     const filter = doc.createElement('div');
@@ -173,8 +172,8 @@ export function mountDevices(host, { doc, store, selection, select }) {
     body.appendChild(heading(
       doc,
       'Sensor types',
-      `${SENSOR_TYPES.length} types across ${DOMAINS.length} domains, grouped by the `
-      + 'operational decision each one enables rather than by how it is wired.',
+      `${SENSOR_TYPES.length} types · ${DOMAINS.length} domains · grouped by the decision `
+      + 'each one enables',
     ));
 
     for (const domain of DOMAINS) {
@@ -230,9 +229,8 @@ export function mountDevices(host, { doc, store, selection, select }) {
     body.appendChild(heading(
       doc,
       'Thresholds',
-      'Read-only in this build, and deliberately so. A limit traceable to a published '
-      + 'standard is what makes an alarm defensible in a room; a limit somebody typed into '
-      + 'a box is not. Every figure below carries where it came from.',
+      'Read-only, deliberately: a limit traceable to a published standard is what makes an '
+      + 'alarm defensible. Every figure carries where it came from.',
     ));
 
     const table = doc.createElement('table');
@@ -296,8 +294,7 @@ export function mountDevices(host, { doc, store, selection, select }) {
     body.appendChild(heading(
       doc,
       'Platform health',
-      'What the monitoring platform knows about itself. A product that watches a building '
-      + 'and cannot say whether it is watching is asking to be trusted twice.',
+      'What the platform knows about itself.',
     ));
 
     const list = doc.createElement('dl');

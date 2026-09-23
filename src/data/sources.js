@@ -28,15 +28,15 @@ export const PRODUCER_SENTENCE = Object.freeze({
   // `qa/disclosure.mjs` greps the built bundle for exactly that string and a capital letter
   // at the start of a sentence would make the gate pass on a bundle that no longer carries
   // it. The sentence is written to put the phrase mid-clause for that reason.
-  demo: 'Readings are generated in this browser by the platform’s own model and driven by '
-    + 'the control board — no sensor is installed and no server is involved.',
+  demo: 'Readings are generated in this browser — no sensor is installed, and no server '
+    + 'is involved.',
   live: 'Readings are read from the API’s store.',
 });
 
 /** Where the rule engine is running, in each mode. */
 export const ENGINE_SENTENCE = Object.freeze({
-  demo: 'The rule engine, both ledgers and the twin run in this browser.',
-  live: 'The rule engine, both ledgers and the twin run in the API container.',
+  demo: 'Rule engine, ledgers and twin run here.',
+  live: 'Rule engine, ledgers and twin run in the API container.',
 });
 
 /**
@@ -60,16 +60,13 @@ export const NO_SENSOR_INSTALLED = 'no sensor is installed';
  * sentence exists: the last paint stays on screen, every number still reads as current, and
  * nothing about the picture says the feed died four minutes ago.
  */
-export const STREAM_STOPPED = 'The stream has stopped. Nothing on screen is newer than the '
-  + 'moment named below, and no reading here is current.';
+export const STREAM_STOPPED = 'The stream has stopped — no reading here is current.';
 
 /** What a screen says while the first report is still on its way. */
-export const AWAITING_FIRST_REPORT = 'Waiting for the first report. Nothing has been '
-  + 'measured yet, so nothing is shown.';
+export const AWAITING_FIRST_REPORT = 'Waiting for the first report.';
 
 /** How the history depth is stated when the store holds only what the tab holds. */
-export const IN_MEMORY_HISTORY = 'History is the reports held in this tab and goes no '
-  + 'deeper.';
+export const IN_MEMORY_HISTORY = 'History is the reports held in this tab.';
 
 /**
  * How the history depth is stated when a store is behind the API.
@@ -77,7 +74,7 @@ export const IN_MEMORY_HISTORY = 'History is the reports held in this tab and go
  * @returns {string} the sentence
  */
 export function storedHistorySentence(depth) {
-  return `History comes from the API’s store: ${depth}.`;
+  return `History: ${depth}.`;
 }
 
 /**

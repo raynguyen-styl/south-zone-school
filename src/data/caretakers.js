@@ -29,9 +29,8 @@ import { TRADES } from './dispatch.js';
  * Copy as data, beside the thing it describes, so the roster screen and any export cannot
  * word the same disclosure two ways.
  */
-export const CARETAKER_PROVENANCE = 'Illustrative people, not employees. Each record '
-  + 'carries a trade, the clusters it covers and a shift, because those are what a dispatch '
-  + 'decision needs. No personal identifier of any kind is held.';
+export const CARETAKER_PROVENANCE = 'Illustrative people, not employees — a trade, the '
+  + 'clusters covered and a shift, and no personal identifier of any kind.';
 
 /**
  * The days a shift can fall on, Monday first.

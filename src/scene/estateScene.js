@@ -23,7 +23,7 @@
 
 import { islandBounds, PLANNING_AREAS } from '../data/singapore.js';
 import { STATUS, STATUS_WORDS } from '../platform/rollup.js';
-import { statusColour } from './palette.js';
+import { setText, statusColour } from './palette.js';
 
 /** How wide the island is drawn, in scene units. Everything else is derived from it. */
 const ISLAND_WIDTH = 900;
@@ -206,6 +206,7 @@ export function buildEstate({
 
     pending.push({
       school,
+      onboarded,
       element: markerLabel({ doc, school, onboarded, status, rolled, crestUrl, monogram }),
       at: [x, lift + height, z],
       stem,
@@ -223,13 +224,52 @@ export function buildEstate({
     markers.set(p.school.id, {
       marker: stage.addLabel(p.element, p.at),
       label: p.element,
+      onboarded: p.onboarded,
       stem: p.stem,
       foot: p.foot,
+      // The two nodes a status change rewrites. Held rather than re-queried, because this
+      // runs once per report for forty-eight markers.
+      state: p.element.querySelector('.pin__state'),
+      counts: p.element.querySelector('.pin__counts'),
     });
   }
 
   return {
     group,
+
+    /**
+     * Recolours and relabels the markers in place.
+     *
+     * **THE SCENE IS BUILT ONCE AND UPDATED THEREAFTER.** Rebuilding it on every report
+     * destroyed and recreated forty-eight crest elements ten times a minute, which is
+     * exactly what a blinking map is. Geometry changes only when the estate changes — a
+     * school onboarded — and a status change is a colour and two words.
+     *
+     * @param {object} spec the new state
+     * @param {(campusId: string) => object|null} spec.statusOf a school's rolled-up status
+     * @returns {void}
+     */
+    update({ statusOf }) {
+      for (const [campusId, m] of markers) {
+        if (!m.onboarded) continue;
+        const rolled = statusOf(campusId);
+        const status = rolled ? rolled.status : STATUS.NO_DATA;
+        if (m.label.dataset.status !== status) {
+          m.label.dataset.status = status;
+          m.foot.material.color.set(statusColour(palette, status));
+        }
+        setText(m.state, STATUS_WORDS[status]);
+        if (!m.counts || !rolled) continue;
+        // ZERO IS SUPPRESSED HERE TOO. The counts node is emptied rather than printed as
+        // three zeros when a school recovers.
+        setText(m.counts, [
+          rolled.critical ? `${rolled.critical} critical` : null,
+          rolled.stale ? `${rolled.stale} not reporting` : null,
+          rolled.warning ? `${rolled.warning} warning` : null,
+        ].filter(Boolean).join(' \u00b7 '));
+      }
+    },
+
     /**
      * Frames the whole island.
      *

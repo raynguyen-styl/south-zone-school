@@ -13,6 +13,11 @@
  * reading the rail, and then they miss the one that is not zero. An area with nothing waiting
  * simply carries nothing.
  *
+ * **THE QUESTION EACH AREA ANSWERS IS NOT PRINTED IN THE RAIL.** It was, and four two-line
+ * subtitles in a 96-pixel column is a wall of text next to the thing it describes. It is the
+ * accessible name and the tooltip instead, which is where an orientation aid belongs — read
+ * once, by whoever needs it, rather than standing on screen for the length of a pitch.
+ *
  * @module ui/sidebar
  */
 
@@ -70,13 +75,6 @@ export function createSidebar({ doc, onTab }) {
 
     button.addEventListener('click', () => onTab(tab.id));
     item.appendChild(button);
-
-    const question = doc.createElement('span');
-    question.className = 'sidebar__question';
-    question.textContent = tab.question;
-    question.setAttribute('aria-hidden', 'true');
-    button.appendChild(question);
-
     list.appendChild(item);
     entries.set(tab.id, { item, button, badge });
   }

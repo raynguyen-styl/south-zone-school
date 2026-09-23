@@ -68,10 +68,9 @@ export function mountOperations(host, {
     button.setAttribute('role', 'tab');
     button.dataset.panel = panel.id;
     button.textContent = panel.label;
-    const hint = doc.createElement('span');
-    hint.className = 'ops__panelHint';
-    hint.textContent = panel.hint;
-    button.appendChild(hint);
+    // The hint is a tooltip and an accessible name, not a second line of standing text.
+    button.title = panel.hint;
+    button.setAttribute('aria-label', `${panel.label}. ${panel.hint}`);
     button.addEventListener('click', () => select({ panel: panel.id }));
     tabs.appendChild(button);
   }
@@ -104,8 +103,7 @@ export function mountOperations(host, {
       'Across the South Zone cluster',
       ranked.length === 0
         ? 'No school has reported yet.'
-        : 'Ranked by what needs attention, so a visit gets planned instead of discovered. '
-          + 'The order is the platform’s roll-up, read here rather than recomputed.',
+        : 'Ranked by the platform’s roll-up, read rather than recomputed.',
     ));
 
     const table = doc.createElement('table');
@@ -145,10 +143,9 @@ export function mountOperations(host, {
       doc,
       'Open alarms',
       alarms.length === 0
-        ? 'Nothing is open. The rule engine raised nothing, which is what an ordinary '
-          + 'morning looks like.'
-        : 'A threshold crossing, owned by the rule engine. Acknowledging one records that '
-          + 'somebody has read it; it does not clear it and it does not do the work.',
+        ? 'Nothing open — an ordinary morning.'
+        : 'Acknowledging records that somebody has read it. It does not clear it, and it '
+          + 'does not do the work.',
     ));
 
     if (alarms.length > 0) {
@@ -166,10 +163,8 @@ export function mountOperations(host, {
       doc,
       'Work board',
       open.length === 0
-        ? 'No job is open. Nothing has been raised from a condition and nothing has fallen '
-          + 'due on the calendar.'
-        : 'An assignable human task, owned by dispatch. Separate entity, separate ledger, '
-          + 'separate lifecycle — closing one of these does not clear an alarm.',
+        ? 'Nothing open, and nothing due on the calendar.'
+        : 'Separate ledger from the alarms — closing one of these does not clear one.',
     ));
 
     if (open.length > 0) {
@@ -222,9 +217,8 @@ export function mountOperations(host, {
     // NO SCORE, NO RANKING OF PEOPLE, AND THE SCREEN SAYS SO. Counting open jobs is
     // operations; scoring people is a claim about their performance derived from simulated
     // data and shown to their employer.
-    note.textContent = 'Open and overdue counts only. This board does not rank people, rate '
-      + 'them or score them: the dispatch decision needs to know who is loaded, not who is '
-      + 'best, and the figures behind it are generated.';
+    note.textContent = 'Open and overdue counts only — this board does not rank, rate or '
+      + 'score people.';
     body.appendChild(note);
   }
 
@@ -238,7 +232,7 @@ export function mountOperations(host, {
     body.appendChild(sectionHeading(
       doc,
       'Maintenance calendar',
-      `${SCHEDULE_PROVENANCE} A visit becomes a work order when it falls due, and not before.`,
+      'A visit becomes a work order when it falls due, and not before.',
     ));
 
     if (schools.length === 0) {

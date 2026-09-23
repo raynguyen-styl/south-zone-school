@@ -62,6 +62,22 @@ export function readPalette(doc) {
 }
 
 /**
+ * Sets a node's text only when it differs.
+ *
+ * **ASSIGNING `textContent` REPLACES THE CHILD TEXT NODE EVEN WHEN THE TEXT IS THE SAME.**
+ * On a scene that updates every report that is a DOM mutation a dozen times a minute for no
+ * change at all, and it is the last thing standing between "the map stopped blinking" and
+ * "nothing moves unless something moved".
+ *
+ * @param {HTMLElement|null} node the node
+ * @param {string} text what it should say
+ * @returns {void}
+ */
+export function setText(node, text) {
+  if (node && node.textContent !== text) node.textContent = text;
+}
+
+/**
  * The colour a status's LABEL is drawn in — always the full-strength one.
  *
  * The fill recedes for NORMAL; the word beside it does not, because a reader scanning the
