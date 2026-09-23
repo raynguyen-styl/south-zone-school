@@ -15,7 +15,7 @@
  *
  * Nothing here reads a clock — `qa/no-wall-clock.mjs` enforces that.
  *
- * @module sim/random
+ * @module platform/random
  */
 
 /**

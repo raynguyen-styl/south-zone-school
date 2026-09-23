@@ -17,10 +17,10 @@
  * instant a job was raised, so it compresses with the demo clock rather than disagreeing
  * with the status bar above it.
  *
- * @module state/workOrders
+ * @module platform/ledgers/workOrders
  */
 
-import { crewFor, responseTargetMs } from '../data/dispatch.js';
+import { crewFor, responseTargetMs } from '../../data/dispatch.js';
 
 /**
  * The five states a job can be in.
@@ -134,11 +134,12 @@ export function createWorkOrders() {
      * @param {string} [options.summary] what the job is, in words
      * @param {boolean} [options.scripted] part of the demonstration scenario
      * @param {boolean} [options.planned] preventive maintenance, from no alarm
+     * @param {string|null} [options.visitId] the calendar visit this job came from
      * @returns {object} the work order
      */
     raise({
       campusId, roomId, trade, priority, parts = [], raisedFrom = null,
-      actor, at, summary = '', scripted = false, planned = false,
+      actor, at, summary = '', scripted = false, planned = false, visitId = null,
     }) {
       const id = `wo-${nextId}`;
       nextId += 1;
@@ -152,6 +153,10 @@ export function createWorkOrders() {
         raisedFrom,
         trade,
         crew: crewFor(trade),
+        // WHO, RESOLVED TO A ROSTER RECORD RATHER THAN TYPED. Null until somebody is
+        // given the job; `assign` is the only thing that sets it, and it refuses through
+        // `ledgers/assignment.js` rather than accepting whatever it is handed.
+        assignee: null,
         parts: [...parts],
         priority,
         summary,
@@ -160,6 +165,9 @@ export function createWorkOrders() {
         // the same work order with `raisedFrom` empty, which is the point: a job does not
         // need a threshold crossing to exist. DoD 4.
         planned,
+        // THE PLANNED VISIT THIS JOB WAS RAISED FROM, so the board can say where a job
+        // came from without a second list. Null for everything else.
+        visitId,
         status: WORK_ORDER_STATUS.OPEN,
         raisedBy: actor,
         raisedAt: at,
@@ -208,6 +216,65 @@ export function createWorkOrders() {
       // NOTHING ELSE HAPPENS. In particular no alarm is touched, because this module
       // cannot reach one.
       return wo;
+    },
+
+    /**
+     * Gives a job to a caretaker.
+     *
+     * **THE REFUSAL IS THE CALLER'S TO MAKE, AND THIS METHOD INSISTS ON HAVING IT.** The
+     * trade, coverage and shift rules live in `ledgers/assignment.js`, which knows the
+     * roster; this ledger knows jobs. Passing the verdict in rather than reaching for the
+     * rules keeps the ledger free of the roster — and makes it impossible to assign
+     * without having asked.
+     *
+     * Re-assigning an already assigned job is allowed and is recorded as its own event: a
+     * supervisor moving a job off a plumber who has gone home is an ordinary Tuesday, and a
+     * ledger that refused it would be a ledger people worked around.
+     *
+     * @param {string} id the job
+     * @param {object} options options
+     * @param {string} options.caretakerId who it goes to
+     * @param {{ok: boolean, sentence?: string}} options.verdict the assignment verdict
+     * @param {string} options.actor the ROLE assigning it
+     * @param {number} options.at the demo instant
+     * @returns {object} the work order
+     * @throws {Error} if the job is unknown, closed, or the verdict refuses it
+     */
+    assign(id, { caretakerId, verdict, actor, at }) {
+      const wo = byId.get(id);
+      if (!wo) throw new Error(`no work order "${id}"`);
+      if (!isOpen(wo)) {
+        throw new Error(`work order "${id}" is ${wo.status} and cannot be assigned`);
+      }
+      if (!verdict || verdict.ok !== true) {
+        throw new Error(verdict?.sentence ?? 'the assignment was refused');
+      }
+      const reassigned = wo.assignee !== null && wo.assignee !== caretakerId;
+      wo.assignee = caretakerId;
+      if (wo.status === WORK_ORDER_STATUS.OPEN) wo.status = WORK_ORDER_STATUS.ASSIGNED;
+      wo.history = [...wo.history, {
+        status: wo.status,
+        actor,
+        at,
+        note: reassigned ? `Reassigned to ${caretakerId}` : `Assigned to ${caretakerId}`,
+      }];
+      // NOTHING ELSE HAPPENS. In particular no alarm is touched, because this module
+      // cannot reach one.
+      return wo;
+    },
+
+    /**
+     * Whether a planned visit has already raised a job.
+     *
+     * The calendar raises a work order when a visit falls due. Without this, every tick
+     * after the due instant would raise another one, and by lunchtime the board would hold
+     * forty copies of one quarterly inspection.
+     *
+     * @param {string} visitId the visit
+     * @returns {boolean} true if a job already cites it
+     */
+    hasRaisedVisit(visitId) {
+      return [...byId.values()].some((w) => w.visitId === visitId);
     },
 
     /**

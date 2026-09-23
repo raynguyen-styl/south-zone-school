@@ -192,6 +192,10 @@ export const COMMAND = Object.freeze({
   RAISE_WORK_ORDER: 'raiseWorkOrder',
   /** Move a work order along its own lifecycle. */
   ADVANCE_WORK_ORDER: 'advanceWorkOrder',
+  /** Give a work order to a caretaker. Refused unless trade, coverage and shift all hold. */
+  ASSIGN_WORK_ORDER: 'assignWorkOrder',
+  /** Move a planned maintenance visit to another date. */
+  MOVE_VISIT: 'moveVisit',
   /** Arm a control-board scenario at a device. */
   FIRE_SCENARIO: 'fireScenario',
   /** Remove a scenario's deviation. The alarm still clears only through the rule engine. */

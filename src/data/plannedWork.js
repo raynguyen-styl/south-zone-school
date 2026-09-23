@@ -22,7 +22,7 @@
  */
 
 import { registryFor, roomsOfKind } from './registry.js';
-import { streamFor } from '../sim/random.js';
+import { streamFor } from '../platform/random.js';
 
 /** Stated wherever a planned job reaches a screen. */
 export const PLANNED_PROVENANCE = 'Scheduled maintenance generated for this demonstration '

@@ -22,7 +22,7 @@
  * @module data/timetable
  */
 
-import { hash32 } from '../sim/random.js';
+import { hash32 } from '../platform/random.js';
 
 /**
  * Stated wherever this data reaches a screen.

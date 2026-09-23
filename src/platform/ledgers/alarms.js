@@ -15,7 +15,7 @@
  *
  * **NO CLOCK.** Every instant arrives as an argument, like everywhere below `main.js`.
  *
- * @module state/alarms
+ * @module platform/ledgers/alarms
  */
 
 /**
@@ -42,6 +42,11 @@ const LIVE = Object.freeze([ALARM_STATUS.ACTIVE, ALARM_STATUS.ACKNOWLEDGED]);
 /**
  * @typedef {object} Alarm
  * @property {string} id            the condition id that raised it
+ * @property {string} summary       what the condition said, copied at raise
+ * @property {string} basis         the published basis of the limit it crossed
+ * @property {string|null} metric   which metric crossed, null for a no-report alarm
+ * @property {number|null} value    the reading, null for a no-report alarm
+ * @property {number|null} threshold the limit it was judged against
  * @property {string} status        one of ALARM_STATUS
  * @property {string} campusId      where
  * @property {string} roomId        where
@@ -98,10 +103,26 @@ export function createAlarms() {
           id: c.id,
           status: ALARM_STATUS.ACTIVE,
           campusId: c.campusId,
+          schoolName: c.schoolName ?? null,
+          blockId: c.blockId ?? null,
           roomId: c.roomId,
+          location: c.location ?? c.roomId,
+          deviceId: c.deviceId ?? null,
+          topic: c.topic ?? null,
           kind: c.kind,
           severity: c.severity,
           stale: Boolean(c.stale),
+          // THE CONDITION'S OWN DETAIL, COPIED ONTO THE ALARM RATHER THAN LOOKED UP.
+          // An alarm has to be readable from the ledger alone: the API serves alarms to a
+          // client that holds no conditions, a restarted API rebuilds them from recorded
+          // events, and a cleared alarm's reading no longer exists anywhere else. A
+          // reference back into live state would work in the browser and nowhere else.
+          summary: c.summary ?? '',
+          metric: c.metric ?? null,
+          value: c.value ?? null,
+          unit: c.unit ?? null,
+          threshold: c.threshold ?? null,
+          basis: c.basis ?? '',
           raisedAt: at,
           acknowledgedAt: null,
           acknowledgedBy: null,

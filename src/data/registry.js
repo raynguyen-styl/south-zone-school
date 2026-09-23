@@ -26,7 +26,7 @@ import {
 } from './taxonomy.js';
 import { campusById, sitePlanIdFor } from './roster.js';
 import { floorRooms, sitePlanFor } from './sitePlans.js';
-import { streamFor } from '../sim/random.js';
+import { streamFor } from '../platform/random.js';
 
 /**
  * The room kinds a campus is built from, and what lives in each.
@@ -169,7 +169,7 @@ const BLOCK_LETTERS = Object.freeze(['a', 'b', 'c', 'd', 'e']);
  *
  * @type {Readonly<Record<string, [number, number]>>}
  */
-const DEVICE_BUDGET = Object.freeze({
+export const DEVICE_BUDGET = Object.freeze({
   Primary: Object.freeze([40, 58]),
   Secondary: Object.freeze([52, 74]),
   'Junior College': Object.freeze([60, 82]),
@@ -184,7 +184,7 @@ const DEVICE_BUDGET = Object.freeze({
  *
  * @type {ReadonlyArray<string>}
  */
-const INSTRUMENT_PRIORITY = Object.freeze([
+export const INSTRUMENT_PRIORITY = Object.freeze([
   'washroom', 'corridor', 'plant-room', 'refuse-point', 'staircase',
   'hall', 'library', 'laboratory', 'staff-room', 'classroom',
 ]);
@@ -198,7 +198,7 @@ const INSTRUMENT_PRIORITY = Object.freeze([
  *
  * @type {Readonly<Record<string, number>>}
  */
-const RATED_W = Object.freeze({
+export const RATED_W = Object.freeze({
   corridor: 1200,
   hall: 9000,
   'plant-room': 22000,
@@ -214,7 +214,7 @@ const RATED_W = Object.freeze({
  *
  * @type {Readonly<Record<string, number>>}
  */
-const EXPECTED_LUX = Object.freeze({
+export const EXPECTED_LUX = Object.freeze({
   classroom: 300,
   library: 500,
   laboratory: 500,

@@ -215,12 +215,48 @@ export const ONBOARDING_CAMPUS_ID = 'gan-eng-seng-primary';
  */
 export const SITE_PLAN_OF = Object.freeze({
   [PILOT_CAMPUS_ID]: 'henderson-road',
+  [ONBOARDING_CAMPUS_ID]: 'redhill-close',
+  // Authored to the same standard as the two above and DELIBERATELY NOT INSTALLED. This
+  // line is what makes the onboarding demonstration a click rather than a rebuild: the
+  // package exists in the build, the school is a grey crest carrying no telemetry, and
+  // onboarding moves it from one list to the other. See `data/packages/index.js`.
+  'radin-mas-primary': 'bukit-purmei',
 });
+
+/**
+ * The package plan a school carries, or null if this build has no shape for it.
+ *
+ * Carrying a plan is not the same as being onboarded: the third school below has a plan
+ * and is not installed. `data/packages/index.js` owns that distinction, because whether a
+ * package is installed changes during the demonstration and a fact about a school does not.
+ *
+ * @param {string} campusId the school
+ * @returns {string|null} the plan id
+ */
+export function planIdFor(campusId) {
+  return SITE_PLAN_OF[campusId] ?? null;
+}
+
+/**
+ * The school a plan belongs to.
+ *
+ * The reverse direction exists because the packages know a shape and not a school, so
+ * anything holding a plan id — a scene, a validator, an evidence card — needs one place to
+ * ask whose it is.
+ *
+ * @param {string} planId the plan
+ * @returns {string|null} the school id
+ */
+export function campusForPlan(planId) {
+  const found = Object.entries(SITE_PLAN_OF).find(([, p]) => p === planId);
+  return found ? found[0] : null;
+}
 
 /**
  * The authored site plan a campus carries, or null for the generated layout.
  * @param {string} campusId the campus
  * @returns {string|null} the site plan id
+ * @deprecated use `planIdFor`; kept while the old floor plan is being removed
  */
 export function sitePlanIdFor(campusId) {
   return SITE_PLAN_OF[campusId] ?? null;
