@@ -244,7 +244,20 @@ export function buildSchool({ stage, doc, registry, rolled, selectedBlock, selec
       const [ax, az] = floorAnchor(rooms);
       const block = registry.blocks.find((b) => b.id === blockId);
       const height = GROUND_LIFT + block.floors * (FLOOR_H + EXPLODE_GAP);
-      stage.flyTo([ax + 70, height * 0.9 + 40, az + 90], [ax, height * 0.45, az]);
+
+      // **FRAMED FROM THE BLOCK'S OWN EXTENT, NOT FROM A FIXED OFFSET.** A fixed offset is
+      // right for exactly one building. The arena ring is seventy metres across and a wing
+      // is eight; the same camera position puts one half off the screen and leaves the
+      // other a speck. The room labels are the thing that falls off first, and they are the
+      // half of this altitude that is readable without colour.
+      const span = Math.max(
+        ...rooms.flatMap((r) => r.polygon.map((p) => Math.hypot(p[0] - ax, p[1] - az))),
+      ) * 2;
+      const reach = Math.max(span, height) * 1.15;
+      stage.flyTo(
+        [ax + reach * 0.75, height * 0.75 + reach * 0.45, az + reach * 0.95],
+        [ax, height * 0.4, az],
+      );
     },
   };
 }
