@@ -98,12 +98,15 @@ const SG = Object.freeze({
   minLat: 1.15, maxLat: 1.48, minLng: 103.59, maxLng: 104.09,
 });
 
+import { CARETAKERS, CARETAKER_PROVENANCE } from '../src/data/caretakers.js';
+
 /**
- * Patterns that must never appear in a campus record.
+ * Patterns that must never appear in a campus record, or in a caretaker record.
  *
  * NRIC/FIN, an email address, and a local phone number. This roster is screen-shared in a
  * bid meeting; a personal identifier in it is a disclosure, not a typo.
  */
+
 const PERSONAL = [
   ['NRIC or FIN', /\b[STFGM]\d{7}[A-Z]\b/],
   ['email address', /[\w.+-]+@[\w-]+\.[\w.]+/],
@@ -296,6 +299,37 @@ if (b.maxLng < 103.86) {
   fail('map spread', `easternmost campus is at ${b.maxLng.toFixed(3)} — Serangoon is missing`);
 }
 
+// --- the caretaker roster ---------------------------------------------------
+//
+// **THE SAME RULE, POINTED AT THE OTHER ROSTER.** The schools are real and public; the
+// caretakers are invented and must stay that way. A record that looks like exported staff
+// data raises the question of whose data it is, in front of the contractor who employs the
+// real ones.
+const ALLOWED_CARETAKER_FIELDS = new Set(['id', 'name', 'trade', 'clusters', 'shift', 'days']);
+
+for (const c of CARETAKERS) {
+  for (const field of Object.keys(c)) {
+    if (!ALLOWED_CARETAKER_FIELDS.has(field)) {
+      fail(
+        'a caretaker record grew a field',
+        `"${field}" on ${c.id}. A dispatch decision needs a trade, a coverage list and a `
+        + 'shift. Anything else is personal data this demonstration has no reason to hold.',
+      );
+    }
+  }
+  const text = JSON.stringify(c);
+  for (const [what, pattern] of PERSONAL) {
+    if (pattern.test(text)) fail(`caretaker carries a ${what}`, `${c.id}: ${text}`);
+  }
+}
+
+if (!CARETAKER_PROVENANCE || !/illustrative|not employees/i.test(CARETAKER_PROVENANCE)) {
+  fail(
+    'the caretaker roster does not say its people are invented',
+    'the screen that lists them has to say so, and the sentence lives with the data.',
+  );
+}
+
 // --- report ----------------------------------------------------------------
 if (failures.length > 0) {
   console.error('\nroster validity failures\n');
@@ -310,5 +344,6 @@ const perCluster = CLUSTERS
 console.log(
   `roster-validity OK — ${CAMPUSES.length} campuses, ${CLUSTERS.length} clusters all `
   + `non-empty (${perCluster}), spread ${b.minLat.toFixed(2)}–${b.maxLat.toFixed(2)}N `
-  + `${b.minLng.toFixed(2)}–${b.maxLng.toFixed(2)}E, no personal identifier.`,
+  + `${b.minLng.toFixed(2)}–${b.maxLng.toFixed(2)}E, ${CARETAKERS.length} caretakers, `
+  + 'no personal identifier in either roster.',
 );

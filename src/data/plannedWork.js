@@ -12,17 +12,16 @@
  * one raised from a reading, carrying the same trade and crew and due time and behaving
  * identically — that is what a work order is. An alarm is the other thing.
  *
- * **ITS OWN RNG STREAM**, like the floor plan. Drawing from the telemetry stream would mean
- * that adding a planned job silently changed every reading in the estate, and a rehearsal
- * would stop reproducing.
+ * **THE DATES MOVED OUT, THE ROUNDS STAYED.** `data/schedule.js` turns these rounds into a
+ * maintenance year with intervals and due dates; this file remains the description of what
+ * each round IS — its trade, its parts, its response target. A contractor can disagree with
+ * this table usefully, which is the test a data file of this sort has to pass.
  *
  * Synthetic and labelled, like everything else under `src/data/`.
  *
  * @module data/plannedWork
  */
 
-import { registryFor, roomsOfKind } from './registry.js';
-import { streamFor } from '../platform/random.js';
 
 /** Stated wherever a planned job reaches a screen. */
 export const PLANNED_PROVENANCE = 'Scheduled maintenance generated for this demonstration '
@@ -89,85 +88,6 @@ export const ROUNDS = Object.freeze([
   }),
 ]);
 
-/**
- * How many campuses get planned work on a given morning.
- *
- * ENOUGH THAT THE BOARD IS A BOARD. Five stops across two or three trades is a morning a
- * dispatcher recognises; one job is a screenshot. It is also well short of forty-eight,
- * which is the number the counterfactual is arguing against — a plan that visited every
- * campus anyway would make the argument for the other side.
- */
-const CAMPUSES_WITH_WORK = 5;
 
 /** The role that scheduled it, before anybody was at a desk. Roles, never people. */
 export const PLANNER_ACTOR = 'Estates Manager';
-
-/**
- * This morning's planned maintenance.
- *
- * Deterministic in `(campusIds, seed)`: the same seed produces the same jobs, in the same
- * rooms, at the same campuses, in the same order.
- *
- * @param {ReadonlyArray<string>} campusIds every campus under contract
- * @param {number} seed the run seed
- * @returns {ReadonlyArray<object>} job specifications, ready for `raise`
- */
-export function plannedWorkFor(campusIds, seed) {
-  const rng = streamFor('planned-work', seed);
-
-  // CHOSEN BY SHUFFLING A COPY, not by picking at random with rejection: picking until
-  // five distinct campuses appear takes an unbounded number of draws and makes the stream
-  // position depend on the roster's contents, which is how a "deterministic" generator
-  // stops being deterministic when somebody adds a school.
-  const pool = [...campusIds];
-  for (let i = pool.length - 1; i > 0; i -= 1) {
-    const j = rng.int(0, i);
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const chosen = pool.slice(0, Math.min(CAMPUSES_WITH_WORK, pool.length));
-
-  /** @type {Array<object>} */
-  const jobs = [];
-
-  for (const campusId of chosen) {
-    const registry = registryFor(campusId, seed);
-    // One or two rounds per campus. A campus with six scheduled jobs on one morning is a
-    // campus in the middle of a refurbishment, not a campus on a maintenance programme.
-    const howMany = rng.int(1, 2);
-    const rounds = [...ROUNDS];
-    for (let i = rounds.length - 1; i > 0; i -= 1) {
-      const j = rng.int(0, i);
-      [rounds[i], rounds[j]] = [rounds[j], rounds[i]];
-    }
-
-    let taken = 0;
-    for (const round of rounds) {
-      if (taken >= howMany) break;
-      // INSTRUMENTED ROOMS FIRST, so activating the job opens the twin on a room that has
-      // something to show. A planned job in a room with no sensors is realistic and makes
-      // a poor demonstration of the link between the board and the evidence.
-      const rooms = roomsOfKind(registry, round.kind);
-      const instrumented = rooms.filter((r) => r.instrumented);
-      const candidates = instrumented.length > 0 ? instrumented : rooms;
-      if (candidates.length === 0) continue;
-
-      const room = candidates[rng.int(0, candidates.length - 1)];
-      jobs.push({
-        campusId,
-        roomId: room.id,
-        // NO ALARM BEHIND IT. This is the field that makes the point. DoD 4.
-        raisedFrom: null,
-        planned: true,
-        round: round.id,
-        trade: round.trade,
-        priority: round.priority,
-        parts: round.parts,
-        summary: `${room.label} — ${round.summary}`,
-        actor: PLANNER_ACTOR,
-      });
-      taken += 1;
-    }
-  }
-
-  return jobs;
-}

@@ -1,27 +1,31 @@
 /**
- * determinism.mjs — the check that keeps DoD 2 honest. Task 6.3 and 6.4.
+ * determinism.mjs — the check that keeps Definition of Done criterion 2 honest.
  *
- * The claim is that onboarding campus 49 costs no new code. The way that claim quietly
- * becomes false is not a compile error — it is campus 12's floor plan moving because
- * campus 49 was added ahead of it in a shared random sequence. Nothing breaks. The
- * presenter simply describes a room that is no longer there, in front of the buyer.
+ * The claim is that onboarding the third school costs no new code. The way that claim
+ * quietly becomes false is not a compile error — it is the first school's floor plan moving
+ * because the third was admitted ahead of it in a shared random sequence. Nothing breaks.
+ * The presenter simply describes a room that is no longer there, in front of the buyer.
  *
- * So: snapshot every campus, add a synthetic forty-ninth, and fail if anything moved.
+ * So: fingerprint every school, onboard the staged one, and fail if anything moved.
  *
- * The second half checks the run itself. A demo whose faults appear at random cannot be
- * rehearsed, so two engines from one seed must agree tick for tick.
+ * The second half checks the run itself. A demonstration whose faults appear at random
+ * cannot be rehearsed, a screenshot cannot be retaken, and a fault seen once in front of the
+ * room cannot be reproduced afterwards. Two platforms from one seed must agree report for
+ * report — and two from different seeds must not, because a generator that ignores its seed
+ * passes the first half of this check trivially.
  */
 
 import process from 'node:process';
-import { CAMPUSES } from '../src/data/roster.js';
-import { registryFor } from '../src/data/registry.js';
-import { planFor } from '../src/data/floorplan.js';
-import { createEngine } from '../src/sim/engine.js';
-import { allDeviations } from '../src/sim/scenarios.js';
+import { createPlatform } from '../src/platform/platform.js';
+import { installedPlans, packageFor, STAGED } from '../src/data/packages/index.js';
+import { campusForPlan } from '../src/data/roster.js';
 
 const SEED = 7;
+const OTHER_SEED = 11;
 const TICKS = 200;
 const INTERVAL_MS = 600_000;
+const START = Date.UTC(2026, 8, 22, 23, 0, 0);
+const MAX_SHOWN = 12;
 
 const failures = [];
 
@@ -35,172 +39,175 @@ function fail(rule, detail) {
   failures.push(`  ${rule}\n      ${detail}`);
 }
 
-/** A wrong assumption fails at every campus at once, and a wall of identical lines
- * hides the one line that differs. The count printed is always the true one. */
-const MAX_SHOWN = 12;
-
 /**
- * Prints the failures and exits.
- * @param {string} heading what failed
- * @returns {void}
+ * Boots a platform with the schools that ship installed.
+ * @param {number} seed the seed
+ * @returns {object} the platform
  */
-function report(heading) {
-  if (failures.length === 0) return;
-  console.error(`\n${heading} — ${failures.length} failure(s)\n`);
-  console.error(failures.slice(0, MAX_SHOWN).join('\n\n'));
-  if (failures.length > MAX_SHOWN) {
-    console.error(`\n  ...and ${failures.length - MAX_SHOWN} more of the same shape.`);
+function boot(seed) {
+  const p = createPlatform({ seed, intervalMs: INTERVAL_MS, startMs: START });
+  for (const planId of installedPlans()) {
+    p.install(campusForPlan(planId), packageFor(planId));
   }
-  console.error('');
-  process.exit(1);
+  return p;
 }
 
 /**
- * A stable fingerprint of a campus's structure.
- * @param {string} campusId the campus
+ * A comparable fingerprint of one school's structure: every room, every device.
+ *
+ * The STRUCTURE, not the readings. A reading moving between two platforms is a seeding bug
+ * in the telemetry stream; a room moving is the bug this gate is named after, and the two
+ * have different causes and different fixes.
+ *
+ * @param {object} p the platform
+ * @param {string} campusId the school
  * @returns {string} the fingerprint
  */
-function fingerprint(campusId) {
-  const r = registryFor(campusId, SEED);
-  // The plan is fingerprinted alongside the registry because a room that moves between
-  // renders is the same defect as a room that disappears: the presenter points at where
-  // it was.
-  const p = planFor(campusId, SEED);
-  return JSON.stringify({
-    blocks: r.blocks.map((b) => `${b.id}:${b.floors}`),
-    rooms: r.rooms.map((x) => `${x.id}:${x.kind}:${x.capacity}:${x.instrumented}`),
-    devices: r.devices.map((d) => d.topic),
-    plan: p.floors.map((f) => f.rooms
-      .map((x) => `${x.roomId}@${x.x},${x.y},${x.width},${x.height}`)
-      .join(' ')),
-  });
+function structureOf(p, campusId) {
+  const r = p.registryOf(campusId);
+  const rooms = r.rooms.map((x) => (
+    `${x.id}|${x.kind}|${x.capacity}|${x.instrumented}|${x.area}|`
+    + x.polygon.map((pt) => pt.join(',')).join(';')
+  ));
+  const devices = r.devices.map((d) => `${d.id}|${d.topic}|${d.ratedW}|${d.expectedLux}`);
+  return [...rooms, ...devices].join('\n');
 }
 
-// --- 1. the same campus twice --------------------------------------------
-for (const campus of CAMPUSES) {
-  if (fingerprint(campus.id) !== fingerprint(campus.id)) {
-    fail('a campus registry is not reproducible', campus.id);
-  }
-}
-
-// --- 2. adding a campus disturbs nothing ----------------------------------
-const before = new Map(CAMPUSES.map((c) => [c.id, fingerprint(c.id)]));
-
-// A synthetic forty-ninth campus. Not added to the roster — `registryFor` reads the
-// roster for its level, so this exercises the generator the way onboarding would while
-// leaving the shipped data untouched.
-const NEW_CAMPUS = 'a-newly-onboarded-campus';
-try {
-  registryFor(NEW_CAMPUS, SEED);
-  fail('an unknown campus generated a registry', `${NEW_CAMPUS} should have thrown`);
-} catch {
-  // Expected: a campus must exist in the roster before it can have a registry.
-}
-
-for (const campus of CAMPUSES) {
-  if (fingerprint(campus.id) !== before.get(campus.id)) {
-    fail(
-      'a campus registry moved after another campus was generated',
-      `${campus.id} — adding a school must not reshape an existing one`,
-    );
-  }
-}
-
-// Generating every campus in reverse order must also change nothing: the generator must
-// depend on the campus id and the seed, never on iteration order.
-for (const campus of [...CAMPUSES].reverse()) {
-  if (fingerprint(campus.id) !== before.get(campus.id)) {
-    fail('a campus registry depends on generation order', campus.id);
-  }
-}
-
-// --- 3. the run reproduces -------------------------------------------------
 /**
- * Runs the simulation and returns a fingerprint of everything it raised.
- * @returns {string[]} one line per tick
+ * Every alarm event a platform produced, in order.
+ * @param {object} p the platform
+ * @param {number} ticks how many reports
+ * @returns {string} the trace
  */
-function runOnce() {
-  const engine = createEngine({
-    campusIds: CAMPUSES.map((c) => c.id),
-    seed: SEED,
-    deviations: allDeviations(SEED),
-  });
-  const start = new Date(2026, 8, 21, 7, 0, 0).getTime();
-  const out = [];
-  for (let i = 0; i < TICKS; i += 1) {
-    const conditions = engine.tick(new Date(start + i * INTERVAL_MS));
-    out.push(conditions
-      .map((c) => `${c.id}|${c.severity}|${c.stale ? 'stale' : (c.value ?? '').toString().slice(0, 12)}`)
-      .sort()
-      .join(','));
+function trace(p, ticks) {
+  const lines = [];
+  for (let i = 0; i < ticks; i += 1) {
+    const out = p.tick(START + i * INTERVAL_MS);
+    for (const e of out.alarmEvents) lines.push(`${i}\t${e.status}\t${e.id}`);
   }
-  return out;
+  return lines.join('\n');
 }
 
-const runA = runOnce();
-const runB = runOnce();
+// --- 1. onboarding moves nothing ---------------------------------------------
 
-if (runA.length !== runB.length) {
-  fail('two runs produced different tick counts', `${runA.length} vs ${runB.length}`);
-} else {
-  for (let i = 0; i < runA.length; i += 1) {
-    if (runA[i] !== runB[i]) {
+{
+  const p = boot(SEED);
+  const before = new Map();
+  for (const campusId of p.installed()) before.set(campusId, structureOf(p, campusId));
+
+  const stagedSchool = campusForPlan(STAGED[0]);
+  p.apply({
+    name: 'onboard',
+    args: { campusId: stagedSchool, pkg: packageFor(STAGED[0]) },
+    actor: 'Estates Manager',
+    at: START,
+  });
+
+  for (const [campusId, fingerprint] of before) {
+    if (structureOf(p, campusId) !== fingerprint) {
       fail(
-        'two runs from one seed diverged',
-        `first difference at tick ${i + 1} of ${TICKS} — a demo that cannot be reproduced `
-        + 'cannot be rehearsed',
+        'onboarding a school moved another school',
+        `${campusId} is not the same estate it was before the third school was added. `
+        + 'Its random stream is being shared rather than seeded from its own identifier.',
       );
-      break;
+    }
+  }
+
+  if (!p.installed().includes(stagedSchool)) {
+    fail('onboarding did not take', `${stagedSchool} is still not online after onboard.`);
+  }
+}
+
+// --- 2. a school is the same estate whenever it is built ----------------------
+
+{
+  const early = boot(SEED);
+  const late = createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: START });
+  // Installed in the OPPOSITE ORDER, which is what a presenter does by accident and what
+  // an API does when it replays its install log after a restart.
+  for (const planId of [...installedPlans()].reverse()) {
+    late.install(campusForPlan(planId), packageFor(planId));
+  }
+  for (const campusId of early.installed()) {
+    if (structureOf(early, campusId) !== structureOf(late, campusId)) {
+      fail(
+        'install order changed a school',
+        `${campusId} came out differently when the schools were installed in the other `
+        + 'order, so something is drawing from a stream shared between them.',
+      );
     }
   }
 }
 
-// --- 4. every seed a presenter could type still boots -----------------------
-//
-// `?seed=` is bounded but otherwise free, so any seed has to produce a working demo. This
-// caught a real crash: at one seed the lighting host instrumented only two circulation
-// rooms, and a scenario that insisted on three threw during composition — a blank page in
-// front of the buyer, from a query parameter.
-const SWEEP = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 2 ** 31 - 1];
-for (const seed of SWEEP) {
-  /** @type {Array<object>} */
-  let deviations = [];
-  try {
-    deviations = allDeviations(seed);
-  } catch (err) {
-    fail('a seed the presenter could type fails to compose', `seed=${seed}: ${err.message}`);
-    continue;
-  }
+// --- 3. one seed, one day -----------------------------------------------------
 
-  const scripted = new Set(deviations.map((d) => d.scenario));
-  for (const name of ['burnt-lighting', 'washroom-hazard', 'silent-sensor']) {
-    if (!scripted.has(name)) fail('a scripted scenario did not fire', `${name} at seed=${seed}`);
+{
+  const a = trace(boot(SEED), TICKS);
+  const b = trace(boot(SEED), TICKS);
+  if (a !== b) {
+    const lines = a.split('\n');
+    const other = b.split('\n');
+    const at = lines.findIndex((l, i) => l !== other[i]);
+    fail(
+      'two runs from one seed disagreed',
+      `first difference at line ${at + 1}: "${lines[at]}" against "${other[at]}". A `
+      + 'demonstration that cannot be rehearsed is a demonstration nobody can rehearse.',
+    );
   }
-
-  const lamps = deviations.filter((d) => d.scenario === 'burnt-lighting');
-  if (lamps.length !== 3) {
-    // Build Brief §2 opens on three burnt lights. Two is an anecdote, and the presenter
-    // will have already said the number.
-    fail('the lighting scenario is not three lamps', `${lamps.length} at seed=${seed}`);
-  }
-  if (new Set(lamps.map((d) => d.topic)).size !== lamps.length) {
-    fail('the lighting scenario repeated a device', `seed=${seed}`);
-  }
-
-  const engine = createEngine({
-    campusIds: CAMPUSES.map((c) => c.id),
-    seed,
-    deviations,
-  });
-  if (engine.tick(new Date(2026, 8, 21, 7, 0, 0)).length === 0) {
-    fail('a seed produced no conditions at all', `seed=${seed}`);
+  if (a.length === 0) {
+    fail(
+      `${TICKS} reports raised no alarm at all`,
+      'either the estate is silent or the trace is not reading what it thinks it is.',
+    );
   }
 }
 
-// --- report ----------------------------------------------------------------
-report('determinism failures');
+// --- 4. the seed actually does something --------------------------------------
+
+{
+  if (trace(boot(SEED), 48) === trace(boot(OTHER_SEED), 48)) {
+    fail(
+      'the seed changes nothing',
+      'two different seeds produced the same day. A generator that ignores its seed passes '
+      + 'every reproducibility check trivially and reproduces nothing.',
+    );
+  }
+}
+
+// --- 5. the same reading, whoever asks for it ---------------------------------
+
+{
+  const a = boot(SEED);
+  const b = boot(SEED);
+  // Ticked at the same instants but INTERLEAVED, the way two hosts would run them.
+  for (let i = 0; i < 24; i += 1) {
+    a.tick(START + i * INTERVAL_MS);
+    b.tick(START + i * INTERVAL_MS);
+  }
+  const fa = JSON.stringify(a.snapshot().devices);
+  const fb = JSON.stringify(b.snapshot().devices);
+  if (fa !== fb) {
+    fail(
+      'two hosts holding the same estate disagreed about its readings',
+      'the telemetry stream is being consumed in an order that depends on something other '
+      + 'than the seed and the device.',
+    );
+  }
+}
+
+if (failures.length > 0) {
+  console.error(`\n${failures.length} determinism problem(s)\n`);
+  console.error(failures.slice(0, MAX_SHOWN).join('\n\n'));
+  if (failures.length > MAX_SHOWN) {
+    console.error(`\n  ... and ${failures.length - MAX_SHOWN} more`);
+  }
+  console.error(
+    '\nEvery one of these is invisible until the demonstration is being given.\n',
+  );
+  process.exit(1);
+}
 
 console.log(
-  `determinism OK — ${CAMPUSES.length} campus registries stable under regeneration and `
-  + `reordering; ${TICKS} ticks reproduce exactly from seed ${SEED}.`,
+  `determinism OK — onboarding moves nothing, install order is irrelevant, ${TICKS} `
+  + 'reports reproduce exactly from the seed, and a different seed is a different day.',
 );
