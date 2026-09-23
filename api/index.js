@@ -51,6 +51,20 @@ const INTERVAL_MS = Number(env.SZS_INTERVAL_MS ?? 600_000);
 /** How often the stream heartbeats, so a client can tell a quiet estate from a dead feed. */
 const HEARTBEAT_MS = 5_000;
 
+/**
+ * How often the store is re-checked.
+ *
+ * **A STORE THAT COMES BACK HAS TO BE NOTICED.** The first version pinged once at boot and
+ * never again, so on `docker compose up` — where the API is ready before ClickHouse has
+ * finished starting — the API decided there was no store and went on saying so for the rest
+ * of its life, with a healthy database sitting beside it on the same network. It is the same
+ * defect from the other direction when a store restarts under a running API.
+ *
+ * The check is cheap (`SELECT 1`) and the interval is short enough that a developer waiting
+ * for `up` to settle does not have to restart anything.
+ */
+const STORE_CHECK_MS = 15_000;
+
 /** How many events the stream remembers, for a client that reconnects with a Last-Event-ID. */
 const RING = 512;
 
@@ -515,14 +529,20 @@ const server = createServer(async (req, res) => {
       }
       const from = Number(url.searchParams.get('from') ?? 0);
       const to = Number(url.searchParams.get('to') ?? Date.now());
+      // **THE PROJECTION IS ALIASED `at_ms`, NOT `at`, AND THAT IS NOT A STYLE CHOICE.**
+      // ClickHouse resolves an identifier in WHERE against the SELECT aliases first, so
+      // `toUnixTimestamp64Milli(at) AS at` made the filter compare a millisecond integer
+      // against a DateTime64 and match nothing at all. No error, no warning: a route that
+      // returned an empty series over a store holding a hundred thousand rows, which on
+      // screen is a chart politely saying there is no history.
       const rows = await store.query(
-        'SELECT device_id, metric, toUnixTimestamp64Milli(at) AS at, value, quality '
+        'SELECT device_id, metric, toUnixTimestamp64Milli(at) AS at_ms, value, quality '
         + 'FROM readings WHERE school_id = '
         + `'${school.replace(/'/g, '')}' `
         + `AND at BETWEEN fromUnixTimestamp64Milli(${from}) `
         + `AND fromUnixTimestamp64Milli(${to}) ORDER BY at LIMIT 20000`,
       );
-      json(res, 200, { series: rows });
+      json(res, 200, { series: rows.map((r) => ({ ...r, at: Number(r.at_ms) })) });
       return;
     }
 
@@ -644,6 +664,20 @@ if (store) {
 // reporting interval to see anything.
 await tick();
 setInterval(() => { tick().catch((err) => log('a report failed', err.message)); }, INTERVAL_MS);
+
+if (store) {
+  setInterval(async () => {
+    const was = storeReachable;
+    storeReachable = await store.ping();
+    // LOGGED ON THE TRANSITION ONLY. A line every fifteen seconds saying the database is
+    // still there is a line nobody reads, and then nobody reads the one that matters.
+    if (was !== storeReachable) {
+      log(storeReachable
+        ? `store came back at ${store.describe()}`
+        : 'store stopped answering; history is the window held in memory until it returns');
+    }
+  }, STORE_CHECK_MS);
+}
 setInterval(() => {
   for (const res of clients) {
     try {
