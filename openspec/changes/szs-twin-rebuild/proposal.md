@@ -72,6 +72,26 @@ Click a crest and the school's massing rises from its real footprint; click a bl
 floors separate; click a floor, then a room, and the devices are there. Four altitudes, one
 data model, which is the brief's own sentence.
 
+**Four tabs, and the drill is one of them.** The workspace being replaced had six rail
+entries named after the modules that rendered them, two of which showed the same conditions
+twice. The replacement has four, each answering a different question, and the estate, the
+school and the room are three altitudes of the first one rather than three destinations:
+
+- **Twin** — the estate under crests, a school massed from its own footprint, a room with its
+  devices. Activating a school that has no package starts onboarding it rather than greying
+  out, because *any school is one package away* is the argument and it costs one click to
+  show.
+- **Operations** — every school ranked by what needs attention, with acknowledge and assign
+  in place; the caretakers who do the work, with trade, coverage and shift; and the
+  maintenance calendar the planned year sits on. One tab because they are one decision.
+- **Devices** — the registry, the types, the thresholds read-only with their published basis,
+  and the platform's own health.
+- **Analysis** — energy attributed to a named circuit, utilisation against the timetable,
+  and a report that carries its own disclosure when it leaves the room.
+
+Caretakers, the calendar and the analysis tab are new capabilities in this revision; the
+first version of this change specified the twin, the board and the devices and stopped there.
+
 **The screen always states its data source.** Composed in one place, server-side in Live, and
 printed by the chip, the legend, every tab footer and the room panel. Every reading carries
 a quality of measured or simulated, and the API refuses a payload without one.
@@ -105,8 +125,14 @@ something nobody rehearsed, the board has a tile for it.
 
 ## What it supersedes
 
-Eleven existing capabilities are retired because their subject has been replaced rather than
+Sixteen existing capabilities are retired because their subject has been replaced rather than
 extended: `telemetry-simulation`, `morning-dispatch`, `campus-twin`, `map-legibility`,
 `plan-overlay`, `portfolio-view`, `trace-replay`, `telemetry-history`, `condition-surfacing`,
-`condition-drill-down` and `zero-code-onboarding`. Each is listed in `tasks.md` with the
-capability that takes over its requirements, so nothing is dropped silently.
+`condition-drill-down`, `zero-code-onboarding`, `housekeeping`, `washroom-cluster`,
+`timetable-utilisation`, `savings` and `per-campus-savings`. Each retired requirement names
+the capability that takes it over, in its own removal delta, so nothing is dropped silently.
+
+Eight capabilities are untouched and remain the foundation everything above them stands on:
+`sensor-taxonomy`, `topic-contract`, `digital-twin-model`, `campus-model`, `school-roster`,
+`alarms-and-work-orders`, `basis-disclosure` and `security-access`. They are the part of the
+prototype that was right.
