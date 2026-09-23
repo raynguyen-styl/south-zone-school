@@ -11,19 +11,35 @@ context: |
   on foot through every school every morning to find burnt lamps and choked toilets.
   The prototype exists to argue that the walk can stop.
 
-  This is a PROTOTYPE, not the delivered system. Every reading is generated in the
-  browser. Its job is to show the shape of the platform convincingly enough to win the
-  work, before any sensor exists.
+  This is a DEMONSTRATION PLATFORM, not the delivered system. No sensor is installed
+  anywhere. Its job is to show the shape of the platform convincingly enough to win the
+  work, before any sensor exists — and to be honest about which parts are which.
 
-  Stack: vanilla JS + ESM + JSDoc, Vite, SVG for maps and floor plans, Canvas 2D for
-  charts. No framework, no TypeScript, no state library, no backend. Node test runner
-  plus Playwright checks under qa/.
+  Two schools are onboarded, a third is packaged and ready to onboard on stage, and the
+  other 46 under contract are drawn on the map carrying no telemetry at all.
+
+  Stack: vanilla JS + ESM + JSDoc, Vite, three.js for the estate map and the school
+  twin, Canvas 2D for charts. A small Node API service (api/) with no framework, in
+  front of ClickHouse. No frontend framework, no TypeScript, no state library, no login.
+  Node test runner plus Playwright checks under qa/.
 
   Architecture rules a change must respect:
-  - SIM-FIRST. The demo MUST run fully offline: no broker, no ThingsBoard, no
-    ClickHouse, no credentials, no login. `?mode=sim` is the default and the
-    presenter's escape hatch. A demo that depends on a reachable platform is a demo
-    that can fail in front of the buyer.
+  - ONE SYSTEM, ONE SEAM, TWO PRODUCERS. Demo and Live are not two applications. There
+    is exactly one consumer of events — the store — and exactly two producers behind one
+    interface: the in-browser generator driven by the control board, and the live client
+    fed by the API. `src/platform/` is the same module hosted by both; it imports no
+    view, touches no DOM and reads no clock, and `qa/platform-purity.mjs` fails the build
+    if that stops being true. If a change makes a view ask "which mode am I in", the
+    change is wrong.
+  - THE DEMONSTRATION MUST RUN WITH NOTHING BUT A BROWSER. No API, no database, no
+    container, no network request. A pitch that depends on a service starting is a pitch
+    that can fail in the room. Live adds one process and one store and never becomes a
+    prerequisite for showing the product.
+  - THE DEMONSTRATION IS NOT A SCRIPT. Every condition the platform can raise is one
+    button away on the control board, derived from the taxonomy and the published
+    threshold table rather than authored. A scripted demo cannot answer the only question
+    the room actually has: what happens when my school does something you did not
+    rehearse.
   - Anything simulated MUST say so on screen, on the screen where the number appears.
     A dashboard that reads as live telemetry and is not is a misrepresentation to a
     buyer, not a rounding error.
@@ -59,8 +75,12 @@ context: |
     to Ang Mo Kio, Serangoon and Punggol. A roster that is merely "schools in the south
     of Singapore" is wrong and will be recognised as wrong in the room.
   - The demo covers 48 of those 83 campuses. That subset is stated, not implied.
-  - Pilot campus is Gan Eng Seng School (cluster S4, 1 Henderson Road). Its sibling Gan
-    Eng Seng Primary, same cluster, is the zero-new-code onboarding target.
+  - A SCHOOL IS A DATA PACKAGE. Its footprint, its per-level room programme and the
+    cutter that turns one into the other. Onboarding is installing a package, and the
+    cutters live in `src/platform/plan/` rather than in the packages so that a package
+    carrying functions cannot be a code change wearing a data change's clothes.
+  - A SCHOOL WITH NO PACKAGE CARRIES NO TELEMETRY ANYWHERE. No reading, no severity, no
+    count, no trend. `qa/catalogue-silence.mjs` proves it against the real platform.
   - Threshold figures are anchored to published standards, not invented. Ammonia: 25
     ppm long-term and 35 ppm short-term exposure levels, per the ACGIH values Singapore
     WSH permissible exposure levels follow. A figure that cannot be sourced is a figure
@@ -80,8 +100,11 @@ context: |
   update. Traffic-light colour is never the only signal. Zero values are suppressed
   rather than printed.
 
-  Verification: every change ships checks under qa/. A green build is not a working
-  system — boot it and walk the whole demo before calling a change done.
+  Verification: every change ships checks under qa/, and a gate is an ARGUMENT rather
+  than an assertion — it boots the real platform and does what an evaluator would do. A
+  green build is not a working system: `docker compose up` it, flip both modes, fire the
+  control board, onboard the third school and walk it in both themes before calling a
+  change done.
 
   Language: chat may be Vietnamese, but every repository artifact — code, comments,
   specs, docs, commit messages, UI copy — is written in English.

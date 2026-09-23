@@ -28,35 +28,51 @@ opening an editor has answered that it is a project.
 - **WHEN** a package is removed and the application is started
 - **THEN** that school appears only in the catalogue, with no blocks, rooms or devices
 
-### Requirement: A package declares every file it contains and the digest of each one
+### Requirement: A package ships inside the build and is validated before anything is created
 
-A package SHALL carry a manifest listing each of its files with that file's sha256 digest,
-together with its block, room and device counts, and validation SHALL reject the package
-when a digest does not match the file it names or a declared count disagrees with the
-geometry the package actually holds.
+A package SHALL be carried by the build rather than uploaded at run time, and the platform
+SHALL validate it — its structure, its identity against the roster, the cutter each block
+names, and the geometry every cut produces — before it creates a single room.
 
-Without digests a package is a folder somebody can edit between rehearsals, and the first
-anyone would know of it is an onboarding that produces a different school on stage from the
-one that was tested. A digest turns that failure into a failed verification run on a
-laptop.
+**This requirement replaced one about per-file digests, and the reason is worth recording.**
+The original text specified a package as a set of uploaded files with a sha256 per file,
+which is the right shape for a package a third party hands you: a digest turns "somebody
+edited a folder between rehearsals" into a failed verification on a laptop. That is not the
+shape this build has. A package here is a data module compiled into the bundle, so there is
+no upload whose integrity could differ from the build's, and a digest would be checking the
+build against itself. The checks that actually protect the demonstration — identity,
+cutters, containment, overlap, minimum area — are unchanged and are stated below.
 
-#### Scenario: An edited file without an updated manifest is rejected
+If packages later become uploadable, the digest requirement comes back with them, and it
+should be restored in the words it was written in rather than reinvented.
 
-- **WHEN** one byte of a package file is changed and the manifest is left alone
-- **THEN** validation fails, names the file whose digest no longer matches, and creates
-  nothing
+#### Scenario: A package with an unknown cutter is refused
 
-#### Scenario: A silent rename of room identifiers fails the build
+- **WHEN** a block names a cutter the platform does not carry
+- **THEN** validation fails, names the cutter, lists the ones that exist, and creates nothing
 
-- **WHEN** a package is edited so that its room identifiers change and `qa/determinism.mjs`
-  runs
-- **THEN** the gate fails and names the package whose recorded digests moved
+#### Scenario: A package whose cut strays outside its building is refused
 
-#### Scenario: A declared count that disagrees with the geometry is rejected
+- **WHEN** a package's geometry puts a room corner outside the outline its block names
+- **THEN** validation fails, names the block and the corner, and creates nothing
 
-- **WHEN** a package's manifest declares a room count other than the number of room
-  polygons its floors hold
-- **THEN** validation fails and states both figures
+#### Scenario: A package that does not attribute its footprint is refused
+
+- **WHEN** a package's source does not name where its outlines came from
+- **THEN** validation fails, because a real footprint with no attribution reads as a
+  surveyed floor plan
+
+#### Scenario: A package that does not say its rooms are generated is refused
+
+- **WHEN** a package's provenance does not state that everything inside the outline is
+  generated
+- **THEN** validation fails
+
+#### Scenario: Every authored package in the build is checked on every build
+
+- **WHEN** `qa/package-validity.mjs` runs
+- **THEN** every package the build carries is cut in full and checked, including the staged
+  one that nothing has read
 
 ### Requirement: A package takes its school identity from the roster and cannot rename a school
 

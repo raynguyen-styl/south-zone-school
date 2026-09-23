@@ -117,6 +117,11 @@ styl/fm/{schoolId}/alarm
 styl/fm/{schoolId}/workorder
 ```
 
+The platform talks about itself on `styl/fm/$sys/{channel}` — the stream opening or
+stopping, the host, the history depth. The `$` is outside the identifier grammar, so no
+school can ever collide with it, and it is still reached by `styl/fm/+/#` on purpose: a
+client subscribed to the estate should learn that the estate's feed has stopped.
+
 `qa/topic-contract.mjs` fails the build if a generated topic does not match.
 
 ## Git
@@ -167,10 +172,18 @@ the per-artifact rules.
 ## Verification
 
 ```bash
-npm run verify      # every lint gate, then node --test
-npm run smoke       # browser walk of the built bundle
-docker compose up   # and walk it — rule 7
+npm run verify      # 18 gates, then node --test
+npm run build && npm run smoke              # browser walk of the BUILT bundle
+SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke   # ... or of the deployment
+docker compose up   # and walk it yourself — rule 7
 ```
+
+**A gate here is an argument, not an assertion.** `no-conflation` boots the platform,
+acknowledges every alarm, closes every work order and proves neither moved the other.
+`scenario-coverage` fires all 32 control-board tiles at real devices and compares what the
+rule engine raised against what each tile promised — it found eighteen lying tiles the day
+it was written. `catalogue-silence` proves the other 46 schools carry no device, no alarm
+and no status. A gate that could be satisfied by a grep is a gate that will be.
 
 `lint:undef` exists because vanilla ESM will not tell you about an undefined reference until
 the line executes, and a demonstration has screens a smoke test may not reach.

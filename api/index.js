@@ -30,7 +30,10 @@ import process from 'node:process';
 import { alarmTopicFor, workOrderTopicFor } from '../src/data/taxonomy.js';
 import { createPlatform } from '../src/platform/platform.js';
 import { installedPlans, installPlan, isInstalled, packageFor } from '../src/data/packages/index.js';
-import { campusForPlan, planIdFor } from '../src/data/roster.js';
+import { campusById, campusForPlan, planIdFor } from '../src/data/roster.js';
+import { roomKind } from '../src/data/registry.js';
+import { siteProblems } from '../src/platform/plan/site.js';
+import { refusalSentence, validatePackage } from '../src/platform/package/schema.js';
 import { ENGINE_SENTENCE, hostSentence, NO_SENSOR_INSTALLED, storedHistorySentence } from '../src/data/sources.js';
 import { createClickHouse } from './clickhouse.js';
 
@@ -593,9 +596,24 @@ const server = createServer(async (req, res) => {
           });
           return;
         }
+        // **THE SAME VALIDATOR THE BROWSER RAN, BEFORE ANYTHING IS CREATED.** A server
+        // that trusted the client here would install a package the client had not actually
+        // checked, and the command route is reachable by anything holding the token.
+        const pkg = packageFor(planId);
+        const verdict = validatePackage(pkg, {
+          campusId: cmd.args.campusId, campusById, campusForPlan, roomKind, siteProblems,
+        });
+        if (!verdict.ok) {
+          json(res, 200, {
+            ok: false,
+            sentence: refusalSentence(verdict),
+            problems: verdict.problems,
+          });
+          return;
+        }
         if (!isInstalled(planId)) installPlan(planId);
         const out = platform.apply({
-          ...cmd, args: { campusId: cmd.args.campusId, pkg: packageFor(planId) },
+          ...cmd, args: { campusId: cmd.args.campusId, pkg },
         });
         if (out.ok && store) {
           await store.insert('installs', [{

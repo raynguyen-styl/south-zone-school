@@ -1,371 +1,250 @@
-# Run of show — seven minutes
+# Run of show
 
-For whoever is driving the laptop. Read it once before the room and keep the cheat sheet
-at the end open on a phone.
+Written for the presenter. Twenty minutes, six moves, and one question you want asked.
 
----
-
-## What you are demonstrating
-
-One argument, in one sentence: **the morning walk can stop.**
-
-The buyer sends crews through forty-eight schools every morning to find burnt lamps and
-choked toilets. You are showing that the faults can be found overnight, turned into
-assignable work, and handed to a technician at 06:00 as a parts list and a route — from
-one platform, not forty-eight dashboards.
-
-Everything on screen is generated in the browser and every screen says so. **Say that once,
-early, in your own words.** It costs ten seconds and it is the difference between a
-prototype and a misrepresentation. After that you never have to defend it, because each
-screen repeats it without you.
-
-Three things you are quietly proving while you talk:
-
-1. **One platform, not one dashboard per school.** A school is configuration.
-2. **A work order is not an alarm.** The technical evaluator in the room will check this.
-3. **A silent sensor is never a zero.** Absence is a state, not a reading.
+Everything below has been walked against the built product. Where a room or a figure is
+named, it is the one the screen will show you at seed 7.
 
 ---
 
 ## Before the room
 
 ```bash
-npm install
-npm run dev
+cp env.example .env          # edit it once; nothing else differs between machines
+docker compose up -d --build
 ```
 
-Open `http://localhost:5173/` and leave it on the estate map.
+Open **http://localhost:8300**. Check three things and nothing else:
 
-- **Press `T` once and look at the projector.** It cycles dark → light → system. Dark is the
-  default because this is a mission-control surface; light exists because the pitch room's
-  projector is not ours. Decide which one survives that projector before anyone is in the
-  room, not during.
-- **Reload before you start.** Work orders you raised in rehearsal and campuses you added
-  are session state. A reload puts the estate back to forty-eight.
-- **The clock starts at 07:00 and runs at sixty times real time.** The status bar says so.
-  That is deliberate: readings arrive while you talk.
-- If you want a rehearsal that matches the pitch exactly, add `?seed=7`. It is the default.
+1. The navigation bar says **Demo · showing**.
+2. Two crests on the island stand well above the rest, ringed and named.
+3. The line along the bottom ends *"…no sensor is installed and no server is involved."*
+
+If the projector is washing the screen out, press **Light theme** now rather than mid-demo.
+Both themes are audited to WCAG AA; neither is a fallback.
+
+**Demo mode needs nothing but the browser.** No API, no database, no network. If the
+container will not start in the room, `npm run dev` and the same demonstration runs. The
+only thing you lose is Live mode, and Live is move 6.
 
 ---
 
-## The seven minutes
-
-### 1 · Where the contract is — 45 seconds
-
-**Screen:** Estate (opens here).
-
-Singapore, raised off the page, with a school crest standing on every campus under
-contract. The list on the right is the same forty-eight by cluster.
-
-**Do:** nothing yet. Let them look at it for three seconds.
-
-**Say:**
-
-> These are your forty-eight campuses, on their real coordinates. South Zone is an
-> administrative cluster, not a compass direction — it runs from Telok Blangah up to Ang
-> Mo Kio and across to Serangoon. Seven superintendent clusters, S1 to S7.
-
-**Then point at the note under the map** and say the boundaries are URA's published
-planning areas and the crests are each school's own, from MOE SchoolFinder. It takes five
-seconds and it buys you the rest of the demo: you have just shown them that you say where
-things come from.
-
-> **Why this screen exists:** the room's instinct about "South Zone" is wrong, and a
-> scatter of dots on an empty field cannot correct it. This can.
-
-### 2 · Into one school — 30 seconds
-
-**Screen:** Estate → Campus Twin.
-
-One crest is in full colour with a heavier ring and its name on the map: **Gan Eng Seng
-School**. The other forty-seven are greyed.
-
-**Do:** hover one greyed crest — the caption under the map reads out the school, its level,
-its address, and *"No authored site plan in this build. Open it from the Portfolio, where
-every campus is live with a generated layout."* Then click **Gan Eng Seng School**.
-
-**Say:**
-
-> Every campus is live. One of them we have drawn on its real building footprint, and that
-> is the one I want to take you into.
-
-**If asked why only one:** answer it straight. Drawing a campus on its real footprint is
-about a day of work per school and no MOE school publishes its floor plans, so what is
-real here is the building outline from OpenStreetMap and what is synthetic is every room
-inside it. The plan says both on its face. Doing forty-eight would be the delivery
-project, not the prototype.
-
-### 3 · The building — 60 seconds
-
-**Screen:** Campus Twin, Block A · Arena ring · Level 1.
-
-The plan is the real footprint of 1 Henderson Road: the arena ring around its courtyard,
-the west wing, the south block with its light-well, the sports hall. North is marked
-because the site is turned to fit the screen. There is a 20-metre scale bar.
-
-**Do:**
-
-1. Read the line under the plan out loud, or at least point at it. *"Building footprint
-   from OpenStreetMap. Synthetic layout inside it."*
-2. Click down the **Blocks and floors** list — Level 2, Level 3, Level 4. The plan pans
-   between floors, it does not resize.
-3. Stop on the one room drawn in red: **Washroom A1-05**, worded `CRITICAL`.
-
-**Say:**
-
-> Hatched rooms are the ones phase one does not reach. We are not hiding them and we are
-> not colouring them as healthy — that is what phase two looks like, in the same drawing.
-
-> **The point to make here:** the word `CRITICAL` is next to the colour on every surface in
-> this product. A projector that flattens red and amber, or a reviewer who is colour-blind,
-> still reads the screen.
-
-### 4 · The reading that crossed a limit — 60 seconds
-
-**Screen:** Campus Twin, room panel on the right.
-
-**Do:** click **Washroom A1-05**. The right panel fills with its six devices.
-
-**Show two rows and nothing else:**
-
-- **The air-quality row.** `38.4 ppm`, and beside it *"warn above 25 ppm · alarm above 35
-  ppm"*. Point at the limits, not at the reading.
-
-  > Those figures are not ours. Twenty-five ppm long-term, thirty-five short-term — the
-  > ACGIH values Singapore's WSH permissible exposure limits follow. A threshold we
-  > invented is a threshold you would be right to challenge.
-
-- **The water-flow row.** `9.4 L/min` against 5. Two sensors, one conclusion.
-
-  > Overnight flow in an empty washroom with the ammonia climbing. That is a running tap
-  > or a failed flush valve, and nobody was in the building to hear it.
-
-**Then, the check the engineer in the room is waiting for.** Press **Acknowledge** on the
-condition. It records who and when — and stays `CRITICAL`.
-
-> Acknowledging says a person has seen it. It does not fix a tap. The alarm clears when the
-> reading comes back inside the limit, and not before.
-
-### 4b · The sensor that stopped — 30 seconds
-
-**This is the one a careful evaluator is really waiting for, and it is at another school.**
-
-**Do:** open the conditions control in the header — it reads *"21 ACTIVE · 21
-UNACKNOWLEDGED · 1 STALE"*. Click the row worded `STALE`:
-
-> **Radin Mas Primary School · Washroom A3-04** — *No report for 6 consecutive intervals —
-> reading unknown, not zero.*
-
-It lands you at that school, in that room. The consumable row reads `STALE`, **6 reports
-missed**, and the three dispensers say `NO REPORT` — no number, no unit, no sparkline.
-
-**Say:**
-
-> A dead battery or a lost radio link does not report an empty dispenser. It reports
-> nothing. Counted in reports missed, not minutes — which is why it still means something
-> on a screen running at sixty times real time. A dashboard that drew this as a flat line
-> at zero would be the most dangerous thing in this room.
-
-**And you have just crossed to a second campus without mentioning it.** Say so:
-
-> That was a different school, and I did not change dashboard. Same platform, same
-> taxonomy, same screen.
-
-Its plan is the generated layout rather than a drawn footprint, which is the honest
-difference between the pilot and the other forty-seven.
-
-### 5 · Turning it into work — 60 seconds
-
-**Screen:** Campus Twin → Dispatch.
-
-**Do:**
-
-1. In the room panel, press **Raise** on the proposed work order. It carries a trade, a
-   parts list and a due time. Confirm it.
-2. Go to **Dispatch**.
-3. Pick the plumbing trade. The stops are there, with **Load before leaving** listing the
-   parts.
-4. Press **Open the room** on a stop — you land back on the twin, at that room.
-
-**Say:**
-
-> An alarm is a threshold crossing, owned by the rule engine, for engineers. A work order
-> is an assignable human task, with a trade, parts, an assignee and a due time. Separate
-> things, separate lifecycles. Close this job and the alarm is still there; the tap is still
-> leaking.
-
-**Close the job in front of them and show the alarm still standing.** That is ten seconds
-and it is the single most convincing thing in the demo for a technical evaluator.
-
-Note the route line under the map says it is straight-line order, **not a road route**.
-Say that before anyone asks.
-
-### 6 · The money, at their rate — 45 seconds
-
-**Screen:** Savings.
-
-**Do:** point at the rate field — it is **empty**, and there is no currency anywhere on
-screen. Type `0.28`. The arithmetic appears with its inputs beside it.
-
-**Say:**
-
-> We have not shipped a tariff. A saving computed from a rate we assumed is the most
-> challengeable number on any bid, and defending it would eat the part of this meeting that
-> should be about the platform. Put your contracted rate in and the arithmetic is done here.
-
-Beside the money it says *"Your rate, applied to simulated readings — not metered
-consumption."* Point at it.
-
-### 7 · The forty-ninth school — 60 seconds
-
-**Screen:** Portfolio.
-
-This is the close. Do not skip it and do not rush it.
-
-**Do:**
-
-1. Go to **Portfolio**. Note the header: *"48 campuses under this FM contract across South
-   Zone."*
-2. Press **Add a campus**.
-3. Ask the room: **"Name a campus on your contract that isn't on this list."** Type what
-   they say.
-4. Read the evidence panel out loud.
-
-**If nobody offers one**, use **Kheng Cheng School** — a real Toa Payoh primary that is
-genuinely not among the forty-eight:
-
-| Field | Value |
-| --- | --- |
-| School name | Kheng Cheng School |
-| Level | Primary |
-| Cluster | S3 — where the roster puts the neighbouring Toa Payoh campus |
-| Street address | 15 Lorong 3 Toa Payoh |
-| Postal code | 319580 |
-| Latitude / longitude | leave both blank |
-
-> **Do not type Gan Eng Seng Primary.** It is already one of the forty-eight, and the form
-> will correctly refuse it as a duplicate. That refusal is a good answer to a different
-> question — it proves the roster is real — but it is not the moment you want here. If you
-> want to show it deliberately, do it *before* the real one and say what it proves.
-
-**Leaving the coordinates blank is the better demo, not a shortcut.** The campus is
-monitored exactly like the others and simply has no pin; the panel says the delivered
-system resolves an address through OneMap and that this build makes no network request.
-Honesty about a limitation, at the moment of the biggest claim, is worth more than a pin.
-
-**What the evidence panel shows**, for Kheng Cheng School, measured:
-
-| Line | Reads |
-| --- | --- |
-| Took | `0.1 s` |
-| Estate generated | 3 blocks · 88 rooms · 43 instrumented devices |
-| A topic it now publishes | `styl/fm/kheng-cheng-school/block-c/c4-03-washroom/sensor/light-presence` |
-| Reached by `styl/fm/+/#` | 43 of 43 topics |
-| Integrations added | **none — the estate subscription already reaches it** |
-
-Read the last two lines out loud. They are the argument.
-
-**Say:**
-
-> That is the whole commercial argument. The topic names the school and the building before
-> it names the sensor type, so the estate subscribes once — `styl/fm/+/#` — and the
-> forty-ninth school is an entry in a roster, not a project. No deployment, no new
-> integration, no developer.
-
-Note the header now reads *"48 campuses under this FM contract … 1 onboarded in this
-session"*. **The two counts are never added together.** Point at that if you want the
-subtlest compliment in the demo: we will not overstate your contract by one school, in the
-one line you can check.
-
-Then go back to **Estate** and show it in the list, greyed, with its initials where a crest
-would be, saying it is live in the Portfolio.
-
-> It is monitored exactly like the other forty-eight. What it does not have is a hand-drawn
-> site plan, and the screen says so rather than pretending.
+## The shape of it
+
+> Today a crew walks every school every morning to find what is wrong.
+> This platform already knows, and it can tell you before they leave the depot.
+
+Six moves. Each one answers the objection the last one raises.
+
+| # | Move | The objection it answers |
+|---|---|---|
+| 1 | The island | *Is this about my estate, or a demo school?* |
+| 2 | Into a school | *Do you actually know my buildings?* |
+| 3 | Into a room | *Or is it a coloured map?* |
+| 4 | The control board | *What about the thing you did not rehearse?* |
+| 5 | Onboard the third school | *What does it cost to add the other forty-six?* |
+| 6 | Demo → Live | *Is any of this a real system?* |
 
 ---
 
-## Questions you will get, and the honest answer
+## Move 1 — the island · 2 minutes
 
-**"Is this live?"**
-No. Every reading is generated in this browser, on a seeded simulation, and every screen
-says so. There is no broker, no database and no login — it runs with the wifi off, which is
-also why it will not fail in this room.
+**Land on the Estate twin tab.** Say nothing for a moment and let them find their own
+schools.
 
-**"Is that really our school?"**
-The name, the address, the postal code, the coordinates and the cluster are real and
-public. The building outline at Gan Eng Seng is OpenStreetMap's. Everything inside the
-outline — the rooms, what they are used for, which ones have sensors — is ours, and the
-plan says so on its face.
+- **48 crests, at their real coordinates, under their real badges.** Point out that South
+  Zone runs from Telok Blangah up to Ang Mo Kio and across to Serangoon — it is an
+  administrative zone, not a compass direction. The map makes that argument for you.
+- **Two stand above the rest.** Gan Eng Seng School and Gan Eng Seng Primary, both cluster
+  S4, both onboarded, each ringed by its worst open severity with the severity word beside
+  it in text.
+- **Forty-six are small and grey.** Say the sentence on the screen out loud: *under
+  contract, not instrumented.* No device exists at any of them and none of them shows a
+  reading, a severity or a count. This is the honesty the rest of the demonstration rests
+  on, and it costs you nothing to say early.
 
-**"Where did the thresholds come from?"**
-Published standards. Ammonia at 25 ppm long-term and 35 ppm short-term, per the ACGIH
-values Singapore's WSH permissible exposure limits follow. Lighting is compared against SS
-531 practice for each space type.
+**The panel on the right is the ranking.** Every onboarded school, ordered by what needs
+attention. It is the same judgement the crests carry, read rather than recomputed — a
+school cannot be red on the map and green in the list.
 
-**"How many sensors per school?"**
-Between forty and eighty, depending on level — a phase-one rollout instruments washrooms,
-corridors, plant rooms and refuse points, which is what drives the morning walk. The
-classroom estate is phase two. That is why most of the plan is hatched.
+> If asked where the map came from: URA Master Plan 2019 through data.gov.sg, crests as
+> published on MOE SchoolFinder. Both are on screen, at the bottom.
 
-**"Are there cameras?"**
-No, anywhere in the model. People counting is doorway thermal or mmWave. It is a school.
-The device row says so on screen.
+---
 
-**"How fast does a reading reach the screen?"**
-Under thirty seconds, and the status bar carries two figures rather than one: how often a
-device reports, and how long after it reports the screen has it. Open the delivery
-disclosure in the status bar and it breaks the path into hops, marking which one is
-measured here and which are budgets.
+## Move 2 — into a school · 3 minutes
 
-**"Can you show us last Tuesday?"**
-Not in this build, and the screen says why. Drag the replay slider on the twin — it holds
-the reports in this browser's memory and states how many. The delivered system replays any
-day at any school from ClickHouse.
+**Click the Gan Eng Seng School crest.**
 
-**"What happens when a sensor dies?"**
-Point back at the `STALE` row. It is counted in missed reports, not elapsed minutes, which
-is why it works at sixty times real time.
+The island falls away and the school rises from its own footprint. Let the camera settle.
+
+- **This is the real building.** The outline is OpenStreetMap's, converted to metres: the
+  arena ring is a ring, with its courtyard cut out of it; the west wing is a wing; the
+  sports hall is where the sports hall is. Somebody who has stood in that car park will
+  recognise it.
+- **Four sections, each coloured by the worst thing inside it**, each labelled with the
+  severity word. The panel lists the same four with their room and device counts: 121 rooms,
+  235 devices.
+- **Say what is generated.** The line at the bottom does it for you: *"Synthetic layout
+  inside it — rooms, their use and their sensors are a representative arrangement, not a
+  drawing of record."* Nobody is being invited to think we surveyed the inside.
+
+**Click Block A · Arena ring.** The four floors separate. Rooms that need attention carry a
+label; the quiet ones do not, because four hundred labels is an unreadable screen.
+
+> The drag here is worth doing: orbit the building. A report lands every ten seconds and the
+> camera does not move — it follows you, not the clock.
+
+---
+
+## Move 3 — into a room · 3 minutes
+
+**Click a washroom** — `Washroom A1-05` is on level one of the arena ring — or pick one off
+the panel.
+
+The room draws with its devices where they would actually be: air at head height, flow at
+the floor, consumables at hand height, lighting at the ceiling. Six devices, because the
+room kinds table says a washroom reports cubicle occupancy, air, flow, consumables, lighting
+and a head count.
+
+**Click a device.** The panel gives you the reading, the limit it is judged against, and
+where that limit comes from. For ammonia that is *25 ppm long-term, 35 ppm short-term, per
+the ACGIH values Singapore's WSH permissible exposure levels follow.*
+
+> **This is the moment to make the point about thresholds.** Every number this platform
+> judges against is traceable to a published standard, and the screen carries the citation.
+> A limit somebody typed into a box is a limit that gets challenged in a room like this one.
+
+**While you are here, say the privacy sentence.** The head count is doorway thermal or
+millimetre-wave. There is no camera anywhere in the sensor model, and the screen says so
+beside the figure. In a school, that objection is the correct one to have, and answering it
+before it is asked is worth a minute.
+
+---
+
+## Move 4 — the control board · 5 minutes · **the one that wins it**
+
+**Press Control board** in the navigation bar.
+
+> This is where a normal demo stops and says "and of course it also does X". Do not say
+> that. Hand them the board.
+
+- **32 scenarios**, derived from the twelve sensor types and the published threshold table
+  rather than written by hand. All eight domains. Every declared sensor state.
+- **Every tile says what it will do before you press it**: the limit it will cross, the
+  severity it expects, how many reports it will take, and where the limit comes from.
+
+**Ask the room to choose one.** That is the whole point of this move — a scripted
+demonstration cannot answer *what happens when my school does something you did not
+rehearse*, and this one can. If nobody bites, fire these three:
+
+1. **Washroom air-quality sensor — nh3 ppm critical**, at the washroom you just opened.
+   Read the tile aloud first. Watch the room turn, the section turn, the crest turn, and the
+   alarm arrive on the Operations tab. Four altitudes, one judgement.
+2. **Stop this device reporting**, at any device. Nothing happens for two reports, then the
+   device says **NOT REPORTING** and shows no number at all — not a zero, not its last value
+   in grey. *A silent sensor is never a zero* is the one failure that would discredit
+   everything else here, and it is a button.
+3. **Asset vibration — vib mms critical**, at `Plant room A1-06`. A pump about to fail, six
+   weeks before it does.
+
+**Then go to Operations.** The alarm is there with its published basis. Acknowledge it —
+and point out that the work board did not move. **Raise a work order** from it, assign it to
+a caretaker, and try to assign it to the wrong one: the platform refuses and says which
+rule refused. *Trade, coverage, shift.*
+
+> If they push on the alarm-versus-work-order distinction, that is a good sign. Acknowledging
+> says somebody has read it. Closing a job says somebody has done it. Neither does the
+> other's work, and `npm run verify` fails the build if they ever start to.
+
+---
+
+## Move 5 — onboard the third school · 3 minutes
+
+**Back to the Estate twin. Click any grey crest** — use **Radin Mas Primary School**,
+1 Bukit Purmei Avenue, cluster S4.
+
+The onboarding sequence opens with the school's identity already filled in from the contract
+roster. Nothing is typed, because the school already exists; what it does not have is a
+package.
+
+**Read the evidence card.** It is computed, not written:
+
+- 6 blocks, 24 levels
+- Geometry check: passed — every room inside its building, no overlaps, no slivers
+- **Code added: 0 lines · Integrations added: 0 · Views changed: 0**
+
+**Press Onboard.** The school appears on the island with 296 devices — and every one of them
+reads **NO REPORT YET**, not zero, because it has not reported yet. The first readings arrive
+on the next interval like everything else.
+
+> **Say the persistence sentence.** In Demo the school lives in this browser tab and a reload
+> returns you to two. Against the API the install is recorded and survives a restart. The
+> screen says both before you press the button.
+
+---
+
+## Move 6 — Demo → Live · 2 minutes
+
+**Press Live** in the navigation bar.
+
+The screen empties and refills. Same tabs, same twin, same rooms, same rules — the estate is
+now being read from the API's store instead of generated in the browser.
+
+- The chip names the host.
+- The source line is **the server's own sentence**, printed verbatim: what is producing the
+  readings, where the rule engine is running, how deep the history goes.
+- The control board is **disabled and says why**: it drives the in-browser generator, and
+  here the readings come from the API's producer.
+- The clock line drops the speed multiplier, because Live runs at real time.
+
+> **This is the architectural claim and it is worth one sentence.** It is not two
+> applications that agree. It is one module — the rule engine, the thresholds, both ledgers,
+> the twin — imported by the browser in one mode and by the API container in the other. A
+> test boots it from both and fails the build if they ever disagree.
+
+---
+
+## The questions you will get, and where the answer is on screen
+
+| Question | Where |
+|---|---|
+| *Is this real data?* | Bottom of every tab, without clicking anything. |
+| *Where does 25 ppm come from?* | On the device row, and on the board tile before you press it. |
+| *What happens when a sensor dies?* | Control board → **Stop this device reporting**. |
+| *Are those real schools?* | Yes. Names, addresses, postal codes, coordinates and crests are real and public. Everything inside a building is generated and labelled. |
+| *Are those real people?* | No. Operations → Caretakers says so on the screen. |
+| *Is there a camera in a toilet?* | No camera anywhere in the model. The head count is doorway thermal or mmWave and the screen states it. |
+| *What does adding a school cost?* | Move 5, in front of them, with the evidence card computed. |
+| *What is it saving?* | Analysis. Energy in kWh first, money only at a tariff you can change on screen, and avoided walking stated as time with its assumption — never as money. |
+| *How fresh is the data?* | Status bar: reporting interval and the demonstration multiplier, stated separately, always. |
+
+---
+
+## What not to do
+
+- **Do not leave it on Live if the API is not up.** The screen will say the source did not
+  answer, which is correct and is not a good look. Check move 6 works before the room fills.
+- **Do not promise the MQTT source.** `SZS_PRODUCER=mqtt` is a documented stub: the seam is
+  named and the adapter is not written. The source sentence on screen says which producer is
+  running, so do not say something it contradicts.
+- **Do not quote the money figure without the tariff.** It is on the screen beside it for a
+  reason, and it is a placeholder until they give you theirs.
+- **Do not run the `local` compose profile on the shared host.** It brings up ClickHouse.
+  That machine runs on the order of fifty containers on fifteen gigabytes. See `DEPLOY.md`.
 
 ---
 
 ## If something goes wrong
 
-| What | Do this |
-| --- | --- |
-| You talked over a fault and it cleared | Press **`r`**. It re-fires the scripted faults without reloading. |
-| The projector has washed the screen out | Press **`T`**. Dark → light → system. |
-| You have scrubbed the replay and lost the live view | Press **Escape**. The band says when you are replaying. |
-| The estate map is somewhere unexpected | The **⌂** button frames the contract; **◌** shows the whole island. |
-| You clicked into the wrong campus | The rail is always there. Estate is the top entry. |
-| Anything looks broken | Reload. Nothing persists, and the URL carries the section, campus and room — you land back where you were. |
-
-**One thing to check before you present and never during:** the disclosure sentence is on
-every screen. If any screen has lost it, do not show that screen. It is the only property
-here whose absence could not be explained away afterwards.
+| Symptom | What it is | What to do |
+|---|---|---|
+| The twin is lists, not a scene | The machine refuses WebGL | Nothing. Every altitude, section and device is still reachable, and the screen says why. |
+| A tab shows "did not open" | One view threw | Use the other three; they are unaffected. |
+| The chip says **stream stopped** | Live lost the API | Switch to Demo. Nothing on the screen was claiming to be current — that is what the sentence is for. |
+| Everything is green and dull | Nothing is wrong at either school | That is an ordinary morning. Use the control board; that is what it is for. |
 
 ---
 
-## Cheat sheet
-
-```
-Estate     → say where the contract is. URA boundaries, MOE crests. 45s
-Twin       → click Gan Eng Seng. Real footprint, synthetic rooms.    90s
-Room       → Washroom A1-05. 38.4 ppm vs 35, 9.4 L/min vs 5.        60s
-            Acknowledge → it does NOT clear.
-Header     → conditions → the STALE row → Radin Mas Primary,        30s
-            Washroom A3-04. 6 reports missed. No number.
-Dispatch   → Raise → trade → parts → Open the room.                  60s
-            Close the job → the alarm is still there.
-Savings    → rate field is empty. Type 0.28.                         45s
-Portfolio  → Add a campus → a school NOT in the 48.                   60s
-            Fallback: Kheng Cheng School / Primary / S3 /
-                      15 Lorong 3 Toa Payoh / 319580, no coordinates.
-            Integrations added: none. styl/fm/+/#
-
-Keys:  T theme   r re-fire   ← → replay   Esc live
-URL:   ?section= ?campus= ?room= ?seed= ?speed= ?interval= ?paused=1
-```
-
-**The last thing you say should be the first thing you said.** The walk can stop. Everything
-in between was the evidence.
+*Seed 7. Every figure above reproduces exactly on a fresh boot; `npm run verify` proves it
+over 200 reports.*

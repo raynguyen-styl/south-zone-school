@@ -19,10 +19,11 @@
  * @module ui/onboarding
  */
 
-import { planIdFor } from '../data/roster.js';
+import { campusById, campusForPlan, planIdFor } from '../data/roster.js';
 import { isAuthored, isInstalled, packageFor } from '../data/packages/index.js';
 import { roomKind } from '../data/registry.js';
 import { siteProblems } from '../platform/plan/site.js';
+import { refusalSentence, validatePackage } from '../platform/package/schema.js';
 
 /**
  * Mounts the onboarding sequence.
@@ -116,23 +117,35 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
   }
 
   const pkg = packageFor(planId);
-  const problems = siteProblems(pkg, { roomKind });
+
+  // **THE SHARED VALIDATOR, NOT A SECOND OPINION.** The API runs this same function
+  // before it installs anything, so a package this screen accepts cannot be refused by
+  // the server — which is the failure that would surface at the climax of the
+  // demonstration and nowhere earlier.
+  const verdict = validatePackage(pkg, {
+    campusId: campus.id, campusById, campusForPlan, roomKind, siteProblems,
+  });
+  const problems = verdict.problems.map((x) => `${x.where}: ${x.what}`);
 
   // --- the evidence, computed ---------------------------------------------------------
+  // **COMPUTED BY THE VALIDATOR, NEVER TYPED HERE.** A typed zero beside "code added"
+  // would be an assertion; a zero the validator returned after checking the package is a
+  // demonstration. Definition of Done criterion 2 lives on these three lines.
+  const card = verdict.summary;
   const evidence = doc.createElement('dl');
   evidence.className = 'onboard__evidence';
-  const blocks = pkg.blocks.length;
-  const levels = pkg.blocks.reduce((n, b) => n + b.floors, 0);
   for (const [term, value] of [
     ['Package', pkg.id],
     ['Footprint', pkg.source],
-    ['Structure', `${blocks} blocks, ${levels} levels`],
-    ['Geometry check', problems.length === 0
+    ['Structure', card
+      ? `${card.blocks} blocks, ${card.levels} levels, ${card.outlines} outlines`
+      : `${pkg.blocks.length} blocks`],
+    ['Geometry check', verdict.ok
       ? 'passed — every room inside its building, no overlaps, no slivers'
       : `${problems.length} problems, listed below`],
-    ['Code added', '0 lines'],
-    ['Integrations added', '0'],
-    ['Views changed', '0'],
+    ['Code added', card ? `${card.linesOfCodeAdded} lines` : '—'],
+    ['Integrations added', card ? String(card.integrationsAdded) : '—'],
+    ['Views changed', card ? String(card.viewsChanged) : '—'],
   ]) {
     const dt = doc.createElement('dt');
     dt.textContent = term;
@@ -161,8 +174,7 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
     verdictBox.appendChild(refusal(
       doc,
       'This package does not validate',
-      'It is refused rather than installed. Onboarding it would produce a floor plan with '
-      + 'rooms outside the building.',
+      refusalSentence(verdict),
     ));
     verdictBox.appendChild(list);
     return root;

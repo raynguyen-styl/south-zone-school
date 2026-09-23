@@ -1,18 +1,32 @@
 # Deploying south-zone-schools
 
-A static bundle in one nginx container. No backend, no database, no broker, no identity
-provider, nothing sensitive to configure. The whole of `dist/` is about 172 KB.
+**Two containers on the shared host, and a third that must never run there.** A static
+bundle behind nginx, and a small Node API beside it. No broker, no identity provider.
 
 | | |
 |---|---|
 | Host | the shared IoT UAT VM, `ec2-user@<vm-ip>` |
 | Host port | **8300** — from Build Brief §5, **not yet measured on the host**. See *Port allocation*. |
-| Container port | 8080 |
-| Container name | `szs-facilities-web` |
+| Containers | `szs-facilities-web` (nginx, 8080) and `szs-facilities-api` (node, 8401) |
+| Published to the host | **the web container only.** The API is reachable through nginx's `/api/` proxy, on the compose network, and from nowhere else. |
 | Repo path on host | `/data/south-zone-schools` |
 | Shared reverse proxy | **no change required** — see *Routing* |
-| TLS | terminated at the load balancer. The container serves plain HTTP. |
+| TLS | terminated at the load balancer. The containers serve plain HTTP. |
 | Public hostname | **open question** — see *Routing* |
+
+> ### The `local` compose profile must never run on this host
+>
+> It brings up ClickHouse, which wants a gigabyte and a persistent volume. That machine runs
+> on the order of **fifty containers on fifteen gigabytes**, and a column store serving one
+> demonstration is not a reasonable thing to put on it.
+>
+> **`COMPOSE_PROFILES` must be empty in the host's `.env`**, and the deploy commands below
+> pass no `--profile`. With no store configured the API runs an in-memory window and the
+> screen states that depth honestly rather than implying a database — which is the intended
+> production configuration, not a degraded one.
+>
+> `docker compose ps` on the host should show **two** services. If it shows `clickhouse`,
+> somebody copied a developer's `.env`; stop it and fix the file.
 
 > **Never memorise the VM address.** The host takes a new public IP when it restarts. Get
 > today's address from whoever owns the environment; do not paste one from an old runbook.
@@ -29,8 +43,18 @@ worst place to discover a problem.
 
 ```bash
 npm ci --dry-run   # lockfile drift fails HERE rather than inside the image build
-npm run verify     # 12 gates, 297 unit tests
-npm run smoke      # builds, then drives dist/ in a real browser — 174 checks
+npm run verify     # 18 gates, then the test suite
+npm run build && npm run smoke   # drives the BUILT bundle in a real browser
+```
+
+Better still, bring the whole thing up locally first and walk it. `npm run verify` passing
+is necessary and is not sufficient — three of the defects fixed during the last rebuild were
+invisible to every gate and obvious within ten seconds of opening the page.
+
+```bash
+cp env.example .env
+COMPOSE_PROFILES=local docker compose up -d --build
+SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke
 ```
 
 `npm ci --dry-run` is not optional politeness. The `Dockerfile` uses `npm ci`, which is
@@ -333,19 +357,64 @@ whatever the name turns out to be.
 
 ## Configuration
 
-**There is exactly one variable, and that is not an accident.** No `.env` file is required
-and none should be added.
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `SZS_HTTP_PORT` | `8300` | Host port. Override inline if the survey shows it taken. |
+**`.env` is the only file that differs between a laptop and this host**, which is the point:
+what you tested is what you shipped. Copy `env.example`, edit it, and never add a second
+compose file or an override.
 
 ```bash
-SZS_HTTP_PORT=8301 docker compose up -d --no-deps
+cp env.example .env
+docker compose up -d --build
 ```
 
-There are npm aliases for the container commands, so the same words work on a laptop and
-on the host:
+The variables that matter on this host:
+
+| Variable | On this host | Why |
+|---|---|---|
+| `COMPOSE_PROFILES` | **empty** | See the warning at the top. Anything else brings up ClickHouse. |
+| `SZS_HTTP_PORT` | `8300` | Override if the survey shows it taken. |
+| `SZS_PUBLIC_NAME` | the public hostname | It is printed on screen in the source sentence, so it should be a name somebody in the room would recognise. |
+| `SZS_CLICKHOUSE_URL` | **empty** | No store here. The API runs an in-memory window and says so. |
+| `SZS_WRITE_TOKEN` | **see below** | Empty means every write route fails closed. |
+| `SZS_DISABLE_WRITES` | `1` when parked | The kill switch, for a demonstration left somewhere public between meetings. |
+
+### The write door
+
+The API's command routes — acknowledge, assign, onboard, silence a device — are protected by
+an **origin allow-list and a shared token**, both read from the API container's runtime
+environment, plus a kill switch.
+
+**That is an envelope, not authentication, and this runbook says so in those words.** It
+keeps a passer-by from firing a scenario at a demonstration. It is not a security control
+anybody should rely on, there is no login in this build, and the write routes should not be
+publicly reachable without one.
+
+**With `SZS_WRITE_TOKEN` empty, every write route fails closed** and the screen states that
+it is read-only. That is the correct state for a deployment nobody should be able to change
+from a browser, and it is the default in `env.example`.
+
+> **Open question for whoever owns the environment:** whether these routes may be publicly
+> reachable on this shared host at all. Until that is answered, deploy with the token empty.
+
+Generate one, if the answer is yes and somebody needs to drive the demonstration:
+
+```bash
+openssl rand -hex 32
+```
+
+Put it in the host's `.env` only. It is never in an image layer, never in the browser
+bundle, and never in anything `/api/config` serves.
+
+### No build arguments, and the list is closed at zero
+
+A value passed into a browser bundle at build time is compiled into the shipped JavaScript
+and readable by anyone who opens the page — sibling demos in this estate pass broker and
+administrator credentials that way, which means those values are not secrets once built.
+
+`qa/no-build-args.mjs` fails the build on an `ARG` in either Dockerfile or an `args:` in the
+compose file. Configuration reaches the API from its runtime environment and reaches the
+browser from the API, at runtime, which is the only direction it is allowed to travel.
+
+### Convenience aliases
 
 ```bash
 npm run docker:up        # build and start
@@ -355,16 +424,8 @@ npm run docker:rebuild   # force a clean rebuild
 ```
 
 They are a convenience, not the contract — `docker compose up -d --no-deps` on the shared
-host is still the form to use there, because `--no-deps` keeps the operation to this one
-service on a box running fifty containers.
-
-**The image takes no build arguments, and the list is closed at zero.** A value passed into
-a browser bundle is compiled into the shipped JavaScript and readable by anyone who opens
-the page — sibling demos in this estate pass broker and administrator credentials that way,
-which means those values are not secrets once built. This prototype has no broker, no
-identity provider and no history API, so it has nothing to configure that could be
-sensitive. If that ever changes, the credential belongs in a server-side container holding
-it as runtime environment, not in this image.
+host is still the form to use there, because `--no-deps` keeps the operation to this
+project on a box running fifty containers.
 
 ---
 
@@ -409,15 +470,23 @@ megabytes for nothing on a host where build cost is the real cost.
 
 ## What this costs the shared platform
 
-Effectively nothing at runtime. Comparable static demos on this host sit at **0.00 % CPU
-and 4–40 MiB** of memory, and the container carries a 256 MiB limit so that a fault here
-cannot affect the other demos on a machine running fifty of them on fifteen gigabytes.
+**More than the last version of this service, and the figures are estimates until somebody
+measures them.**
 
-This service opens no broker session, makes no twin or time-series request, needs no
-identity client, joins no shared network and adds no proxy route.
+| Container | Limit | Expected | Why |
+|---|---|---|---|
+| `szs-facilities-web` | 256 MiB | 4–40 MiB | nginx serving a static bundle. Comparable demos on this host sit at 0.00 % CPU. |
+| `szs-facilities-api` | 512 MiB | **not measured** | It holds two schools' registries and a rolling window of readings in memory, and ticks once every ten minutes. |
+| `szs-clickhouse` | 2 GiB | — | **Does not run here.** See the warning at the top. |
 
-**The cost is the build, not the runtime.** See the warning above about building while the
-host is busy.
+The API opens no broker session, needs no identity client, joins no shared network and adds
+no proxy route. With no store configured it makes no outbound connection at all.
 
-Record `docker stats --no-stream szs-facilities-web` after the first deploy, so the next
-demo on that host knows what this one actually costs rather than what a sibling cost.
+**The cost is the build, not the runtime.** Two images now rather than one.
+
+Record both after the first deploy, so the next demo on that host knows what this one
+actually costs rather than what a sibling cost:
+
+```bash
+docker stats --no-stream szs-facilities-web szs-facilities-api
+```

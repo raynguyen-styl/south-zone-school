@@ -251,6 +251,11 @@ export function mountOperations(host, {
       const registry = store.registryOf(campusId);
       for (const v of registry.visits ?? []) visits.push(v);
     }
+    // Which visits have already become jobs, so the calendar can say so and can stop
+    // offering to move them.
+    const raisedVisits = new Set(
+      store.workOrders().map((w) => w.visitId).filter(Boolean),
+    );
 
     if (visits.length === 0) {
       // THE CALENDAR IS NOT PADDED TO LOOK BUSY. A reader checks a calendar by scanning for
@@ -279,6 +284,7 @@ export function mountOperations(host, {
         const list = doc.createElement('ul');
         list.className = 'week__list';
         for (const v of week.visits) {
+          const raised = raisedVisits.has(v.id);
           const item = doc.createElement('li');
           item.className = 'week__item';
           item.append(
@@ -288,9 +294,37 @@ export function mountOperations(host, {
             span(doc, 'week__trade', tradeLabel(v.trade)),
             // PLANNED OR RAISED FROM A CONDITION, AS A WORD. Not a colour: the contractor's
             // own contract is measured on the reactive-versus-planned split.
-            span(doc, 'week__origin', 'Planned'),
-            span(doc, 'week__basis', v.basis),
+            span(doc, 'week__origin', raised ? 'Planned · raised' : 'Planned'),
           );
+
+          // **A VISIT THAT HAS NOT FALLEN DUE CAN BE MOVED; ONE THAT HAS, CANNOT.** Once a
+          // visit has raised a work order the job is the thing that exists, and quietly
+          // moving the visit under it would leave the board holding a job whose scheduled
+          // date no longer says anything true. The platform refuses it either way; the
+          // control is not offered rather than offered and then refused.
+          if (!raised) {
+            const move = doc.createElement('label');
+            move.className = 'week__move';
+            move.textContent = 'Move to';
+            const picker = doc.createElement('input');
+            picker.type = 'date';
+            picker.className = 'week__date-input';
+            picker.value = new Date(v.dueAt).toISOString().slice(0, 10);
+            picker.addEventListener('change', async () => {
+              const toMs = Date.parse(`${picker.value}T00:00:00`);
+              if (!Number.isFinite(toMs)) return;
+              const verdict = await send('moveVisit', {
+                campusId: v.campusId, id: v.id, toMs,
+              });
+              refusal.textContent = verdict?.ok ? '' : (verdict?.sentence ?? 'refused');
+            });
+            move.appendChild(picker);
+            const refusal = doc.createElement('span');
+            refusal.className = 'jobList__refusal';
+            item.append(move, refusal);
+          }
+
+          item.appendChild(span(doc, 'week__basis', v.basis));
           list.appendChild(item);
         }
         box.appendChild(list);

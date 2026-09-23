@@ -20,7 +20,10 @@ import {
 } from '../../data/taxonomy.js';
 import { createPlatform } from '../../platform/platform.js';
 import { installedPlans, installPlan, isInstalled, packageFor } from '../../data/packages/index.js';
-import { campusForPlan, planIdFor } from '../../data/roster.js';
+import { campusById, campusForPlan, planIdFor } from '../../data/roster.js';
+import { roomKind } from '../../data/registry.js';
+import { siteProblems } from '../../platform/plan/site.js';
+import { refusalSentence, validatePackage } from '../../platform/package/schema.js';
 import { sourceSentence } from '../source.js';
 import { MODE, modeChoice } from './modes.js';
 
@@ -245,9 +248,16 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
         if (isInstalled(planId)) {
           return { ok: false, sentence: 'That school is already onboarded.' };
         }
+        const pkg = packageFor(planId);
+        const checked = validatePackage(pkg, {
+          campusId: cmd.args.campusId, campusById, campusForPlan, roomKind, siteProblems,
+        });
+        if (!checked.ok) {
+          return { ok: false, sentence: refusalSentence(checked), problems: checked.problems };
+        }
         installPlan(planId);
         const verdict = platform.apply({
-          ...cmd, args: { campusId: cmd.args.campusId, pkg: packageFor(planId) },
+          ...cmd, args: { campusId: cmd.args.campusId, pkg },
         });
         if (verdict.ok) verdict.registry = describeSchool(cmd.args.campusId);
         return verdict;

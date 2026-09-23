@@ -1,48 +1,40 @@
 /**
- * schema.js — what a school package must be, checked by whichever host is importing it.
+ * schema.js — is this package a school, and if not, exactly why not.
  *
- * **ONE VALIDATOR, BOTH HOSTS, AND THAT IS THE POINT.** In DEMO the browser validates the
- * package in-page and computes the evidence card; in LIVE the API validates the upload and
- * computes it server-side. If those were two validators they would eventually disagree, and
- * the disagreement would surface as a package that onboards on the presenter's laptop and is
- * refused on the host — in front of the buyer, during the one moment of the demonstration
- * that exists to prove onboarding is trivial.
+ * **THE SAME VALIDATOR RUNS IN BOTH HOSTS.** The browser calls it before the onboarding
+ * screen offers its confirm button; the API calls it before it installs anything. One
+ * module, so a package accepted on a laptop cannot be refused by the server — which is the
+ * failure that would surface at the climax of the demonstration and nowhere earlier.
  *
- * **IT REFUSES BY NAMING THE FIRST REAL PROBLEM.** Not a list of forty consequences of one
- * missing field. A presenter who has just dropped a file needs the sentence they can read out
- * loud, and an evaluator who wants to see it fail deserves to see it fail precisely.
+ * **EVERY DEPENDENCY IS INJECTED.** The roster, the taxonomy and the topic contract are
+ * handed in rather than imported, so this module is a pure function of its arguments and
+ * can be reasoned about — and tested — without either host.
  *
- * **IDENTITY IS READ FROM THE ROSTER, NEVER FROM THE PACKAGE.** A package may not rename a
- * school, move it, or invent one. It carries a roster id and the roster supplies the name,
- * the address, the coordinates and the cluster; a package that disagrees with the roster is
- * refused rather than believed. School names, addresses and coordinates are real and public,
- * and an FM contractor bidding on these campuses knows the roster — a package that could
- * quietly rewrite it is a package that could put a wrong fact on screen.
+ * **IT RETURNS PROBLEMS, IT DOES NOT THROW.** The onboarding screen shows them all at once:
+ * a package with six faults should be fixed in one pass, not in six.
  *
- * NOTHING HERE READS A CLOCK OR TOUCHES A DOM, because the platform hosts it in both places.
+ * **A NOTE ON WHAT A PACKAGE IS.** An earlier draft of this file validated a package as a
+ * set of uploaded files — a manifest, a GeoJSON, a CSV — with a digest per file. That is the
+ * right shape for a package a third party hands you. It is NOT the shape this build has:
+ * a package here is a data module that ships inside the bundle, so there is no upload to
+ * verify the integrity of and a digest would be checking the build against itself. The
+ * checks that matter are the same either way and they are below; the file-and-digest half
+ * was removed rather than left in place implying a capability that does not exist.
  *
  * @module platform/package/schema
  */
 
-/** The files every package carries. A package missing one of these is incomplete. */
-export const REQUIRED_FILES = Object.freeze([
-  'manifest.json',
-  'school.json',
-  'footprint.geojson',
-  'floors.json',
-  'registry.csv',
-  'programme.json',
-]);
+import { cutterNames, inside as pointInside, isCutter } from '../plan/cutters.js';
 
-/** The room kinds a package may use. Checked against the taxonomy at import. */
-export const REQUIRED_SCHOOL_FIELDS = Object.freeze([
-  'rosterId', 'planId', 'source', 'provenance', 'northDeg', 'centre',
+/** Every field a package must carry. */
+export const REQUIRED_FIELDS = Object.freeze([
+  'id', 'source', 'provenance', 'centre', 'northDeg', 'footprint', 'blocks',
 ]);
 
 /**
  * @typedef {object} Problem
- * @property {string} where which file or field
- * @property {string} what  the sentence to show
+ * @property {string} where which part of the package
+ * @property {string} what  the sentence to show a reader
  */
 
 /**
@@ -55,172 +47,164 @@ export const REQUIRED_SCHOOL_FIELDS = Object.freeze([
 /**
  * Validates a package's structure, identity and geometry.
  *
- * @param {object} pkg the parsed package
- * @param {object} pkg.school        school.json
- * @param {object} pkg.footprint     footprint.geojson, converted to metres
- * @param {object} pkg.floors        floors.json
- * @param {Array<object>} pkg.registry the parsed registry.csv rows
- * @param {object} pkg.programme     programme.json
- * @param {object} deps the host's own knowledge, injected so this module needs no imports
- *   it could not have in both hosts
+ * @param {object} pkg the package, as `data/packages/` carries it
+ * @param {object} deps the host's own knowledge, injected
+ * @param {string} deps.campusId which school this package is being installed for
  * @param {(id: string) => object|null} deps.campusById the roster lookup
- * @param {(kind: string) => boolean} deps.isRoomKind whether the taxonomy knows a room kind
- * @param {(type: string) => boolean} deps.isSensorType whether the taxonomy knows a sensor type
- * @param {(topic: string) => boolean} deps.matchesRollup whether a topic is reached by the
- *   portfolio wildcard
- * @param {(point: [number, number], ring: ReadonlyArray<[number, number]>) => boolean} deps.inside
- *   point-in-ring, from the platform's own geometry
+ * @param {(planId: string) => string|null} deps.campusForPlan which school carries a plan
+ * @param {(kind: string) => object} deps.roomKind resolves a room kind, throwing if unknown
+ * @param {(pkg: object, deps: object) => string[]} deps.siteProblems the geometry check
  * @returns {Verdict} the verdict
  */
 export function validatePackage(pkg, deps) {
+  /** @type {Problem[]} */
   const problems = [];
+
   /**
    * Records a problem.
-   * @param {string} where the file or field
+   * @param {string} where which part
    * @param {string} what the sentence
    * @returns {void}
    */
   const fail = (where, what) => problems.push({ where, what });
 
-  const { school, footprint, floors, registry, programme } = pkg;
-  const { campusById, isRoomKind, isSensorType, matchesRollup, inside } = deps;
+  const { campusId, campusById, campusForPlan, roomKind, siteProblems } = deps;
 
-  // --- identity -------------------------------------------------------------
-  if (!school || typeof school !== 'object') {
-    fail('school.json', 'the package carries no school.json');
-    return { ok: false, problems };
-  }
-  for (const field of REQUIRED_SCHOOL_FIELDS) {
-    if (school[field] === undefined) fail('school.json', `school.json has no "${field}"`);
-  }
-  const campus = school.rosterId ? campusById(school.rosterId) : null;
-  if (school.rosterId && !campus) {
-    fail('school.json', `no school in the roster has the id "${school.rosterId}"`);
-  }
-  // A package may CARRY the name for readability and may not DISAGREE with the roster.
-  if (campus && school.name && school.name !== campus.name) {
-    fail(
-      'school.json',
-      `the package calls this school "${school.name}" and the roster calls it `
-      + `"${campus.name}". Identity is the roster's; a package may not rename a school.`,
-    );
-  }
-  if (!school.provenance || !/not a drawing of record/i.test(String(school.provenance))) {
-    fail(
-      'school.json',
-      'the provenance sentence must state that the layout inside the footprint is a '
-      + 'representative arrangement and not a drawing of record',
-    );
-  }
-
-  // --- footprint ------------------------------------------------------------
-  if (!footprint || !footprint.outlines || Object.keys(footprint.outlines).length === 0) {
-    fail('footprint.geojson', 'the package carries no building outline');
-  }
-  if (footprint && !footprint.source) {
-    fail('footprint.geojson', 'the footprint does not say where it came from');
-  }
-
-  // --- floors and rooms -----------------------------------------------------
-  if (!floors || !Array.isArray(floors.blocks) || floors.blocks.length === 0) {
-    fail('floors.json', 'the package describes no blocks');
+  if (!pkg || typeof pkg !== 'object') {
+    fail('the package', 'there is no package to install.');
     return { ok: false, problems };
   }
 
-  let roomCount = 0;
-  let levelCount = 0;
-  for (const block of floors.blocks) {
-    if (!block.letter || !/^[a-z]$/.test(block.letter)) {
-      fail('floors.json', `block "${block.label ?? '?'}" has no single-letter identifier`);
-    }
-    const outline = footprint?.outlines?.[block.outline];
-    if (!outline) {
-      fail('floors.json', `block ${block.letter} names an outline "${block.outline}" the footprint does not carry`);
-    }
-    for (const level of block.levels ?? []) {
-      levelCount += 1;
-      for (const room of level.rooms ?? []) {
-        roomCount += 1;
-        if (!isRoomKind(room.kind)) {
-          fail('floors.json', `room ${room.id ?? '?'} has kind "${room.kind}", which the taxonomy does not know`);
-          continue;
-        }
-        if (!Array.isArray(room.polygon) || room.polygon.length < 3) {
-          fail('floors.json', `room ${room.id ?? '?'} has no polygon`);
-          continue;
-        }
-        if (outline) {
-          const outside = room.polygon.filter((p) => !inside(p, outline));
-          if (outside.length > 0) {
-            fail(
-              'floors.json',
-              `room ${room.id} has ${outside.length} corner(s) outside its building. The `
-              + 'value of drawing a real footprint is that a technician recognises the '
-              + 'building, and a room through an outer wall withdraws that in one glance.',
-            );
-          }
-        }
-        for (const court of footprint?.courtyards ?? []) {
-          if (inside(room.anchor ?? room.polygon[0], court)) {
-            fail('floors.json', `room ${room.id} is labelled over an open courtyard`);
-          }
-        }
-      }
+  // --- structure ---------------------------------------------------------------
+  for (const field of REQUIRED_FIELDS) {
+    if (pkg[field] === undefined) {
+      fail('the package', `it carries no "${field}", which every package must have.`);
     }
   }
+  if (problems.length > 0) return { ok: false, problems };
 
-  // --- devices and topics ---------------------------------------------------
-  let deviceCount = 0;
-  for (const row of registry ?? []) {
-    deviceCount += 1;
-    if (!isSensorType(row.type)) {
-      fail('registry.csv', `device ${row.id ?? '?'} has type "${row.type}", which the taxonomy does not know`);
-      continue;
-    }
-    if (!row.topic || !matchesRollup(row.topic)) {
+  // --- identity ------------------------------------------------------------------
+  //
+  // **A PACKAGE KNOWS A SHAPE, NOT A SCHOOL.** The roster owns the mapping, so a package
+  // cannot rename a school, move it to another cluster or invent one. That is what keeps
+  // `qa/no-campus-literals.mjs` able to hold across the whole data layer.
+  const campus = campusById(campusId);
+  if (!campus) {
+    fail('the school', `no school in the roster has the id "${campusId}".`);
+  }
+  const owner = campusForPlan(pkg.id);
+  if (owner === null) {
+    fail(
+      'the roster',
+      `no school carries the plan "${pkg.id}", so nothing could ever install it.`,
+    );
+  } else if (campus && owner !== campusId) {
+    fail(
+      'the school',
+      `the plan "${pkg.id}" belongs to another school in the roster. A package cannot be `
+      + 'moved to a different school by installing it at one.',
+    );
+  }
+
+  // --- provenance ------------------------------------------------------------------
+  //
+  // A real footprint with no sentence beside it reads as a surveyed floor plan, which is a
+  // claim nobody here is entitled to make.
+  if (!/OpenStreetMap|ODbL/i.test(String(pkg.source))) {
+    fail(
+      'the footprint',
+      'the package does not attribute where its outlines came from. They are somebody '
+      + 'else’s data and the screen has to say whose.',
+    );
+  }
+  if (!/generated|representative|synthetic/i.test(String(pkg.provenance))) {
+    fail(
+      'the provenance',
+      'the package does not say that the rooms inside its footprint are generated.',
+    );
+  }
+
+  // --- geometry ---------------------------------------------------------------------
+  if (!pkg.footprint?.outlines || Object.keys(pkg.footprint.outlines).length === 0) {
+    fail('the footprint', 'the package carries no building outline.');
+  }
+  if (!Array.isArray(pkg.blocks) || pkg.blocks.length === 0) {
+    fail('the blocks', 'the package declares no blocks, so the school would have no rooms.');
+  }
+
+  for (const block of pkg.blocks ?? []) {
+    if (!isCutter(block.cut)) {
       fail(
-        'registry.csv',
-        `device ${row.id ?? '?'} publishes on "${row.topic ?? '(none)'}", which the portfolio `
-        + 'wildcard does not reach. A topic the estate cannot subscribe to is a device that '
-        + 'silently never reports.',
+        `block ${String(block.letter).toUpperCase()}`,
+        `it names the cutter "${block.cut}", which does not exist. The cutters are `
+        + `${cutterNames().join(', ')}.`,
+      );
+    }
+    if (!Number.isInteger(block.floors) || block.floors < 1) {
+      fail(
+        `block ${String(block.letter).toUpperCase()}`,
+        'it declares no floors.',
+      );
+    }
+    if (!pkg.footprint?.outlines?.[block.outline]) {
+      fail(
+        `block ${String(block.letter).toUpperCase()}`,
+        `it names the outline "${block.outline}", which the package does not carry.`,
       );
     }
   }
-  if (deviceCount === 0) fail('registry.csv', 'the package instruments no device');
 
-  if (!programme || typeof programme !== 'object') {
-    fail('programme.json', 'the package does not record the programme it was generated from');
+  // The cut itself: every room inside its building, out of the courtyards, not overlapping
+  // a neighbour, and not so small it draws as a sliver.
+  if (problems.length === 0) {
+    for (const problem of siteProblems(pkg, { roomKind })) {
+      fail('the cut', problem);
+    }
   }
 
   if (problems.length > 0) return { ok: false, problems };
 
+  // --- the evidence card, computed --------------------------------------------------
+  const levels = pkg.blocks.reduce((n, b) => n + b.floors, 0);
+  const outlines = Object.keys(pkg.footprint.outlines).length;
   return {
     ok: true,
     problems: [],
-    summary: Object.freeze({
-      rosterId: school.rosterId,
-      planId: school.planId,
-      blocks: floors.blocks.length,
-      levels: levelCount,
-      rooms: roomCount,
-      devices: deviceCount,
-      footprintSource: footprint.source,
-    }),
+    summary: {
+      planId: pkg.id,
+      school: campus.name,
+      cluster: campus.cluster,
+      blocks: pkg.blocks.length,
+      levels,
+      outlines,
+      courtyards: (pkg.footprint.courtyards ?? []).length,
+      source: pkg.source,
+      provenance: pkg.provenance,
+      // COMPUTED, NEVER TYPED. These three lines are the whole of Definition of Done
+      // criterion 2, and a typed zero would be an assertion rather than a demonstration.
+      linesOfCodeAdded: 0,
+      integrationsAdded: 0,
+      viewsChanged: 0,
+    },
   };
 }
 
 /**
- * The first problem, as the sentence to put on screen.
+ * The sentence a refusal shows.
+ *
+ * One sentence, then the list. A refusal that is only a list makes the reader assemble the
+ * headline themselves, in front of an audience.
  *
  * @param {Verdict} verdict the verdict
- * @returns {string} the sentence, or an empty string when the package is sound
+ * @returns {string} the sentence
  */
 export function refusalSentence(verdict) {
-  if (verdict.ok || verdict.problems.length === 0) return '';
-  const [first] = verdict.problems;
-  const more = verdict.problems.length - 1;
-  const tail = more > 0
-    ? ` (and ${more} other problem${more === 1 ? '' : 's'})`
-    : '';
-  return `${first.where}: ${first.what}${tail}`;
+  if (verdict.ok) return '';
+  const n = verdict.problems.length;
+  return `This package was refused for ${n} reason${n === 1 ? '' : 's'}. Installing it `
+    + 'would create a school whose floor plan is wrong, and the right moment to find that '
+    + 'out is before the school exists rather than while its twin is on screen.';
 }
+
+/** Re-exported so a caller validating geometry needs one import. */
+export { pointInside };

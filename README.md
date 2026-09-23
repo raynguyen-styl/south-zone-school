@@ -1,7 +1,7 @@
 # south-zone-schools
 
-A **pre-award demonstration prototype** of a smart facilities management platform for the
-Ministry of Education's South Zone school cluster in Singapore.
+A **pre-award demonstration platform** for smart facilities management across the Ministry
+of Education's South Zone school cluster in Singapore.
 
 WI-037 / ENG-020.
 
@@ -10,109 +10,121 @@ WI-037 / ENG-020.
 ## What this is, and what it is not
 
 **It is not a deployment.** No sensor is installed anywhere. Every reading on every screen
-is generated in the browser, on a seeded simulation, and the interface says so on the
-screen where the number appears.
+is produced by the platform's own model, and the screen says so where the number appears.
 
-**It is an argument about a design.** An FM contractor has won the contract to manage
-40–50 MOE South Zone campuses. Today their crews walk every school every morning to find
-burnt lamps and choked toilets. This prototype exists to show that the walk can stop: that
-overnight faults can be detected, converted into assignable work orders, and handed to a
-technician at 06:00 as a van manifest and a route.
+**It is an argument about a design.** An FM contractor has won the contract to manage 40–50
+MOE South Zone campuses. Today their crews walk every school every morning to find burnt
+lamps and choked toilets. This exists to show that the walk can stop.
 
 **What is real, and what is not.** School names, addresses, postal codes, coordinates,
-education levels and MOE cluster assignments are real and public. Everything else about a
-campus — its blocks, rooms, devices, readings, alarms and work orders — is synthetic.
+education levels, MOE cluster assignments and crests are real and public. Building
+footprints are OpenStreetMap's and are attributed on screen. Everything inside a footprint —
+rooms, their use, their sensors, every reading — is generated and is labelled as such. The
+caretakers are invented and the screen that lists them says so.
 
-## The three levels
+## The shape of it
 
-1. **Portfolio** — every campus on one map of Singapore, ranked by what needs attention.
-2. **Campus twin** — a live floor plan of one school, coloured by operational domain.
-3. **Morning dispatch** — the overnight faults across the whole zone, resolved into the
-   parts to pack and the route to drive.
+**Two schools onboarded, a third packaged and ready to onboard on stage, and two modes of
+operation that are the same system underneath.**
 
-The demonstration opens one step before all three, on **Estate**: the island in relief
-with every campus under contract standing on it under its own school crest. It answers
-where the contract is, which is the question that comes before what is wrong with it.
-Singapore's planning-area boundaries are URA's, via data.gov.sg; the crests are each
-school's own, via MOE SchoolFinder; the pilot campus is drawn on its real building
-footprint from OpenStreetMap. Every one of those is named on the screen it appears on,
-and the rooms inside that footprint are synthetic and say so.
+Four working areas:
 
-**[docs/demo-run-of-show.md](docs/demo-run-of-show.md)** is the seven minutes, beat by
-beat: what to click, what to say, and the answer to every question the room will ask.
+| Tab | The question it answers |
+|---|---|
+| **Estate twin** | Where is it, and what is wrong there? |
+| **Operations** | What do we do about it, and who is doing it? |
+| **Devices** | What is installed, and is it healthy? |
+| **Analysis** | What is this actually saving? |
+
+The twin carries three altitudes of one selection — the island under school crests, a school
+massed from its own footprint, a room with its devices — because they are the same model
+seen at different distances, not three screens.
+
+### One system, two data sources
+
+`src/platform/` holds the reading generator, the rule engine, the staleness sweeper, both
+ledgers, the assignment rules and the roll-up. It imports no view, touches no DOM and reads
+no clock.
+
+- **Demo** hosts it in the browser, driven by the control board. No API, no database, no
+  network — a pitch that depends on a container starting is a pitch that can fail in the
+  room.
+- **Live** hosts it in the API container, reading from a store.
+
+It is the same file in both, and `qa/platform-purity.mjs` fails the build if it ever stops
+being. A test boots it from a browser-shaped harness and a Node-shaped one and asserts
+byte-identical alarm sequences over a simulated day.
+
+### The control board
+
+Not a script. **32 scenarios derived from the twelve sensor types and the published
+threshold table**, covering all eight domains and every declared sensor state. Each tile
+states the limit it will cross, the published basis of that limit, the severity it expects
+and how many reports it will take.
+
+Two gates make that checkable rather than claimed: one fails if anything in the taxonomy is
+unreachable from the board, and the other boots the platform headlessly, fires every tile at
+a real device and fails unless each one produces exactly the severity it promised.
+
+**[docs/demo-run-of-show.md](docs/demo-run-of-show.md)** is twenty minutes, move by move:
+what to click, what to say, and where the answer to every question is on screen.
 
 ## Running it
 
 ```bash
-npm install
-npm run dev
+cp env.example .env          # once; the only file that differs between local and prod
+docker compose up -d --build
 ```
 
-No broker, no database, no credentials, no login. It runs offline by construction.
+Then **http://localhost:8300**.
+
+One compose file for both deployments. `COMPOSE_PROFILES=local` adds ClickHouse and a seeder
+so Live mode has a store to read on a laptop; production leaves it empty and gets the page
+and the API alone, with the API running an in-memory window and the screen stating that
+depth rather than implying a database.
+
+`npm run dev` remains the inner loop for editing the frontend, and is not how the
+demonstration is run.
 
 Useful query parameters:
 
 | Parameter | Effect |
 | --- | --- |
-| `?mode=sim` | Force simulation. The presenter's escape hatch; it is also the default. |
+| `?mode=demo\|live` | Which data source. The navigation bar is the same control. |
+| `?tab=twin\|operations\|devices\|analysis` | Which working area. |
+| `?school=&block=&room=&device=` | Open the twin at any altitude, cold. |
 | `?seed=<int>` | Reproducible run, so a rehearsal matches the pitch. |
-| `?interval=1\|5\|10` | Sensor reporting interval, in **minutes** — the real one. |
-| `?speed=<int>` | Demo clock multiplier. The interface states it. |
-| `?section=<id>` | Open a section directly, for a screenshot or a check. |
-| `?paused=1` | Start paused. |
+| `?speed=<int>` | Demonstration clock multiplier. Demo only; the screen states it. |
 
-### Running it as it ships
+## Verification
 
 ```bash
-docker compose build && docker compose up -d
+npm run verify      # 18 gates, then the test suite
+npm run smoke       # a browser walk of the built product
+docker compose up   # and walk it
 ```
 
-Then `http://localhost:8300`. One nginx container serving the built bundle — no backend, no
-second service, nothing to configure.
+The gates are arguments rather than assertions. `no-conflation` boots the platform,
+acknowledges every alarm and closes every work order and proves neither moved the other.
+`determinism` onboards the third school and proves nothing at the first two shifted.
+`scenario-coverage` fires all 32 board tiles and compares what the rule engine raised
+against what each tile promised. `catalogue-silence` proves the other 46 schools carry no
+device, no alarm and no status.
 
-### Deploying it
+**A green build is not a working system.** Bring it up, flip both modes, fire the board,
+onboard the third school and walk it in both themes before calling anything done.
 
-```bash
-# laptop
-npm run push
+## Where things are
 
-# host
-cd /data/south-zone-schools && git pull --ff-only \
-  && docker compose build && docker compose up -d --no-deps
-```
-
-`origin` is the STYL GitLab and is the process of record; `github` is a private mirror that
-exists only because the UAT host has no route to the VPN-only GitLab.
-
-**[DEPLOY.md](DEPLOY.md)** is the runbook, and it is worth reading before the first deploy
-rather than after: the host is `aarch64`, the port in the table has not been measured there
-yet, and a build on that machine has previously degraded infrastructure other demos depend
-on.
-
-## Verifying it
-
-```bash
-npm run verify     # undefined refs, topic contract, grep gates, unit tests
-npm run qa         # browser smoke check
-```
-
-A green build is not a working system. Boot it and walk the whole demo before calling a
-change done.
-
-## How the work is organised
-
-`openspec/specs/` is the source of truth for behaviour; `openspec/changes/` holds work in
-flight. Read [`CLAUDE.md`](CLAUDE.md) for the working agreement and
-[`openspec/config.yaml`](openspec/config.yaml) for the domain constraints.
-
-```bash
-openspec list
-openspec show <change>
-openspec validate --strict
-```
-
-## The one rule worth reading before anything else
-
-**Build one platform, not one dashboard per school.** The taxonomy is the product; a
-school is configuration. If a school identifier appears outside `src/data/`, the change is
-wrong — a screen that knows a school's name is a screen the next school needs code for.
+| Path | What is in it |
+|---|---|
+| `src/platform/` | The product, minus the screen. No DOM, no clock, no network. |
+| `src/data/` | Everything authored or generated, including every sentence the product claims. |
+| `src/data/packages/` | The three schools, as data. A school is a package. |
+| `src/app/` | The seam: the bus, the two transports, the one store. |
+| `src/scene/` | three.js. Colours read from the theme tokens at scene build. |
+| `src/ui/` | Four tabs and the control board. No school is named here. |
+| `api/` | The API, hosting the same platform module. |
+| `db/clickhouse/` | The schema, with its retention declared in it. |
+| `qa/` | The gates. |
+| `openspec/` | Behaviour, specified before it was built. |
