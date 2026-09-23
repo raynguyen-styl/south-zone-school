@@ -121,6 +121,22 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
     }
   }
 
+  /**
+   * A school's structure, as a client receives it.
+   *
+   * **STRUCTURE PLUS SCHEDULE, AND NO READINGS.** The blocks, the room polygons and the
+   * maintenance year are facts about a school that do not change between reports, so they
+   * travel once rather than on every envelope. Every status still arrives through the store.
+   * The live API serves exactly this shape from `/api/school/:id`, which is what lets the
+   * twin be written once.
+   *
+   * @param {string} campusId the school
+   * @returns {object} the description
+   */
+  function describeSchool(campusId) {
+    return { ...platform.registryOf(campusId), visits: platform.visits(campusId) };
+  }
+
   /** Tells the shell what the source line now says. */
   function announce() {
     onStatus(describe());
@@ -166,8 +182,8 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
       if (!started) {
         for (const planId of installedPlans()) {
           const campusId = campusForPlan(planId);
-          const registry = platform.install(campusId, packageFor(planId));
-          handlers.onDescribe?.(registry);
+          platform.install(campusId, packageFor(planId));
+          handlers.onDescribe?.(describeSchool(campusId));
         }
         started = true;
       }
@@ -201,6 +217,9 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
         schoolId: SYSTEM_SCHOOL_ID,
         body: { stream: 'open', tick: out.tick },
       });
+      // The source line changes the moment the first report lands — it stops saying the
+      // screen is waiting — so the shell is told rather than left to notice.
+      if (out.tick === 1) announce();
       return out;
     },
 
@@ -230,6 +249,7 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
         const verdict = platform.apply({
           ...cmd, args: { campusId: cmd.args.campusId, pkg: packageFor(planId) },
         });
+        if (verdict.ok) verdict.registry = describeSchool(cmd.args.campusId);
         return verdict;
       }
 

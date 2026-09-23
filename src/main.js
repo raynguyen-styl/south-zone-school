@@ -1,0 +1,404 @@
+/**
+ * main.js — composition. The only module that reads the address, the wall clock or a timer.
+ *
+ * Everything below this file takes time as an ARGUMENT. That is not tidiness: it is what
+ * makes the platform testable in Node without a fake clock, what lets the same module run in
+ * the browser and in the API container, and what lets a demonstration run at a multiplier
+ * without any module below needing to know that it is doing so.
+ *
+ * **THE DEMONSTRATION CLOCK IS A DISPLAY, NOT A SOURCE OF TRUTH.** Nothing decides whether a
+ * sensor is stale by looking at it. Staleness is counted in MISSED REPORTS, precisely because
+ * this clock can run sixty times faster than the wall clock and an elapsed-time rule would
+ * declare the entire estate dead within a minute of a fast rehearsal.
+ *
+ * **THE MODE IS CHOSEN HERE AND NOWHERE ELSE.** `config/env.js` reads it off the address;
+ * this file builds the matching transport and hands the rest of the application a store that
+ * cannot tell which one it got.
+ *
+ * @module main
+ */
+
+import './theme/tokens.css';
+import './styles/base.css';
+import './styles/layout.css';
+import './styles/components.css';
+
+import { API_BASE, readConfig } from './config/env.js';
+import { formatDemoClock, formatInterval } from './config/clock.js';
+import { CAMPUSES, CLUSTERS, COVERAGE, campusById } from './data/roster.js';
+import { createBus } from './app/bus/bus.js';
+import { command } from './app/bus/envelope.js';
+import { createStore } from './app/store.js';
+import { sourceChip } from './app/source.js';
+import { MODE, modeChoice } from './app/transport/modes.js';
+import { createDemoTransport } from './app/transport/demoTransport.js';
+import { createLiveTransport } from './app/transport/liveTransport.js';
+import * as router from './app/router.js';
+import { createShell } from './ui/shell.js';
+import { createTheme } from './ui/theme.js';
+import { mountTwin } from './ui/views/twin.js';
+import { mountOperations } from './ui/views/operations.js';
+import { mountDevices } from './ui/views/devices.js';
+import { mountAnalysis } from './ui/views/analysis.js';
+import { mountControlBoard } from './ui/controlBoard.js';
+import { mountOnboarding } from './ui/onboarding.js';
+
+/** Where the demonstration morning starts, in local hours. The walk happens before school opens. */
+const DEMO_START_HOUR = 7;
+const DEMO_START_MINUTE = 0;
+
+/** The role every action in the demonstration is recorded against. A role, never a person. */
+const ACTOR = 'Duty Engineer';
+
+/**
+ * The scope line in the navigation bar.
+ *
+ * **FACTUAL, UNDECORATED AND COMPOSED FROM THE ROSTER** rather than typed. The school count
+ * and the cluster count are the two numbers on this screen an evaluator can check against
+ * their own contract; a header that states them independently of the data is a header that
+ * will eventually be wrong, and it will be wrong in the one place that is checkable.
+ *
+ * @param {object} store the store
+ * @returns {string} the line
+ */
+function scopeLine(store) {
+  const onboarded = store.schools().length;
+  // TWO COUNTS, NEVER SUMMED. The coverage sentence is a claim about the buyer's contract
+  // and does not move because we onboarded a school; what we onboarded is stated separately,
+  // as what it is.
+  return `${COVERAGE.sentence} · ${onboarded} onboarded · clusters S1–S${CLUSTERS.length}`;
+}
+
+/** Boots the application. */
+function boot() {
+  const root = document.getElementById('app');
+  if (!root) throw new Error('mount point #app is missing from index.html');
+
+  const config = readConfig();
+
+  // --- the one clock ---------------------------------------------------------
+  const bootRealMs = Date.now();
+  const start = new Date(bootRealMs);
+  start.setHours(DEMO_START_HOUR, DEMO_START_MINUTE, 0, 0);
+  const demoStartMs = start.getTime();
+
+  /** @returns {number} the current demonstration instant */
+  function demoNowMs() {
+    const elapsed = config.paused ? 0 : Date.now() - bootRealMs;
+    return demoStartMs + elapsed * config.speed;
+  }
+
+  // --- the pieces ------------------------------------------------------------
+  const bus = createBus();
+  const store = createStore({ bus });
+  const theme = createTheme({
+    doc: document,
+    store: safeStorage(),
+    onChange: () => repaint(),
+  });
+
+  let selection = router.parse(window.location.search);
+  let transport = null;
+  let mounted = null;
+  let mountedTab = null;
+  let source = null;
+  let ticker = null;
+
+  const shell = createShell(root, {
+    doc: document,
+    theme,
+    onTab: (tab) => go({ tab }),
+    onMode: (mode) => go({ mode }),
+  });
+
+  // --- the seam --------------------------------------------------------------
+
+  /**
+   * Builds the transport for a data source.
+   *
+   * **THE ONLY PLACE EITHER IS CONSTRUCTED.** Everything downstream holds the store, which
+   * cannot tell them apart.
+   *
+   * @param {string} mode the data source
+   * @returns {object} the transport
+   */
+  function transportFor(mode) {
+    if (mode === MODE.LIVE) {
+      return createLiveTransport({
+        bus,
+        base: API_BASE,
+        schedule: (fn, ms) => window.setTimeout(fn, ms),
+        cancel: (handle) => window.clearTimeout(handle),
+        nowMs: () => Date.now(),
+      });
+    }
+    return createDemoTransport({
+      bus,
+      seed: config.seed,
+      intervalMs: config.intervalMs,
+      startMs: demoStartMs,
+      emittedAt: () => Date.now(),
+    });
+  }
+
+  /**
+   * Switches the data source.
+   *
+   * **THE STORE IS EMPTIED FIRST.** Carrying a reading from one source into a screen
+   * labelled with the other is the single most misleading thing this application could do,
+   * so the switch starts from nothing and the screen says it is waiting.
+   *
+   * @param {string} mode the data source
+   * @returns {Promise<void>} once the new source is delivering
+   */
+  async function useMode(mode) {
+    if (ticker !== null) {
+      window.clearInterval(ticker);
+      ticker = null;
+    }
+    if (transport) await transport.stop();
+    store.clear();
+
+    transport = transportFor(mode);
+    await transport.start({
+      onStatus: (description) => {
+        source = description;
+        shell.navbar.setMode(description.mode);
+        shell.navbar.setChip(
+          sourceChip({
+            mode: description.mode,
+            connected: description.connected,
+            reported: store.stream().reported,
+            host: description.host ?? null,
+            depth: description.history?.depth ?? null,
+          }),
+          description.connected,
+        );
+        shell.setSource(description.sourceLine);
+      },
+      onDescribe: (registry) => store.describe(registry),
+    });
+    await transport.restore();
+
+    // ONLY THE DEMONSTRATION HAS A TIMER. In live, reports arrive because a sensor
+    // reported; nothing in the browser decides when. `qa/no-wall-clock.mjs` keeps every
+    // other module out of this business.
+    if (typeof transport.step === 'function') {
+      transport.step(demoNowMs());
+      const realInterval = Math.max(250, config.intervalMs / config.speed);
+      ticker = window.setInterval(() => {
+        if (config.paused) return;
+        transport.step(demoNowMs());
+        store.flush();
+        repaint();
+      }, realInterval);
+    }
+    store.flush();
+    repaint();
+  }
+
+  // --- navigation -------------------------------------------------------------
+
+  /**
+   * Changes the selection and the address together.
+   * @param {object} patch what changed
+   * @returns {void}
+   */
+  function go(patch) {
+    const next = { ...selection, ...patch };
+    if (router.same(next, selection)) return;
+    const modeChanged = next.mode !== selection.mode;
+    const tabChanged = next.tab !== selection.tab;
+    selection = next;
+    window.history.pushState({}, '', router.stringify(selection) || window.location.pathname);
+    if (modeChanged) {
+      useMode(selection.mode);
+      return;
+    }
+    if (tabChanged) mount();
+    else repaint();
+  }
+
+  window.addEventListener('popstate', () => {
+    const previous = selection;
+    selection = router.parse(window.location.search);
+    if (previous.mode !== selection.mode) useMode(selection.mode);
+    else if (previous.tab !== selection.tab) mount();
+    else repaint();
+  });
+
+  /** The view constructors, keyed by working area. */
+  const VIEWS = {
+    twin: mountTwin,
+    operations: mountOperations,
+    devices: mountDevices,
+    analysis: mountAnalysis,
+  };
+
+  /** Mounts the selected working area. */
+  function mount() {
+    if (mounted?.destroy) mounted.destroy();
+    mounted = null;
+    mountedTab = selection.tab;
+    shell.sidebar.setActive(selection.tab);
+    const build = VIEWS[selection.tab];
+    try {
+      mounted = build(shell.view, {
+        doc: document,
+        store,
+        theme,
+        nowMs: () => demoNowMs(),
+        selection: () => selection,
+        select: (patch) => go(patch),
+        onOnboard: (campusId) => openOnboarding(campusId),
+        send: (name, args) => send(name, args),
+      });
+      repaint();
+    } catch (err) {
+      shell.showFailure(selection.tab, err);
+    }
+  }
+
+  /** Repaints whatever is mounted, plus the frame. */
+  function repaint() {
+    const now = demoNowMs();
+    const counts = store.counts(now);
+    shell.navbar.setScope(scopeLine(store));
+    shell.navbar.setCounts(counts);
+    shell.sidebar.setCounts(counts);
+    shell.setStamp(
+      `${formatDemoClock(new Date(now), config.speed, config.paused)} · `
+      + `${formatInterval(config.intervalMs)}`,
+    );
+    // **THE SOURCE LINE IS ASKED FOR, NOT REMEMBERED.** An earlier draft cached whatever
+    // the transport last announced, and the footer went on saying "waiting for the first
+    // report" after twenty reports had arrived — the disclosure describing a state the
+    // application had left. A sentence that has quietly become false is worse than no
+    // sentence, so it is recomposed on every repaint from the transport's own account.
+    source = transport ? transport.describe() : source;
+    if (source) {
+      shell.navbar.setChip(
+        sourceChip({
+          mode: source.mode,
+          connected: source.connected,
+          reported: store.stream().reported,
+          host: source.host ?? null,
+          depth: source.history?.depth ?? null,
+        }),
+        source.connected,
+      );
+      shell.setSource(source.sourceLine);
+    }
+    if (mounted?.render && mountedTab === selection.tab) {
+      try {
+        mounted.render();
+      } catch (err) {
+        shell.showFailure(selection.tab, err);
+      }
+    }
+  }
+
+  // --- commands ----------------------------------------------------------------
+
+  /**
+   * Sends a command through whichever transport is running.
+   * @param {string} name the command
+   * @param {object} args its arguments
+   * @returns {Promise<object>} the verdict
+   */
+  async function send(name, args) {
+    const verdict = await transport.command(
+      command({ name, args, actor: ACTOR, at: demoNowMs() }),
+    );
+    store.flush();
+    repaint();
+    return verdict;
+  }
+
+  /**
+   * Opens the onboarding sequence for a school with no package.
+   * @param {string} campusId the school
+   * @returns {void}
+   */
+  function openOnboarding(campusId) {
+    const content = mountOnboarding({
+      doc: document,
+      campus: campusById(campusId),
+      send,
+      onDone: () => {
+        shell.closeDrawer();
+        go({ school: campusId, block: null, room: null, device: null });
+      },
+      onCancel: () => shell.closeDrawer(),
+    });
+    shell.openDrawer(content, `Onboard ${campusById(campusId).name}`);
+  }
+
+  // --- the control board ---------------------------------------------------------
+  //
+  // OFFERED ONLY WHERE IT CAN DO ANYTHING, AND ITS ABSENCE IS STATED RATHER THAN SILENT.
+  // The board injects deviations into a generator that Live does not run; a board that
+  // silently vanished would contradict the claim that the two modes are one system more
+  // loudly than a stated absence ever could.
+  const boardButton = document.createElement('button');
+  boardButton.type = 'button';
+  boardButton.className = 'boardButton';
+  boardButton.textContent = 'Control board';
+  boardButton.addEventListener('click', () => {
+    if (!modeChoice(selection.mode).board) return;
+    if (shell.drawerOpen()) {
+      shell.closeDrawer();
+      return;
+    }
+    shell.openDrawer(
+      mountControlBoard({
+        doc: document,
+        store,
+        send,
+        onClose: () => shell.closeDrawer(),
+      }),
+      'Control board',
+    );
+  });
+  shell.navbar.element.appendChild(boardButton);
+
+  const updateBoardButton = () => {
+    const allowed = modeChoice(selection.mode).board;
+    boardButton.disabled = !allowed;
+    boardButton.title = allowed
+      ? 'Fire any scenario the platform supports'
+      : 'The control board drives the in-browser generator. In this data source the '
+        + 'readings come from the API, so there is nothing here to drive.';
+  };
+
+  // --- go ------------------------------------------------------------------------
+  shell.navbar.setMode(selection.mode);
+  mount();
+  updateBoardButton();
+  useMode(selection.mode).then(updateBoardButton);
+
+  window.addEventListener('beforeunload', () => {
+    if (ticker !== null) window.clearInterval(ticker);
+    if (mounted?.destroy) mounted.destroy();
+  });
+}
+
+/**
+ * Local storage, if this browser will give us any.
+ *
+ * A private window, a locked-down browser or a tightened cookie policy all throw on access,
+ * and every one of them is a machine the demonstration must still run on.
+ *
+ * @returns {object|null} the storage, or null
+ */
+function safeStorage() {
+  try {
+    const probe = window.localStorage;
+    probe.getItem('szs.probe');
+    return probe;
+  } catch {
+    return null;
+  }
+}
+
+boot();

@@ -36,7 +36,12 @@
     "lint:silence": "node qa/catalogue-silence.mjs",
     "fixtures": "node api/fixtures/serve.mjs",
     "api": "node api/index.js",
-    "seed": "node db/clickhouse/seed.mjs"
+    "seed": "node db/clickhouse/seed.mjs",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "docker:rebuild": "docker compose build --no-cache && docker compose up -d",
+    "push": "git push origin main && git push github main"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

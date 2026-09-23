@@ -1,215 +1,263 @@
 /*
- * layout.css — the shell grid.
+ * layout.css — the frame: a navigation bar, a rail, a view and a source line.
  *
- * **THE CONDITIONS ROW IS GONE, AND WITH IT THE PROBLEM IT WAS SOLVING.**
+ * The page itself never scrolls. Regions do, which is what makes this read as an operations
+ * surface rather than as a document — and what stops the navigation bar scrolling away from
+ * a presenter who is halfway down a device table.
  *
- * This file used to open by arguing that the alert band's height had to be a grid row
- * rather than its content, so that raising a condition could not shove the dashboard
- * down at the moment somebody was reading it. That argument was correct and it is now
- * moot: the counts are a control in the header, which is a fixed row already, and there
- * is no strip of conditions left to change height.
- *
- * What the band cost was `--band-h`, 76px, on all five rails, permanently, to show three
- * of twenty-four conditions. Every rail has that height back.
+ * Every value is a token. `qa/no-colour-literals.mjs` fails the build on a colour, radius or
+ * type size written anywhere but tokens.css.
  */
 
 .shell {
   display: grid;
-  height: 100dvh;
-  grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--header-h) minmax(0, 1fr) var(--status-h);
-  grid-template-areas:
-    'header header'
-    'rail   view'
-    'status status';
-  /* The containing block for the conditions drawer, which is positioned against the shell
-     rather than the viewport so it stops at the header and the status bar. */
-  position: relative;
-}
-
-/*
- * THE CONDITIONS DRAWER — OVER THE VIEW, NEVER INSIDE THE LAYOUT.
- *
- * Absolutely positioned against the shell, so it spans exactly the rows between the header
- * and the status bar: it can cover the dashboard but it can never cover the clock, the
- * reporting interval or the simulation disclosure. Those three must be readable at every
- * moment of the demonstration, including the moment somebody has the drawer open.
- *
- * IT OVERLAYS WITHOUT A SCRIM, DELIBERATELY. A modal dim would put the estate map behind
- * frosted glass at the one moment a reader is reading an alarm list against it. Nothing
- * here is modal: the rail still works, the band still updates, and the view behind stays
- * legible and clickable.
- *
- * **IT DOES NOT SLIDE.** A drawer that eases in over 120ms is the convention and it is the
- * wrong convention here: this panel carries forty-nine severity words and the rule beside
- * `--motion-quick` is that nothing carrying a reading is animated, because a number that
- * fades in is a number that was late. It is present or it is absent. `hidden` is therefore
- * the whole mechanism — no transform to unwind, nothing left in the tab order, and nothing
- * for `prefers-reduced-motion` to have to undo.
- */
-.shell__drawer {
-  position: absolute;
-  inset-block: var(--header-h) var(--status-h);
-  inset-inline-end: 0;
-  z-index: var(--z-drawer);
-  width: min(var(--drawer-w), 100%);
-  display: flex;
-  flex-direction: column;
+  grid-template-rows: auto 1fr;
+  height: 100%;
   min-height: 0;
-  background: var(--surface-card);
-  border-inline-start: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-drawer);
 }
 
-/*
- * **A CLASS SELECTOR BEATS THE USER AGENT'S `[hidden] { display: none }`** — the same trap
- * `.footnote__panel` fell into and left a note about, sprung again by the `display: flex`
- * above. A shut drawer stayed laid out: invisible, empty, and sitting over the trailing
- * third of the view, where it swallowed every click aimed at the ranked list behind it.
- *
- * Found by the smoke check rather than by looking, because there was nothing to see.
- */
-.shell__drawer[hidden] {
-  display: none;
+.shell__body {
+  display: grid;
+  grid-template-columns: var(--rail-w) 1fr;
+  min-height: 0;
+  overflow: hidden;
 }
 
-/*
- * **THE DRAWER SITS BESIDE THE VIEW, IT DOES NOT SIT ON IT.**
- *
- * It was an overlay pinned to the trailing edge, and on the portfolio rail it covered the
- * ranked campus list — 408px of overlap at the width it was measured. The list did not
- * stop at the drawer's border, it ran underneath it, so every campus row was sliced
- * mid-word and the reader saw two lists of near-identical rows, one of them cut in half.
- * That is what produced the impression of one thing rendered three times.
- *
- * `shell.js` already committed to what this panel is: an `<aside>`, "material related to
- * the dashboard beside it, not a dialogue that must be dismissed before the dashboard can
- * be used again". A companion that covers its companion is not beside it. So when the
- * drawer is open the grid grows a third column and the view reflows narrower — nothing is
- * covered, nothing is clipped, and the dashboard stays usable, which is what the aside
- * claimed in the first place.
- *
- * `:has()` rather than a state attribute written from JS: the drawer's open state is
- * already fully expressed by `hidden`, and a second copy of that state in a dataset is a
- * second thing to keep in step. This is plain CSS, no dependency.
- */
-.shell:has(> .shell__drawer:not([hidden])) {
-  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--drawer-w);
-  grid-template-areas:
-    'header header header'
-    'rail   view   drawer'
-    'status status status';
-}
-
-.shell:has(> .shell__drawer:not([hidden])) > .shell__drawer {
-  position: static;
-  grid-area: drawer;
-  width: auto;
-  /* The shadow existed to lift the panel off the content it was covering. It is not
-     covering anything now, so the border alone separates it. */
-  box-shadow: none;
-}
-
-/*
- * **BELOW THIS WIDTH THERE IS NOT ROOM FOR BOTH, SO IT GOES BACK TO BEING AN OVERLAY.**
- *
- * A 27rem column taken out of a narrow viewport leaves the view too crushed to read, which
- * is a worse failure than covering it. The floor is the drawer's own width plus the rail
- * plus enough for the view to still be a view.
- */
-@media (max-width: 60rem) {
-  .shell:has(> .shell__drawer:not([hidden])) {
-    grid-template-columns: var(--rail-w) minmax(0, 1fr);
-    grid-template-areas:
-      'header header'
-      'rail   view'
-      'status status';
-  }
-
-  .shell:has(> .shell__drawer:not([hidden])) > .shell__drawer {
-    position: absolute;
-    grid-area: auto;
-    width: min(var(--drawer-w), 100%);
-    box-shadow: var(--shadow-drawer);
-  }
-}
-
-.shell__header {
-  grid-area: header;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: 0 var(--space-4);
-  background: var(--surface-raised);
-  border-bottom: 1px solid var(--border-subtle);
+.shell__main {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 0;
   min-width: 0;
-}
-
-.shell__rail {
-  grid-area: rail;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-1);
-  background: var(--surface-raised);
-  border-right: 1px solid var(--border-subtle);
-  overflow-y: auto;
+  position: relative;
+  outline: none;
 }
 
 .shell__view {
-  grid-area: view;
-  min-width: 0;
   min-height: 0;
+  min-width: 0;
   overflow: auto;
-  padding: var(--space-4);
 }
 
-.shell__status {
-  grid-area: status;
+/*
+ * THE SOURCE LINE IS A REGION, NOT SOMETHING A VIEW REMEMBERS TO PRINT.
+ *
+ * It is fixed at the bottom of every working area, without interaction, so every screenshot
+ * anybody takes of this product carries the sentence that says where its numbers came from.
+ */
+.shell__source {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  padding: var(--space-2) var(--space-4);
   display: flex;
+  gap: var(--space-4);
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: var(--status-h);
+}
+
+.shell__sourceText {
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+  max-width: 120ch;
+}
+
+.shell__stamp {
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ drawer */
+
+.shell__drawer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: min(var(--drawer-w), 100%);
+  background: var(--surface-card);
+  border-inline-start: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-drawer);
+  overflow: auto;
+  z-index: var(--z-drawer);
+}
+
+/* ---------------------------------------------------------------- navigation */
+
+.navbar {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto auto auto;
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  min-height: var(--header-h);
+}
+
+.sidebar {
+  border-inline-end: 1px solid var(--border-subtle);
   background: var(--surface-sunken);
-  border-top: 1px solid var(--border-subtle);
-  font-size: var(--text-2xs);
-  overflow-x: auto;
-  white-space: nowrap;
+  overflow-y: auto;
+  padding-block: var(--space-2);
 }
 
-/*
- * THE ZONE LINE ABSORBS THE HEADER'S SLACK, so the two controls at the end sit flush
- * against the trailing edge and against each other. It shrinks first and ellipsises,
- * because "South Zone · 48 campuses" losing its tail costs the reader a fact they can
- * recover, and the conditions control losing its tail costs them a count.
- */
-.shell__zone {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1 1 auto;
-  min-width: 0;
+.sidebar__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-2);
+  display: grid;
+  gap: var(--space-1);
 }
 
+/* ------------------------------------------------------------------- twin */
+
 /*
- * Narrow screens: the rail loses its labels rather than the layout losing the rail.
+ * THREE REGIONS: THE PATH, THE SCENE AND THE PANEL.
  *
- * DoD 5 names mobile legibility, and a caretaker reads this on a phone in a corridor.
- * This is a legibility floor, not a responsive design — the campus and portfolio views
- * will need their own treatment, and that scope is a question for Vincent.
+ * The panel is not an optional companion to the scene — it is the same list, and on a
+ * machine that will not draw WebGL it is the whole view. So it holds its width rather than
+ * collapsing, and the scene takes what is left.
  */
-@media (max-width: 720px) {
-  .shell {
-    grid-template-columns: var(--status-h) minmax(0, 1fr);
+.twin {
+  display: grid;
+  grid-template-columns: 1fr minmax(20rem, 26rem);
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.twin__path {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+.twin__stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--map-sea);
+}
+
+.twin__panel {
+  border-inline-start: 1px solid var(--border-subtle);
+  overflow-y: auto;
+  padding: var(--space-3);
+  min-height: 0;
+}
+
+.twin__credit {
+  grid-column: 1 / -1;
+  padding: var(--space-1) var(--space-4);
+  color: var(--text-tertiary);
+  font-size: var(--text-2xs);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.stage__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stage__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * THE LABEL LAYER PASSES POINTER EVENTS THROUGH; ITS BUTTONS DO NOT.
+ *
+ * Without this, the whole label plane sits over the canvas and swallows every drag, so the
+ * camera cannot be orbited at all. With it, a crest is still a real button.
+ */
+.stage__labels > * {
+  pointer-events: none;
+}
+
+.stage__labels button {
+  pointer-events: auto;
+}
+
+/* -------------------------------------------------------- panelled areas */
+
+.ops,
+.devices,
+.analysis {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.ops__panels {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  overflow-x: auto;
+}
+
+.ops__body,
+.analysis__body {
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  min-height: 0;
+}
+
+.analysis__controls {
+  display: flex;
+  gap: var(--space-4);
+  align-items: end;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+}
+
+/* ------------------------------------------------------------------- board */
+
+.board {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  align-content: start;
+}
+
+.board__tiles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+}
+
+/* ---------------------------------------------------------------- narrow */
+
+/*
+ * A PROJECTOR IS OFTEN 1280 WIDE AND SOMETIMES LESS.
+ *
+ * Below this the twin's panel goes under the scene rather than beside it, because a 20rem
+ * panel beside a 3D scene on a 1024-wide screen leaves neither of them usable.
+ */
+@media (max-width: 1100px) {
+  .twin {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(18rem, 45vh) 1fr auto;
   }
 
-  .rail__label {
-    display: none;
-  }
-
-  .shell__zone {
-    display: none;
+  .twin__panel {
+    border-inline-start: none;
+    border-top: 1px solid var(--border-subtle);
   }
 }

@@ -47,36 +47,90 @@ deploy.
 
 ## Getting the source onto the host
 
-**A remote now exists and this machine can reach it.** `origin` is the STYL GitLab, and
-`git ls-remote origin` answers from here — so path A is live and path B is the fallback
-rather than the only option. What remains unverified is the *host* end, below.
+**The host's route to GitLab was the open question in an earlier version of this runbook.
+It has been answered, and the answer is no.** The git server is behind the VPN and the VM
+is not on it:
 
-### Path A — git (the process of record)
-
-```bash
-# Local. One remote, and it is the process of record.
-git push origin main
-
-# On the host, first time only
-ssh ec2-user@<vm-ip>
-cd /data && git clone <repo-url> south-zone-schools
+```
+$ ssh -T git@git.styl.solutions
+ssh: Could not resolve hostname git.styl.solutions: Name or service not known
 ```
 
-There is **one** remote, not two: `origin` is the STYL GitLab. An earlier version of this
-runbook told you to push to a separate `gitlab` remote as well; there is no such remote and
-that second push would fail.
+So the host cannot clone `origin`, and it never will from where it sits. The repository is
+mirrored to a **private GitHub repo** that the VM *can* reach, and the host deploys by
+pulling from the mirror. The sibling demos on this VM do the same, for the same reason.
 
-**`origin/main` is what the host clones, so a stale `origin/main` deploys stale code.**
-Pushing the branch is not enough — the branch was on the remote for four days while
+| Remote | Role |
+|---|---|
+| `origin` | `git@git.styl.solutions:presales-prototypes/atlantic-platform/south-zone-schools.git` — **the process of record.** Name this one, and a commit on it, in anything written outside this checkout. |
+| `github` | A private mirror. It exists for exactly one reason: the VM has to pull from somewhere. Never cite it as the source. |
+
+```bash
+npm run push        # pushes to origin, then github
+```
+
+**`origin/main` is what gets mirrored, so a stale `origin/main` deploys stale code.**
+Pushing the branch is not enough — the branch sat on the remote for four days while
 `origin/main` still pointed at 17-Sep, which would have put a prototype on the host with
 none of the current work in it.
 
-**The host's route to GitLab is still unverified.** What is verified is that *this*
-development machine can reach `origin`; nobody has yet run `git ls-remote` from the VM, and
-the two are different networks. Until somebody does, assume the clone may need to come from
-a mirror or from path B. That check is `szs-uat-deployment` task 7.1.
+### First-time setup
 
-### Path B — archive and copy (needs nothing but SSH)
+**1. The mirror.** Create a private, empty GitHub repo — private because this is
+pre-award material for a named MOE cluster and `ideation/` carries the brief it was
+written against. Then:
+
+```bash
+git remote add github git@github.com:raynguyen-styl/south-zone-school.git
+git push github main
+```
+
+Until that remote exists, `npm run push` fails on the second half. That is deliberate: it
+fails loudly rather than half-pushing in silence.
+
+**2. The host's access.** The box deploys more than one project, so it needs a credential
+that spans repositories. A **deploy key does not** — GitHub binds one to a single repo and
+refuses to add it to a second.
+
+Use a **fine-grained personal access token**, read-only, scoped to the repos that box
+deploys, with an expiry date. On GitHub: Settings → Developer settings → Fine-grained
+tokens → resource owner `raynguyen-styl`, *Only select repositories*,
+**Contents: Read-only**.
+
+```bash
+# On the host, once for every repo it will ever pull.
+curl -sI https://github.com | head -1          # confirm the host can reach it
+
+git config --global credential.helper store
+git config --global user.name  "uat-deploy"
+git config --global user.email "uat-deploy@styl.solutions"
+```
+
+The token is entered once, at the first clone, and stored for the rest:
+
+```bash
+cd /data
+git clone https://github.com/raynguyen-styl/south-zone-school.git
+#   Username: raynguyen-styl
+#   Password: <the token, not the account password>
+
+chmod 600 ~/.git-credentials                   # plaintext on disk; lock it down
+```
+
+Read-only, revocable on its own, and it expires — so a forgotten UAT box stops being a
+standing grant. **Never put a personal account SSH key on that box**: anyone with
+`ec2-user` would gain write access to every repo you own, and it is a shared machine.
+
+### Why the clone, and not `scp` of a tarball
+
+An earlier version of this runbook offered `git archive | scp` as a co-equal path. It
+works, and it is what you fall back to if GitHub is unreachable from the host — but it is
+strictly worse and the cost is specific: **there is no `git log` on the host, so rollback
+by revision is not available.** A clone lets the box answer "what is running here?" for
+itself, and makes the rollback target a commit hash rather than whichever tarball somebody
+remembered to keep.
+
+If you do fall back to it:
 
 ```bash
 # Local
@@ -84,35 +138,33 @@ git archive --format=tar.gz -o /tmp/szs.tar.gz HEAD          # ~200 KB
 scp /tmp/szs.tar.gz ec2-user@<vm-ip>:/tmp/
 
 # On the host
-ssh ec2-user@<vm-ip>
 mkdir -p /data/south-zone-schools && cd /data/south-zone-schools
 tar xzf /tmp/szs.tar.gz
 ```
 
-**What this costs you:** there is no `git log` on the host, so *rollback by revision is
-not available* — see *Rollback*. Keep the previous tarball if you use this path. `git
-archive HEAD` also exports committed state only, so uncommitted work will not be in it,
-which is the right default but has surprised people.
+`git archive HEAD` exports committed state only, so uncommitted work will not be in it —
+the right default, but it has surprised people.
 
 ---
 
 ## Every deploy
 
 ```bash
-# Path A
+# laptop
+npm run push
+
+# host
 cd /data/south-zone-schools \
   && git pull --ff-only \
-  && docker compose build \
-  && docker compose up -d --no-deps
-
-# Path B — after copying and extracting a fresh archive
-cd /data/south-zone-schools \
   && docker compose build \
   && docker compose up -d --no-deps
 ```
 
 Chained with `&&` on purpose: if the pull fails, nothing is rebuilt, and the running
 container is left alone.
+
+`--ff-only` on purpose too: a host that cannot fast-forward has diverged from the mirror,
+and the right response is to look at why rather than to let git merge on a deployment box.
 
 **Build when the host is quiet.** A `docker compose build` on this four-core host has
 itself browned out the shared twin layer that every other demo depends on. `--no-deps`
@@ -211,8 +263,9 @@ git checkout <previous-good-sha>
 docker compose build && docker compose up -d --no-deps
 ```
 
-**This requires path A.** If the source arrived as a tarball there is no history on the
-host — keep the previous archive and re-extract it.
+**This requires the clone.** If the source arrived as a tarball there is no history on the
+host — keep the previous archive and re-extract it. That asymmetry is the main reason the
+mirror is worth setting up.
 
 There is no image registry and no tagged release, so rollback takes a rebuild (minutes)
 rather than a container restart (seconds). Acceptable for a demo; worth knowing before you
@@ -290,6 +343,20 @@ and none should be added.
 ```bash
 SZS_HTTP_PORT=8301 docker compose up -d --no-deps
 ```
+
+There are npm aliases for the container commands, so the same words work on a laptop and
+on the host:
+
+```bash
+npm run docker:up        # build and start
+npm run docker:logs      # follow
+npm run docker:down      # stop
+npm run docker:rebuild   # force a clean rebuild
+```
+
+They are a convenience, not the contract — `docker compose up -d --no-deps` on the shared
+host is still the form to use there, because `--no-deps` keeps the operation to this one
+service on a box running fifty containers.
 
 **The image takes no build arguments, and the list is closed at zero.** A value passed into
 a browser bundle is compiled into the shipped JavaScript and readable by anyone who opens

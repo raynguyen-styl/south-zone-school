@@ -27,3 +27,4 @@ blob-report/
 *.doc
 *Build Brief*
 *Vincent Directives*
+qa/shots/

@@ -68,10 +68,26 @@ docker compose build && docker compose up -d
 ```
 
 Then `http://localhost:8300`. One nginx container serving the built bundle — no backend, no
-second service, nothing to configure. **[DEPLOY.md](DEPLOY.md)** is the runbook for the
-shared UAT host, and it is worth reading before the first deploy rather than after: the
-host is `aarch64`, the port in the table has not been measured there yet, and a build on
-that machine has previously degraded infrastructure other demos depend on.
+second service, nothing to configure.
+
+### Deploying it
+
+```bash
+# laptop
+npm run push
+
+# host
+cd /data/south-zone-schools && git pull --ff-only \
+  && docker compose build && docker compose up -d --no-deps
+```
+
+`origin` is the STYL GitLab and is the process of record; `github` is a private mirror that
+exists only because the UAT host has no route to the VPN-only GitLab.
+
+**[DEPLOY.md](DEPLOY.md)** is the runbook, and it is worth reading before the first deploy
+rather than after: the host is `aarch64`, the port in the table has not been measured there
+yet, and a build on that machine has previously degraded infrastructure other demos depend
+on.
 
 ## Verifying it
 

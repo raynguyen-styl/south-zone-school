@@ -119,17 +119,37 @@ styl/fm/{schoolId}/workorder
 
 `qa/topic-contract.mjs` fails the build if a generated topic does not match.
 
+## Git
+
+Do not create commits, rewrite history, or push changes unless the user explicitly asks
+for that action. Preserve unrelated user work.
+
+`origin` is `presales-prototypes/atlantic-platform/south-zone-schools` on
+`git.styl.solutions` and is the **process of record**. `github` is a private mirror
+(`raynguyen-styl/south-zone-school`) that exists for one reason: the UAT host has no route
+to the VPN-only GitLab and has to pull from somewhere. Name the GitLab repository, branch
+and commit in anything written outside this checkout; never name the mirror there.
+
+`npm run push` sends to both, GitLab first. The mirror may not be configured in a given
+checkout — [`DEPLOY.md`](./DEPLOY.md) says how to add it, and `npm run push` fails loudly
+on the second half until it is.
+
 ## Running it
 
 ```bash
-cp env.example .env      # once; the only file that differs between local and prod
 docker compose up -d --build
 ```
 
-One compose file. Locally, `.env` enables the `local` profile, which adds ClickHouse, a
-seeder and a feed so Live mode has something to show. In prod the same file points the API
-at the real store and the profile is off. `npm run dev` remains the inner loop for editing
-the frontend and is not how the demonstration is run.
+One compose file, one service, no `.env` required — see [`DEPLOY.md`](./DEPLOY.md).
+`npm run dev` remains the inner loop for editing the frontend and is not how the
+demonstration is run.
+
+> **This section and the two paragraphs below it describe different repositories.** The
+> text that follows — a `local` profile adding ClickHouse, a seeder and a feed, and an API
+> pointed at a real store in prod — is not in `docker-compose.yml`, and there is no
+> `env.example` to copy. It describes where the work under `api/` and `db/` is going, not
+> what deploys today. `DEPLOY.md` documents what actually ships. Reconcile the two before
+> either is quoted to anyone.
 
 ## Spec-driven workflow
 
