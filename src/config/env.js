@@ -1,17 +1,24 @@
 /**
  * env.js — the single reader of build-time configuration and query parameters.
  *
- * **NO SECRET IS READ HERE AND NONE MAY BE ADDED.** Anything passed to a browser bundle
- * at build time is compiled into the shipped JavaScript and readable by anyone who opens
- * the page. Sibling demos in this estate pass broker and administrator credentials that
- * way, which means those values are not secrets once built.
+ * **NO SECRET IS READ HERE AND NONE MAY BE ADDED.** Anything passed to a browser bundle at
+ * build time is compiled into the shipped JavaScript and readable by anyone who opens the
+ * page. Sibling demos in this estate pass broker and administrator credentials that way,
+ * which means those values are not secrets once built. `qa/no-build-args.mjs` closes the
+ * door at the other end by failing the build on an `ARG` in any Dockerfile.
  *
- * This prototype is easier than those: it has no backend, no broker and no identity
- * provider, so there is nothing to configure that could be sensitive. If that ever
- * changes, the credential belongs in a server-side container and not in this file.
+ * **THERE IS AN API NOW, AND IT CHANGES NOTHING HERE.** Its address reaches the browser as
+ * a same-origin path, and everything sensitive — the store's credentials, the write token —
+ * lives in that container's RUNTIME environment where `docker history` cannot show it. The
+ * browser is told what the API is serving by asking it, not by having been built knowing.
+ *
+ * **THIS IS THE ONE PLACE A DATA SOURCE IS CHOSEN** rather than described, which is why
+ * `qa/no-mode-literals.mjs` exempts it and nothing else outside the seam.
  *
  * @module config/env
  */
+
+import { DEFAULT_MODE, isMode } from '../app/transport/modes.js';
 
 /** @type {Record<string, string|undefined>} */
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
@@ -55,31 +62,38 @@ export const INTERVAL_MINUTES = Object.freeze([1, 5, 10]);
 export const DEFAULT_SEED = 7;
 
 /**
- * Resolves the transport mode.
+ * Resolves the data source from the address.
  *
- * SIMULATION IS THE DEFAULT, NOT A FALLBACK. There is no broker, no history API and no
- * login in this prototype; `?mode=sim` exists as the presenter's escape hatch for a
- * future build where a live path is configured and misbehaves in front of an evaluator.
+ * **THE DEMONSTRATION IS THE DEFAULT, AND THAT IS NOT A FALLBACK.** It needs no server, no
+ * database and no network, so it is the mode that cannot fail in the room. Live is one
+ * click away and the screen says which is running, as a word, wherever a number appears.
  *
- * @returns {'sim'} the mode
+ * An unrecognised value is refused loudly rather than silently corrected: a presenter who
+ * typed the wrong thing should find out now, not by narrating a live feed that is actually
+ * generated.
+ *
+ * @returns {string} a mode id
  */
 export function resolveMode() {
-  // Only one mode exists today. The parameter is honoured anyway so that the escape
-  // hatch is already in the presenter's fingers before there is anything to escape from.
   const requested = queryParam('mode');
-  if (requested && requested !== 'sim') {
-    // Loud rather than silent: a presenter who typed ?mode=live should find out now,
-    // not by narrating a live feed that is actually simulated.
-    // eslint-disable-next-line no-console
-    console.warn(`mode "${requested}" is not available in this build; running simulated`);
-  }
-  return 'sim';
+  if (requested === null) return DEFAULT_MODE;
+  if (isMode(requested)) return requested;
+  // eslint-disable-next-line no-console
+  console.warn(`"${requested}" is not a data source; opening on the default instead`);
+  return DEFAULT_MODE;
 }
 
 /**
- * The run configuration, read once at composition.
- * @returns {Readonly<object>} the configuration
+ * Where the API is, as a same-origin path.
+ *
+ * **A PATH, NOT A HOST.** The browser and the API are served from the same origin by the
+ * deployment, so there is no cross-origin request, no pre-flight, and nothing for a build
+ * argument to carry. A deployment that needs a different path sets it in the API's own
+ * runtime environment and the API tells the browser, which is the direction configuration
+ * is allowed to travel.
  */
+export const API_BASE = '';
+
 export function readConfig() {
   const intervalMin = boundedInt(queryParam('interval'), 10, 1, 10);
   return Object.freeze({
