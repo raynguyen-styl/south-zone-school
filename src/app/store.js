@@ -58,12 +58,17 @@ export function createStore({ bus }) {
     receivedAtMs: null,
   };
 
-  let dirty = false;
-
-  /** Tells every listener the picture has changed. */
+  /**
+   * Tells every listener the picture has changed.
+   *
+   * **CALLED ON EVERY EVENT, AND THE LISTENER DECIDES WHEN TO REPAINT.** An earlier version
+   * batched here behind a `flush()` that only the demonstration transport called, so in live
+   * mode the screen never repainted: events arrived, the store updated, and the picture in
+   * front of the reader stayed at whatever it had been when the page loaded. Coalescing
+   * belongs in the host, which owns the frame clock; this module has no clock and must not
+   * grow one.
+   */
   function announce() {
-    if (!dirty) return;
-    dirty = false;
     for (const listen of listeners) {
       try {
         listen();
@@ -83,7 +88,6 @@ export function createStore({ bus }) {
    * @returns {void}
    */
   function accept(e) {
-    dirty = true;
     stream.at = e.at;
     if (e.emittedAtMs) stream.emittedAtMs = e.emittedAtMs;
 
@@ -141,6 +145,7 @@ export function createStore({ bus }) {
       default:
         break;
     }
+    announce();
   }
 
   // ONE SUBSCRIPTION. The store does not filter by school, by kind or by mode: it takes
@@ -159,9 +164,15 @@ export function createStore({ bus }) {
       return () => listeners.delete(listen);
     },
 
-    /** Delivers any pending change notification. Called once per batch by the transport. */
+    /**
+     * Announces the current picture.
+     *
+     * Kept because a transport that has applied a snapshot out of band — a mode switch, a
+     * reconnection — has changed the picture without an envelope having arrived.
+     *
+     * @returns {void}
+     */
     flush() {
-      stream.receivedAtMs = null;
       announce();
     },
 
@@ -172,7 +183,7 @@ export function createStore({ bus }) {
      */
     describe(registry) {
       registries.set(registry.campusId, registry);
-      dirty = true;
+      announce();
     },
 
     /** @returns {Readonly<object>} the stream's own state */
@@ -334,7 +345,6 @@ export function createStore({ bus }) {
       stream.tick = 0;
       stream.host = null;
       stream.depth = null;
-      dirty = true;
       announce();
     },
   };

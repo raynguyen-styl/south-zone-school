@@ -20,7 +20,7 @@
  * @module app/transport/liveTransport
  */
 
-import { isEnvelope } from '../bus/envelope.js';
+import { isEnvelope, KIND } from '../bus/envelope.js';
 import { SYSTEM_SCHOOL_ID, systemTopicFor } from '../../data/taxonomy.js';
 import { MODE, modeChoice } from './modes.js';
 
@@ -177,7 +177,12 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
         publishStreamState('closed', lastBeatMs);
         announce();
       };
-      source.onmessage = (event) => {
+      /**
+       * Takes one frame off the stream.
+       * @param {MessageEvent} event the frame
+       * @returns {void}
+       */
+      const receive = (event) => {
         lastBeatMs = nowMs();
         if (!connected) {
           connected = true;
@@ -196,6 +201,18 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
         if (!isEnvelope(parsed)) return;
         bus.publish(parsed);
       };
+
+      // **`onmessage` ONLY FIRES FOR UNNAMED FRAMES, AND EVERY FRAME THIS API SENDS IS
+      // NAMED.** The API labels each frame with its envelope kind — `event: reading` — which
+      // is right, because a consumer that wants only alarms should be able to subscribe to
+      // only alarms. The cost is that `onmessage` never fires, and the symptom was a live
+      // client that connected successfully, held the stream open, and received nothing at
+      // all: no error, no warning, a screen that simply never updated.
+      //
+      // Derived from the envelope contract rather than listed here, so a new kind cannot be
+      // added to the contract and silently go unheard on this side.
+      for (const kind of Object.values(KIND)) source.addEventListener(kind, receive);
+      source.onmessage = receive;
     },
 
     /** Closes the stream. Safe to call twice. */

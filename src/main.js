@@ -103,6 +103,7 @@ function boot() {
   let mountedTab = null;
   let source = null;
   let ticker = null;
+  let paintPending = false;
 
   const shell = createShell(root, {
     doc: document,
@@ -110,6 +111,11 @@ function boot() {
     onTab: (tab) => go({ tab }),
     onMode: (mode) => go({ mode }),
   });
+
+  // THE ONE SUBSCRIPTION THAT DRIVES EVERY REPAINT, in both modes. Live has no timer of its
+  // own — reports arrive because a sensor reported — so a screen that only repainted on a
+  // tick was a screen that never repainted in live at all.
+  store.subscribe(schedulePaint);
 
   // --- the seam --------------------------------------------------------------
 
@@ -160,25 +166,47 @@ function boot() {
     store.clear();
 
     transport = transportFor(mode);
-    await transport.start({
-      onStatus: (description) => {
-        source = description;
-        shell.navbar.setMode(description.mode);
-        shell.navbar.setChip(
-          sourceChip({
-            mode: description.mode,
-            connected: description.connected,
-            reported: store.stream().reported,
-            host: description.host ?? null,
-            depth: description.history?.depth ?? null,
-          }),
-          description.connected,
-        );
-        shell.setSource(description.sourceLine);
-      },
-      onDescribe: (registry) => store.describe(registry),
-    });
-    await transport.restore();
+    try {
+      await startTransport();
+    } catch (err) {
+      // **A DATA SOURCE THAT CANNOT BE REACHED SAYS SO.** An unhandled rejection here left
+      // the screen blank with an empty source line — no error, no explanation, and a
+      // navigation bar still offering to switch back. Blank is the one thing this screen
+      // must never be, because a blank screen and a quiet estate look identical.
+      shell.setSource(
+        `That data source did not answer: ${err.message} Nothing on screen is a reading. `
+        + 'The other source is still available from the control above.',
+      );
+      shell.navbar.setChip('not connected', false);
+      repaint();
+      return;
+    }
+    await transport.restore().catch(() => {});
+
+    /**
+     * Opens the transport and wires its callbacks.
+     * @returns {Promise<void>} once it is delivering
+     */
+    async function startTransport() {
+      await transport.start({
+        onStatus: (description) => {
+          source = description;
+          shell.navbar.setMode(description.mode);
+          shell.navbar.setChip(
+            sourceChip({
+              mode: description.mode,
+              connected: description.connected,
+              reported: store.stream().reported,
+              host: description.host ?? null,
+              depth: description.history?.depth ?? null,
+            }),
+            description.connected,
+          );
+          shell.setSource(description.sourceLine);
+        },
+        onDescribe: (registry) => store.describe(registry),
+      });
+    }
 
     // ONLY THE DEMONSTRATION HAS A TIMER. In live, reports arrive because a sensor
     // reported; nothing in the browser decides when. `qa/no-wall-clock.mjs` keeps every
@@ -189,12 +217,9 @@ function boot() {
       ticker = window.setInterval(() => {
         if (config.paused) return;
         transport.step(demoNowMs());
-        store.flush();
-        repaint();
       }, realInterval);
     }
     store.flush();
-    repaint();
   }
 
   // --- navigation -------------------------------------------------------------
@@ -259,15 +284,42 @@ function boot() {
     }
   }
 
+  /**
+   * Asks for a repaint on the next frame.
+   *
+   * **THE COALESCING LIVES HERE BECAUSE THE FRAME CLOCK DOES.** One report is several
+   * hundred envelopes; repainting on each of them would rebuild a 3D scene five hundred
+   * times for one tick. `requestAnimationFrame` collapses them into one paint, and the store
+   * below stays free of any clock at all.
+   *
+   * @returns {void}
+   */
+  function schedulePaint() {
+    if (paintPending) return;
+    paintPending = true;
+    window.requestAnimationFrame(() => {
+      paintPending = false;
+      repaint();
+    });
+  }
+
   /** Repaints whatever is mounted, plus the frame. */
   function repaint() {
+    // Asked for, not remembered — see the note where the source line is set below.
+    source = transport ? transport.describe() : source;
     const now = demoNowMs();
     const counts = store.counts(now);
     shell.navbar.setScope(scopeLine(store));
     shell.navbar.setCounts(counts);
     shell.sidebar.setCounts(counts);
+    // **THE CLOCK LINE MUST NOT CLAIM A MULTIPLIER IN A MODE THAT HAS NONE.** The
+    // demonstration runs sixty times faster than real time and says so, which is honest. The
+    // live feed runs at real time, and a footer reading "60x real time" under it would be a
+    // false statement about the delivered system printed on every screen — the precise thing
+    // the disclosure discipline exists to prevent, arriving through a shared helper.
+    const multiplied = source?.canSetSpeed !== false;
     shell.setStamp(
-      `${formatDemoClock(new Date(now), config.speed, config.paused)} · `
+      `${formatDemoClock(new Date(now), multiplied ? config.speed : 1, config.paused)} · `
       + `${formatInterval(config.intervalMs)}`,
     );
     // **THE SOURCE LINE IS ASKED FOR, NOT REMEMBERED.** An earlier draft cached whatever
@@ -275,7 +327,6 @@ function boot() {
     // report" after twenty reports had arrived — the disclosure describing a state the
     // application had left. A sentence that has quietly become false is worse than no
     // sentence, so it is recomposed on every repaint from the transport's own account.
-    source = transport ? transport.describe() : source;
     if (source) {
       shell.navbar.setChip(
         sourceChip({
@@ -311,7 +362,6 @@ function boot() {
       command({ name, args, actor: ACTOR, at: demoNowMs() }),
     );
     store.flush();
-    repaint();
     return verdict;
   }
 

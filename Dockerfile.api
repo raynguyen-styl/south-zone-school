@@ -1,0 +1,54 @@
+# Dockerfile.api — the API container.
+#
+# BUILD ARGUMENTS: THERE ARE NONE, AND THE LIST IS CLOSED AT ZERO.
+#
+# That is a decision, not an oversight, so it is stated here rather than left to be inferred
+# from an absence. Anything passed at build time is baked into an image layer and visible to
+# anyone who can run `docker history`. This container is the ONE PLACE in the deployment that
+# holds a credential, and it holds it as RUNTIME environment supplied by compose from `.env`.
+# `qa/no-build-args.mjs` fails the build on an `ARG` in any Dockerfile in this repository.
+#
+# ARCHITECTURE: build this ON the target host. The UAT host is aarch64 (AWS Graviton).
+# node:22-alpine is multi-arch and this service has no native dependency — ClickHouse is
+# reached over its HTTP interface rather than through a client library, specifically so that
+# there is no native build step on a machine where one would be awkward. See DEPLOY.md.
+
+FROM node:22-alpine
+
+WORKDIR /app
+
+# The manifests alone first, so a source-only change reuses the install layer.
+COPY package.json package-lock.json ./
+
+# `--omit=dev` because this container runs the API and nothing else: no bundler, no test
+# runner, no browser. `--ignore-scripts` because the only dependency with an install hook is
+# playwright, and it exists to download browser binaries this image will never open.
+RUN npm ci --omit=dev --ignore-scripts
+
+# THE API IMPORTS `src/platform/` AND `src/data/` DIRECTLY, WHICH IS THE WHOLE POINT.
+# It is the same module the browser hosts. Copying it rather than duplicating it is what
+# makes "Live is the same system" a fact about the filesystem rather than a claim.
+COPY api ./api
+COPY db ./db
+COPY src ./src
+
+# --------------------------------------------------------------------------- assert
+#
+# Fail the build if the platform module has grown something a server cannot run, or if the
+# API cannot even be parsed. A container that starts and then throws on its first request is
+# a container whose failure arrives during the demonstration.
+RUN node --check api/index.js \
+ && node -e "import('./src/platform/platform.js').then((m) => { if (typeof m.createPlatform !== 'function') { throw new Error('the platform module did not export createPlatform'); } })"
+
+# Plain HTTP on the compose network. The API is not published to the host in either
+# configuration; the web container proxies to it. TLS terminates at the load balancer in
+# front of the host — see the routing section of DEPLOY.md.
+EXPOSE 8401
+
+# Node runs as a non-root user in this image; nothing here needs otherwise.
+USER node
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${SZS_API_PORT:-8401}/api/health" >/dev/null 2>&1 || exit 1
+
+CMD ["node", "api/index.js"]

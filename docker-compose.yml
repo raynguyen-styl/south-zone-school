@@ -1,54 +1,171 @@
-# One service. There is no second container and nothing for it to talk to.
+# docker-compose.yml — one file for the laptop and for the shared host.
 #
-# The golden baseline (`mpa-oob-monitoring-demo`) runs two — a static `web` and an `edge`
-# service that holds a broker credential so the browser does not. This prototype has no
-# broker, no identity provider, no history API and no backend of any kind, so it needs
-# neither the second container nor the compose network.
+# **THE ONLY DIFFERENCE BETWEEN THE TWO IS `.env`.** Not a second file, not an override, not
+# a branch. `cp env.example .env` and edit it; everything below reads from there. A
+# deployment that needs a second compose file is a deployment where the thing you tested is
+# not the thing you shipped, and the difference shows up on the day it matters.
 #
-# WHY THIS FILE EXISTS AT ALL, for one container: without it the port, the restart policy,
-# the memory ceiling and the container name live in whoever-deployed-it's shell history
-# rather than in the repository, and the next person cannot reproduce the deploy from the
-# checkout. One file makes the deployment a property of the repo.
+# **PROFILES DECIDE WHICH SERVICES RUN.** `COMPOSE_PROFILES=local` brings up ClickHouse and
+# its seeder alongside the web and the API. Production leaves the variable empty and gets the
+# web and the API alone, pointed at whatever store its `.env` names — or at none, in which
+# case the API runs with an in-memory window and the screen says so.
+#
+# **NO BUILD ARGUMENTS ANYWHERE, AND THE LIST IS CLOSED AT ZERO.** Anything passed to a
+# browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
+# who opens the page. Configuration reaches the browser from the API at runtime and reaches
+# the API from the environment. `qa/no-build-args.mjs` fails the build on an `ARG` in any
+# Dockerfile or an `args:` here.
+#
+#   cp env.example .env
+#   docker compose up -d --build
 
 services:
+  # ------------------------------------------------------------------ the page
   web:
     build:
       context: .
-      # NO BUILD ARGUMENTS, AND THE LIST IS CLOSED AT ZERO. The reasoning is at the top of
-      # the Dockerfile: a value passed here is compiled into the shipped JavaScript and
-      # readable by anyone who opens the page. There is nothing this prototype needs
-      # configured, and a credential would belong in a server-side container rather than
-      # in an image layer.
+      dockerfile: Dockerfile
     image: szs-facilities-web
     container_name: szs-facilities-web
     restart: unless-stopped
     ports:
-      # 8300 comes from Build Brief §5. IT HAS NOT BEEN MEASURED ON THE HOST — the port
-      # survey recorded in the baseline's DEPLOY.md covered 8080-8123 and never reached
-      # 8300, so this default is the brief's intent rather than a verified free port.
-      #
-      # Run `ss -tln` on the host before the first deploy, and if 8300 is taken, override
-      # it inline rather than editing this file:
-      #
-      #   SZS_HTTP_PORT=8301 docker compose up -d --no-deps
-      #
-      # Then record the measured result and the date in DEPLOY.md. A port table with no
-      # date is a port table nobody can trust three weeks later.
+      # 8300 comes from the Build Brief. IT HAS NOT BEEN MEASURED ON THE SHARED HOST — the
+      # port survey recorded in DEPLOY.md covered 8080-8123 and never reached 8300, so this
+      # default is the brief's intent rather than a verified free port. Run `ss -tln` on the
+      # host before the first deploy and set SZS_HTTP_PORT in .env if it is taken.
       - "${SZS_HTTP_PORT:-8300}:8080"
+    environment:
+      # The page and the API are same-origin: nginx proxies /api to the api service, so the
+      # browser makes no cross-origin request and there is nothing for a build argument to
+      # carry. This is the name it proxies to.
+      SZS_API_UPSTREAM: "api:${SZS_API_PORT:-8401}"
+    depends_on:
+      - api
     deploy:
       resources:
         limits:
-          # HEADROOM, NOT AN ESTIMATE. Comparable static demos on this host sit at 4-40
-          # MiB. The limit is here because the host runs on the order of fifty containers
-          # on fifteen gigabytes, and an unbounded one there affects every other demo on
-          # the machine rather than only this one.
+          # HEADROOM, NOT AN ESTIMATE. Comparable static demos on this host sit at 4-40 MiB.
+          # The limit is here because the host runs on the order of fifty containers on
+          # fifteen gigabytes, and an unbounded one there affects every other demo on the
+          # machine rather than only this one.
           memory: 256m
     healthcheck:
-      # Duplicated from the Dockerfile on purpose: the image's HEALTHCHECK applies to
-      # anyone who runs the image directly, and this one is what `docker ps` reports for a
-      # compose deploy. Neither proves the assets are present — see DEPLOY.md.
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 30s
       timeout: 3s
       retries: 3
       start_period: 5s
+
+  # ------------------------------------------------------------------- the API
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: szs-facilities-api
+    container_name: szs-facilities-api
+    restart: unless-stopped
+    # NOT PUBLISHED. The API is reachable only through the web container's proxy, on the
+    # compose network. Publishing it would put the write routes on the host's interface,
+    # and they are protected by an envelope rather than by authentication.
+    expose:
+      - "${SZS_API_PORT:-8401}"
+    environment:
+      SZS_API_PORT: "${SZS_API_PORT:-8401}"
+      SZS_SEED: "${SZS_SEED:-7}"
+      SZS_INTERVAL_MS: "${SZS_INTERVAL_MS:-600000}"
+      SZS_PRODUCER: "${SZS_PRODUCER:-generator}"
+      SZS_PUBLIC_NAME: "${SZS_PUBLIC_NAME:-localhost:8300}"
+      # THE CREDENTIALS LIVE HERE AND NOWHERE ELSE. Runtime environment on the server side,
+      # where `docker history` cannot show them and no bundle can carry them.
+      SZS_CLICKHOUSE_URL: "${SZS_CLICKHOUSE_URL:-}"
+      SZS_CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
+      SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-default}"
+      SZS_CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"
+      SZS_WRITE_TOKEN: "${SZS_WRITE_TOKEN:-}"
+      SZS_ALLOWED_ORIGINS: "${SZS_ALLOWED_ORIGINS:-}"
+      SZS_DISABLE_WRITES: "${SZS_DISABLE_WRITES:-}"
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:${SZS_API_PORT:-8401}/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # --------------------------------------------------------- the store, locally
+  #
+  # **BEHIND A PROFILE, AND THE PROFILE IS THE POINT.** This is a development convenience so
+  # that Live mode has a store to read on a laptop. It is NOT deployed to the shared host:
+  # that host runs fifty containers on fifteen gigabytes and does not have a spare gigabyte
+  # for a column store serving one demonstration. On the shared host the API runs with an
+  # in-memory window and the screen states that depth rather than implying a database.
+  #
+  # DEPLOY.md names this profile as the one that must never run there.
+  clickhouse:
+    profiles: ["local"]
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: szs-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
+      CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-default}"
+      CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      # Run once, on an empty data directory. The schema is idempotent anyway, because a
+      # developer will run it by hand.
+      - ./db/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    # NO PORT MAPPING, in either profile. The store is reachable from the API over the
+    # compose network and from nowhere else. A developer who wants a SQL prompt uses
+    # `docker compose exec clickhouse clickhouse-client`, which needs no open port.
+    expose:
+      - "8123"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  # -------------------------------------------------------- history, locally
+  #
+  # Writes a plausible past into the local store so a trend card has something to draw the
+  # first time somebody opens Live on a laptop. Runs once and exits.
+  #
+  # **IT REFUSES A POPULATED STORE AND IT MARKS EVERY ROW IT WRITES.** A seeder that appends
+  # on every `up` gives you five copies of Tuesday; a seeded row that cannot be told from a
+  # received one is history nobody can trust.
+  seed:
+    profiles: ["local"]
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: szs-facilities-api
+    container_name: szs-facilities-seed
+    restart: "no"
+    command: ["node", "db/clickhouse/seed.mjs"]
+    environment:
+      SZS_CLICKHOUSE_URL: "${SZS_CLICKHOUSE_URL:-http://clickhouse:8123}"
+      SZS_CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
+      SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-default}"
+      SZS_CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"
+      SZS_SEED: "${SZS_SEED:-7}"
+      SZS_SEED_DAYS: "${SZS_SEED_DAYS:-3}"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+volumes:
+  clickhouse-data:
