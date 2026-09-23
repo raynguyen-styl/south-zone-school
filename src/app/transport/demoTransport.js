@@ -15,7 +15,9 @@
  */
 
 import { envelope, KIND, QUALITY } from '../bus/envelope.js';
-import { alarmTopicFor, workOrderTopicFor } from '../../data/taxonomy.js';
+import {
+  alarmTopicFor, SYSTEM_SCHOOL_ID, systemTopicFor, workOrderTopicFor,
+} from '../../data/taxonomy.js';
 import { createPlatform } from '../../platform/platform.js';
 import { installedPlans, installPlan, isInstalled, packageFor } from '../../data/packages/index.js';
 import { campusForPlan, planIdFor } from '../../data/roster.js';
@@ -194,9 +196,9 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
       publishLedgers(out);
       publish({
         kind: KIND.SYS,
-        topic: 'styl/fm/stream',
+        topic: systemTopicFor('stream'),
         at: out.at,
-        schoolId: 'stream',
+        schoolId: SYSTEM_SCHOOL_ID,
         body: { stream: 'open', tick: out.tick },
       });
       return out;

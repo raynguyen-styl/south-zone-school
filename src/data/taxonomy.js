@@ -418,6 +418,10 @@ export function matchesRollup(topic, filter = ROLLUP_WILDCARD) {
 export const RESERVED_SEGMENTS = Object.freeze(new Set([
   'styl', 'fm', 'sensor', 'occupancy', 'consumable', 'asset', 'telemetry',
   'alarm', 'workorder',
+  // THE PLATFORM'S OWN CHANNEL. A school could not be called `$sys` — the identifier
+  // grammar forbids the dollar — but reserving it states the intent and keeps the
+  // "no topic matches two patterns" proof complete.
+  '$sys',
 ]));
 
 /**
@@ -554,6 +558,31 @@ export function workOrderTopicFor({ schoolId }) {
  * @property {'telemetry'|'occupancy'|'consumable'|'asset'|'alarm'|'workorder'} pattern
  * @property {Record<string, string>} parts
  */
+
+/**
+ * The platform's own channel, for what it says about itself.
+ *
+ * **NOT A SCHOOL, AND DELIBERATELY UNABLE TO LOOK LIKE ONE.** The stream opening, the
+ * history depth and the host are facts about the platform rather than about a building, and
+ * an earlier draft published them on `styl/fm/stream` — where `stream` sits in the segment
+ * every other topic uses for a school identifier. A subscriber matching school-level traffic
+ * would have picked it up as a forty-ninth school.
+ *
+ * The `$` prefix is outside the identifier grammar, so no school can ever collide with it,
+ * and it is the convention every MQTT broker already uses for its own metrics. Traffic here
+ * is still reached by the roll-up wildcard, which is intentional: a client subscribed to the
+ * estate should learn that the estate's feed has stopped.
+ *
+ * @param {string} channel what the platform is talking about
+ * @returns {string} the topic
+ */
+export function systemTopicFor(channel) {
+  assertIdentifier(channel, 'system channel');
+  return `${TOPIC_ROOT}/$sys/${channel}`;
+}
+
+/** The school identifier system traffic carries, so a consumer can filter it out by name. */
+export const SYSTEM_SCHOOL_ID = '$sys';
 
 /**
  * Parses a topic back into its pattern and parts.

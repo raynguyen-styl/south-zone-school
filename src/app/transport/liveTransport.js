@@ -21,6 +21,7 @@
  */
 
 import { isEnvelope } from '../bus/envelope.js';
+import { SYSTEM_SCHOOL_ID, systemTopicFor } from '../../data/taxonomy.js';
 import { MODE, modeChoice } from './modes.js';
 
 /**
@@ -97,9 +98,9 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
   function publishStreamState(state, at) {
     bus.publish({
       kind: 'sys',
-      topic: 'styl/fm/stream',
+      topic: systemTopicFor('stream'),
       at,
-      schoolId: 'stream',
+      schoolId: SYSTEM_SCHOOL_ID,
       body: { stream: state, host: served.host, depth: served.history?.depth },
     });
   }
