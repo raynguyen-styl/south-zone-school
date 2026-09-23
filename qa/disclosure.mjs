@@ -47,26 +47,42 @@ const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '
  * misunderstanding this demonstration could leave in the room.
  */
 const REQUIRED_PHRASES = [
-  ['portfolio + dispatch map', 'no basemap, no network request'],
-  ['campus floor plan', 'Synthetic layout'],
-  ['housekeeping levels', 'not measured'],
-  ['savings, beside the money', 'Simulated readings, not metered consumption'],
-  ['dispatch route', 'not a road route'],
-  // The two surfaces added for the brief's §13 gaps. Both are places a reader could
-  // most easily mistake generated data for telemetry: a washroom board looks exactly
-  // like an operations board, and a coloured floor plan is the likeliest thing in this
-  // prototype to be photographed.
-  ['washroom cluster', 'no sensor is installed at this campus'],
-  ['energy overlay', 'not metered consumption — no meter is installed'],
-  // The estate map. Two claims of PROVENANCE rather than of simulation — whose
-  // boundaries, whose crests — because this is the one screen where everything drawn
-  // is real and borrowed, and a borrowed thing unattributed is the mirror-image failure
-  // of a simulated thing undisclosed.
-  ['estate map boundaries', 'URA Master Plan 2019'],
-  ['estate map crests', 'as published on MOE SchoolFinder'],
-  // The authored floor plan: a real footprint, and the sentence that says the rooms in it
-  // are not.
-  ['authored site plan', 'Building footprint from OpenStreetMap'],
+  // THE DURABLE HALF, AND THE ONE THAT MATTERS MOST. A claim about PROVENANCE rather than
+  // about connectivity: "no database is connected" goes stale the first time anything is
+  // wired up, and a disclosure that has quietly become false is worse than no disclosure.
+  // `src/data/sources.js` writes it in lower case, mid-clause, for exactly this check.
+  ['the demonstration source sentence', 'no sensor is installed'],
+
+  // THE OTHER MODE HAS TO BE ABLE TO SAY THE SAME THING. In live the sentence is composed
+  // by the API and printed verbatim, so what has to survive bundling is the machinery that
+  // prints it rather than the words themselves.
+  ['the live source sentence', 'Readings are read from the API'],
+
+  // A FROZEN SCREEN LOOKS EXACTLY LIKE A QUIET ESTATE, which is the whole reason this one
+  // exists: the last paint stays up, every number still reads as current, and nothing about
+  // the picture says the feed died four minutes ago.
+  ['the stopped-stream sentence', 'The stream has stopped'],
+
+  // A SCHOOL THAT HAS NOT REPORTED MUST NOT BE DRAWN AS HEALTHY. Criterion 3, at the moment
+  // it is most visible: the climax of the onboarding demonstration.
+  ['the awaiting-first-report sentence', 'Waiting for the first report'],
+
+  // THE TWO THINGS ON SCREEN THAT ARE REAL AND BORROWED. Unattributed borrowed data is the
+  // mirror image of undisclosed simulated data, and the estate map is where both live.
+  ['the estate map boundaries', 'URA Master Plan 2019'],
+  ['the estate map crests', 'as published on MOE SchoolFinder'],
+
+  // THE SCHOOL TWIN. A real footprint with generated rooms inside it is the single most
+  // photographable thing in this product, and the sentence has to be in the photograph.
+  ['the school twin footprint', 'Building footprint from OpenStreetMap'],
+
+  // THE ANALYSIS TAB, WHERE THE NUMBERS BECOME MONEY. A simulated saving read as a metered
+  // one is the most expensive misunderstanding this demonstration could leave in the room.
+  ['the aggregate simulated share', 'were generated, not measured'],
+
+  // THE CARETAKERS. Real people are not in this build and the screen that lists them says
+  // so, in front of the contractor who employs the real ones.
+  ['the caretaker roster', 'not employees'],
 ];
 
 /** Kept for the messages, which read better naming one thing. */

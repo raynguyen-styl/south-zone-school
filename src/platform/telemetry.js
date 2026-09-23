@@ -115,11 +115,16 @@ const CO2_RISE_AT_FULL = Object.freeze({
 });
 
 /**
- * Produces one device's reading.
+ * Produces one device's nominal reading, with the type-specific deviations applied.
  *
  * Plausible rather than elaborate — a sparkline's worth of shape. Each value jitters
  * around a mean with `gaussian` rather than bouncing uniformly, because a uniform series
  * looks like noise and a facilities manager reads noise as a broken sensor.
+ *
+ * Some types take a SHAPED deviation rather than a value: a burnt lamp is a fraction of
+ * expected illuminance together with a fraction of expected draw, because that pairing is
+ * what distinguishes a dead tube from a dead driver. Those are handled inside the cases
+ * below; a plain metric override is handled once, in `readingFor`.
  *
  * @param {object} device the device
  * @param {Date} at the instant
@@ -127,7 +132,7 @@ const CO2_RISE_AT_FULL = Object.freeze({
  * @param {object} [deviation] a scenario's override for this device
  * @returns {Record<string, number>} metric to value
  */
-export function readingFor(device, at, rng, deviation) {
+function nominalFor(device, at, rng, deviation) {
   const lit = scheduledLit(at, device.kind);
   // **THE SCHEDULE LIGHTS THE ROOM; THE TIMETABLE FILLS IT, AND THE TWO DISAGREE.** That
   // disagreement is the entire energy argument — a circuit drawing in a room nobody is
@@ -219,7 +224,16 @@ export function readingFor(device, at, rng, deviation) {
       // washroom drawn as entirely engaged reads as a fault rather than as a recess.
       const engaged = deviation?.engaged
         ?? Math.round(spread * busy * (cubicles - 1));
-      return { occupied, engaged: Math.max(occupied, Math.max(0, engaged)) };
+      return {
+        occupied,
+        engaged: Math.max(occupied, Math.max(0, engaged)),
+        // **THE THIRD DECLARED STATE HAS TO BE A METRIC BEFORE IT CAN BE REPORTED.** The
+        // taxonomy has declared `out-of-service` since it was written; the reading model
+        // never emitted anything a rule could read it from, so the state was unreachable
+        // and the control-board tile for it did nothing. Zero is the ordinary case and
+        // costs one field on a payload that already carries two.
+        outOfService: deviation?.outOfService ?? 0,
+      };
     }
 
     case 'consumable-level': {
@@ -318,6 +332,39 @@ export function readingFor(device, at, rng, deviation) {
 }
 
 /**
+ * Produces one device's reading.
+ *
+ * **A DEVIATION NAMING A METRIC OVERRIDES THAT METRIC, WHATEVER THE TYPE.** The reading
+ * model was written when four scenarios were hard-wired, so each case honoured only the
+ * deviation keys its own scenario used — and every other type quietly ignored what it was
+ * handed. With the control board deriving a tile for every metric in the threshold table,
+ * that meant most tiles did nothing at all when pressed: no error, no warning, a presenter
+ * reading a promise aloud that the screen then failed to keep.
+ *
+ * `qa/scenario-coverage.mjs` found it by firing all 32 tiles at real devices and comparing
+ * what came out against what each one promised. Eighteen of them were lying.
+ *
+ * The override is applied AFTER the model, and only to metrics the reading already has, so
+ * a deviation cannot invent a metric a sensor does not report.
+ *
+ * @param {object} device the device
+ * @param {Date} at the instant
+ * @param {object} rng the campus stream
+ * @param {object} [deviation] a scenario's override for this device
+ * @returns {Record<string, number>} metric to value
+ */
+export function readingFor(device, at, rng, deviation) {
+  const reading = nominalFor(device, at, rng, deviation);
+  if (!deviation) return reading;
+  for (const [metric, value] of Object.entries(deviation)) {
+    if (typeof value !== 'number') continue;
+    if (!Object.prototype.hasOwnProperty.call(reading, metric)) continue;
+    reading[metric] = value;
+  }
+  return reading;
+}
+
+/**
  * The declared state a discrete device's reading represents.
  *
  * A discrete sensor does not report a number, it reports a STATE — and the state names
@@ -335,7 +382,13 @@ export function readingFor(device, at, rng, deviation) {
 export function stateOf(device, reading) {
   const type = sensorTypeById(device.type);
   if (type.kind !== 'discrete') return null;
-  if (device.type === 'cubicle-occupancy') return reading.occupied ? 'engaged' : 'vacant';
+  if (device.type === 'cubicle-occupancy') {
+    // THE THIRD DECLARED STATE. `out-of-service` is declared by the taxonomy and nothing
+    // could produce it, so a board tile offering it did nothing — which is a specification
+    // disagreeing with its own implementation, in the document the buyer is asked to trust.
+    if (reading.outOfService) return 'out-of-service';
+    return reading.occupied ? 'engaged' : 'vacant';
+  }
   if (device.type === 'door-contact') {
     // THE THIRD DECLARED STATE, REACHABLE AT LAST. The taxonomy has declared
     // closed | open | held-open since it was written and this function produced two of

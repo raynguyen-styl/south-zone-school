@@ -24,6 +24,7 @@
  */
 
 import { DOMAINS, SENSOR_TYPES, sensorTypeById } from '../data/taxonomy.js';
+import { raisedFor } from './rules.js';
 import {
   metricsFor, stateSeverity, SUSTAIN_MS, thresholdsFor,
 } from '../data/thresholds.js';
@@ -108,18 +109,28 @@ export function catalogue(intervalMs = 600_000) {
     // demand is what shows that the state is being read rather than asserted.
     if (type.kind === 'discrete') {
       for (const state of type.states) {
+        // **THE TILE PROMISES WHAT THE ENGINE WILL DO, NOT WHAT THE VOCABULARY IMPLIES.**
+        // A door reporting `open` is a warning-severity state in the threshold table and
+        // the engine deliberately raises nothing for it, because alerting on somebody
+        // walking through a door is how a caretaker learns to ignore the system. A tile
+        // that promised WARNING there would be a sentence a presenter reads aloud and the
+        // screen then contradicts.
+        const raises = raisedFor(type.id, state);
         out.push(Object.freeze({
           id: `${type.id}:${state}`,
           intent: INTENT.STATE,
           typeId: type.id,
           domain: type.domain,
           label: `${type.label} → ${state.replace(/-/g, ' ')}`,
-          promise: `Sets this device to "${state}".`,
-          expects: stateSeverity(type.id, state),
+          promise: raises === 'NORMAL'
+            ? `Sets this device to "${state}". The rule engine raises nothing for it, and `
+              + 'the room shows the state without an alarm.'
+            : `Sets this device to "${state}", which the rule engine raises as ${raises}.`,
+          expects: raises,
           reports: 1,
           deviation: deviationForState(type.id, state),
-          basis: 'The state is declared by the sensor type in the taxonomy, and its '
-            + 'severity by the threshold table.',
+          basis: 'The state is declared by the sensor type in the taxonomy; whether it '
+            + 'raises anything is the rule engine\u2019s decision and is stated above.',
         }));
       }
       continue;
@@ -350,3 +361,80 @@ export function scenarioById(id, intervalMs = 600_000) {
 
 /** Re-exported so a caller resolving a type for a tile needs one import. */
 export { sensorTypeById };
+
+/**
+ * The deviation a scenario fires at a PARTICULAR device.
+ *
+ * **TWO SENSOR TYPES ARE JUDGED AGAINST THE DEVICE'S OWN RATING, NOT A GLOBAL LIMIT.** A
+ * 6 A corridor way and a 63 A chiller way cannot share a warning level, and a classroom
+ * rated for forty is not a washroom with five cubicles. The catalogue's tiles carry a
+ * promise computed against a representative device, because a tile exists before a target
+ * is chosen — but firing must use the target's own figures.
+ *
+ * `qa/scenario-coverage.mjs` found this by firing the warning tile at a 1200 W corridor
+ * circuit: a value that is a warning on a 2400 W way is well past critical on that one, so
+ * the tile promised WARNING and the screen showed CRITICAL.
+ *
+ * @param {object} scenario the scenario
+ * @param {object} device the device it is being fired at
+ * @returns {object|null} the deviation
+ */
+export function deviationFor(scenario, device) {
+  if (scenario.intent !== INTENT.BREACH || !scenario.metric) return scenario.deviation;
+  if (device.type !== 'circuit-energy' && device.type !== 'people-count') {
+    return scenario.deviation;
+  }
+  const t = thresholdsFor(device.type, {
+    metric: scenario.metric,
+    ratedW: device.ratedW,
+    capacity: device.capacity ?? 30,
+  });
+  return { [scenario.metric]: valueFor(t, scenario.expects) };
+}
+
+/**
+ * What a tile promises when it is aimed at a particular device.
+ *
+ * The same reasoning as `deviationFor`: the sentence a presenter reads aloud has to be
+ * about the circuit they are pointing at.
+ *
+ * @param {object} scenario the scenario
+ * @param {object} device the device it is being fired at
+ * @returns {string} the promise
+ */
+export function promiseFor(scenario, device) {
+  if (scenario.intent !== INTENT.BREACH || !scenario.metric) return scenario.promise;
+  if (device.type !== 'circuit-energy' && device.type !== 'people-count') {
+    return scenario.promise;
+  }
+  const t = thresholdsFor(device.type, {
+    metric: scenario.metric,
+    ratedW: device.ratedW,
+    capacity: device.capacity ?? 30,
+  });
+  const limit = scenario.expects === 'CRITICAL' ? t.alarm : t.warn;
+  return `Holds ${scenario.metric.replace(/_/g, ' ')} past ${limit} ${t.unit} \u2014 this `
+    + `device\u2019s own limit \u2014 until it has repeated ${scenario.reports} report`
+    + `${scenario.reports === 1 ? '' : 's'}.`;
+}
+
+/**
+ * What a tile expects when it is aimed at a particular device.
+ *
+ * **TWO EXPECTATIONS DEPEND ON WHERE THE DEVICE IS, NOT ON WHAT IT IS.** A door held open
+ * is a warning on a staircase and critical on a plant room, because one holds switchgear
+ * and water plant and the other holds a draught. The catalogue cannot know which until a
+ * target is chosen, so it carries the general case and this resolves it.
+ *
+ * `qa/scenario-coverage.mjs` found this by firing the held-open tile at a plant room: the
+ * tile promised WARNING and the engine — correctly — raised CRITICAL.
+ *
+ * @param {object} scenario the scenario
+ * @param {object} device the device it is being fired at
+ * @returns {string} the severity to expect
+ */
+export function expectsFor(scenario, device) {
+  if (scenario.intent !== INTENT.STATE) return scenario.expects;
+  const state = scenario.id.slice(scenario.id.indexOf(':') + 1);
+  return raisedFor(scenario.typeId, state, device.kind);
+}

@@ -22,7 +22,8 @@
  */
 
 import {
-  classify, classifyLighting, DRAW_DEAD_FRACTION, metricsFor, SUSTAIN_MS, thresholdsFor,
+  classify, classifyLighting, DRAW_DEAD_FRACTION, metricsFor, stateSeverity, SUSTAIN_MS,
+  thresholdsFor,
 } from '../data/thresholds.js';
 import { sensorTypeById } from '../data/taxonomy.js';
 import { scheduledLit } from '../data/timetable.js';
@@ -144,13 +145,33 @@ export function conditionsFrom(device, reading, at) {
       return out;
     }
 
-    // **CUBICLE OCCUPANCY RAISES NOTHING, AND THAT IS A DECISION RATHER THAN AN
-    // OMISSION.** The obvious rule — a cubicle engaged for an unusually long time — is a
-    // surveillance feature pointed at children in a school toilet. It is declined, not
-    // deferred to a later phase, on the same ground as the no-cameras rule in CLAUDE.md:
-    // student privacy is not a tradeoff this product offers. The signal is used for
-    // AVAILABILITY and for restock cadence, which are facts about the room.
-    if (device.type === 'cubicle-occupancy') return out;
+    if (device.type === 'cubicle-occupancy') {
+      // **OCCUPANCY RAISES NOTHING, AND THAT IS A DECISION RATHER THAN AN OMISSION.** The
+      // obvious rule — a cubicle engaged for an unusually long time — is a surveillance
+      // feature pointed at children in a school toilet. It is declined, not deferred to a
+      // later phase, on the same ground as the no-cameras rule: student privacy is not a
+      // tradeoff this product offers. Engaged and vacant are used for AVAILABILITY and for
+      // restock cadence, which are facts about the room rather than about a person.
+      //
+      // **OUT OF SERVICE IS A DIFFERENT THING AND IT DOES RAISE.** A cubicle taken out of
+      // service is a broken toilet: it is the plainest facilities condition in the whole
+      // washroom domain, it says nothing whatever about any person, and it is exactly what
+      // a caretaker is being asked to walk to. The taxonomy has declared the state since it
+      // was written and nothing could raise it, which made a declared state a specification
+      // disagreeing with its own implementation.
+      if (!reading.outOfService) return out;
+      out.push({
+        metric: 'out-of-service',
+        value: 1,
+        unit: '',
+        severity: stateSeverity('cubicle-occupancy', 'out-of-service'),
+        state: 'out-of-service',
+        summary: 'Cubicle out of service',
+        basis: 'Operational rule. A cubicle reporting out of service is a fixture to repair, '
+          + 'and the signal says nothing about who used it.',
+      });
+      return out;
+    }
 
     throw new Error(
       `no condition rule for discrete sensor type "${device.type}" — add one, or state `
@@ -237,4 +258,42 @@ export function conditionKind(typeId) {
  */
 export function sustainFor(typeId, metric, intervalMs) {
   return sustainReports(typeId, metric, intervalMs);
+}
+
+/**
+ * What the rule engine will actually do with a discrete state.
+ *
+ * **NOT THE SAME AS `stateSeverity`, AND THE DIFFERENCE IS LOAD-BEARING.** The threshold
+ * table says what a state MEANS; this says what the engine RAISES. A door reporting `open`
+ * means somebody walked through it — a warning-severity state in the abstract — and the
+ * engine deliberately raises nothing for it, because alerting on ordinary traffic is how a
+ * caretaker learns to ignore the system.
+ *
+ * The control board asks this rather than the threshold table, so a tile's promise is what
+ * the engine will do rather than what the vocabulary implies. `qa/scenario-coverage.mjs`
+ * found the discrepancy by firing every tile and comparing.
+ *
+ * @param {string} typeId a discrete sensor type
+ * @param {string} state one of its declared states
+ * @param {string} [roomKind] the room's kind, for the states whose severity depends on it
+ * @returns {string} the severity the engine will raise, or NORMAL when it raises nothing
+ */
+export function raisedFor(typeId, state, roomKind) {
+  if (typeId === 'door-contact') {
+    if (state !== 'held-open') return 'NORMAL';
+    return SECURED_ROOM_KINDS.has(roomKind) ? 'CRITICAL' : 'WARNING';
+  }
+  if (typeId === 'cubicle-occupancy') {
+    return state === 'out-of-service' ? stateSeverity(typeId, state) : 'NORMAL';
+  }
+  return 'NORMAL';
+}
+
+/**
+ * Whether a room kind is one where an open door is critical rather than untidy.
+ * @param {string} roomKind the room's kind
+ * @returns {boolean} true when the room is secured
+ */
+export function isSecuredRoom(roomKind) {
+  return SECURED_ROOM_KINDS.has(roomKind);
 }

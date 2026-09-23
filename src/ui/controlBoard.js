@@ -24,7 +24,9 @@
  * @module ui/controlBoard
  */
 
-import { byDomain, coverage, firesAt, INTENT } from '../platform/scenarios.js';
+import {
+  byDomain, coverage, deviationFor, expectsFor, firesAt, INTENT, promiseFor,
+} from '../platform/scenarios.js';
 import { campusById } from '../data/roster.js';
 import { sensorTypeById } from '../data/taxonomy.js';
 
@@ -207,10 +209,12 @@ export function mountControlBoard({ doc, store, send, onClose }) {
       await send('resolveScenario', { topic: target.topic });
       verdict = await send('resumeDevice', { topic: target.topic });
     } else {
+      // RESOLVED AGAINST THE DEVICE ON SCREEN, not against the representative one the
+      // catalogue was built from. A circuit is judged against its own rating.
       verdict = await send('fireScenario', {
         scenarioId: scenario.id,
         topic: target.topic,
-        deviation: scenario.deviation,
+        deviation: deviationFor(scenario, target),
       });
     }
     fired.add(scenario.id);
@@ -237,9 +241,10 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     where.textContent = target ? target.topic : '';
     const outcome = doc.createElement('span');
     outcome.className = 'board__logOutcome';
+    const severity = target ? expectsFor(scenario, target) : scenario.expects;
     outcome.textContent = verdict?.ok
-      ? `armed — expect ${scenario.expects} after ${scenario.reports} report`
-        + `${scenario.reports === 1 ? '' : 's'}`
+      ? `armed — expect ${severity === 'NORMAL' ? 'no alarm' : severity} after `
+        + `${scenario.reports} report${scenario.reports === 1 ? '' : 's'}`
       : (verdict?.sentence ?? 'refused');
     item.append(what, where, outcome);
     log.prepend(item);
@@ -281,7 +286,7 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'tile';
-    button.dataset.expects = scenario.expects;
+    button.dataset.expects = target ? expectsFor(scenario, target) : scenario.expects;
     button.dataset.fired = String(fired.has(scenario.id));
 
     const canFire = target ? firesAt(scenario, target) : false;
@@ -300,12 +305,18 @@ export function mountControlBoard({ doc, store, send, onClose }) {
 
     const promise = doc.createElement('span');
     promise.className = 'tile__promise';
-    promise.textContent = scenario.promise;
+    // The sentence a presenter reads aloud is about the device they are pointing at.
+    promise.textContent = target ? promiseFor(scenario, target) : scenario.promise;
     button.appendChild(promise);
 
     const expects = doc.createElement('span');
     expects.className = 'tile__expects';
-    expects.textContent = `Expects ${scenario.expects}`;
+    // RESOLVED AGAINST THE ROOM. A door held open is a warning on a staircase and critical
+    // on a plant room, and the presenter is pointing at one of them.
+    const severity = target ? expectsFor(scenario, target) : scenario.expects;
+    expects.textContent = severity === 'NORMAL'
+      ? 'Expects no alarm'
+      : `Expects ${severity}`;
     button.appendChild(expects);
 
     // THE PUBLISHED BASIS, ON THE BUTTON. A presenter asked "where does 25 ppm come from"
