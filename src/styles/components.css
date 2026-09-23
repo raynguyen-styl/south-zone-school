@@ -77,28 +77,18 @@
 
 /* ------------------------------------------------------------------ navbar */
 
-.navbar__brand {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.navbar__mark {
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-label);
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-}
-
-.navbar__scope {
-  color: var(--text-tertiary);
-  font-size: var(--text-2xs);
-  line-height: var(--leading-tight);
-  max-width: 44ch;
-}
-
+/*
+ * A SEGMENTED CONTROL, NOT TWO EXPLAINED CHOICES, AND NO HEADING OVER IT.
+ *
+ * Each option used to carry its own three-line description, and the pair carried a `Source`
+ * heading and a `· showing` suffix on whichever was active. That is four pieces of text
+ * explaining a control with two buttons on it, in the region on screen at every moment of
+ * the demonstration. The description is the tooltip and the accessible name; the active
+ * state is a border, a weight and `aria-checked`; what is on screen is the word.
+ */
+/* In the rail the two options stack, because the rail is a column. */
 .modeToggle {
-  display: flex;
-  align-items: stretch;
+  display: grid;
   gap: var(--space-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -106,31 +96,17 @@
   background: var(--surface-sunken);
 }
 
-.modeToggle__heading {
-  align-self: center;
-  padding-inline: var(--space-2);
-  font-size: var(--text-2xs);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-}
-
-/*
- * A SEGMENTED CONTROL, NOT TWO EXPLAINED CHOICES.
- *
- * Each option used to carry its own three-line description, which put a paragraph of
- * standing prose in the region on screen at every moment of the demonstration. The
- * description is the tooltip and the accessible name now; what is on screen is the word.
- */
 .modeToggle__option {
   white-space: nowrap;
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
 }
 
 .modeToggle__option:hover {
@@ -151,27 +127,42 @@
   box-shadow: var(--shadow-sm);
 }
 
-.modeToggle__label {
+.modeToggle__option[data-active="true"] {
   font-weight: var(--weight-semibold);
-  font-size: var(--text-sm);
 }
 
-.modeToggle__option[data-active="true"] .modeToggle__label::after {
-  content: " · showing";
-  font-weight: var(--weight-regular);
-  color: var(--accent);
-}
-
+/*
+ * THE DISCLOSURE, AND IT IS A CONTROL.
+ *
+ * It states the producer — and in live the host — without interaction, which is
+ * working-agreement rule 1 and the thing `qa/disclosure.mjs` fails the build over. Pressing
+ * it opens the rest of the sentence in the footer. It is centred in the strip rather than
+ * tucked into a corner because it is the one thing in this region a buyer may photograph and
+ * quote.
+ */
 .navbar__chip {
-  justify-self: start;
+  justify-self: center;
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
-  color: var(--text-secondary);
   border: 1px solid var(--sim-border);
   background: var(--sim-bg);
   color: var(--sim-fg);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
   border-radius: 9999px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.navbar__chip:hover {
+  border-color: var(--border-interactive);
+}
+
+.navbar__chip[aria-expanded="true"]::after {
+  content: " ▴";
+}
+
+.navbar__chip[aria-expanded="false"]::after {
+  content: " ▾";
 }
 
 /* A STOPPED STREAM IS NOT A QUIET ONE, AND THE CHIP SAYS SO IN BOTH CHANNELS. */
@@ -210,7 +201,22 @@
   white-space: nowrap;
 }
 
-.navbar__theme,
+/*
+ * WHAT THIS SCREEN BORROWED, AND UNDER WHAT LICENCE.
+ *
+ * OpenStreetMap's ODbL and the Singapore Open Data Licence both REQUIRE attribution, so this
+ * control is not decoration and cannot be removed by a layout decision. What neither licence
+ * requires is a standing line of credits in the frame — every commercial mapping surface
+ * discharges the same obligation through a control exactly like this one, and this one names
+ * more than the line it replaced: three sources at every altitude, where the line named two
+ * at one.
+ */
+.navbar__sources {
+  position: relative;
+}
+
+.navbar__sourcesButton,
+.sidebar__theme,
 .boardButton {
   font: inherit;
   font-size: var(--text-xs);
@@ -223,7 +229,8 @@
   white-space: nowrap;
 }
 
-.navbar__theme:hover,
+.navbar__sourcesButton:hover,
+.sidebar__theme:hover,
 .boardButton:hover:not(:disabled) {
   background: var(--surface-hover);
 }
@@ -233,7 +240,84 @@
   cursor: not-allowed;
 }
 
+.sidebar__theme,
+.boardButton {
+  width: 100%;
+  text-align: center;
+}
+
+.sourcesPanel {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-2));
+  z-index: var(--z-drawer);
+  width: min(38rem, 80vw);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-md);
+}
+
+.sourcesPanel__list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-2xs);
+}
+
+.sourcesPanel__list dt {
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.sourcesPanel__list dd {
+  margin: 0;
+  color: var(--text-tertiary);
+}
+
+/*
+ * The provenance of what is drawn INSIDE a real outline. Not an attribution — a statement
+ * that the rooms, their use and their sensors were generated — and it sits here beside the
+ * licences because a reader opening this panel is asking one question about both.
+ */
+.sourcesPanel__provenance {
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-subtle);
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
 /* ----------------------------------------------------------------- sidebar */
+
+/*
+ * NO CREST AND NO INSTITUTION NAME AS A PRODUCT NAME. The rail carries STYL identity, and
+ * putting the MOE crest on a prototype MOE has not seen would imply an endorsement that does
+ * not exist.
+ */
+.sidebar__brand {
+  padding: 0 var(--space-3) var(--space-2);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+/*
+ * THE THREE CONTROLS THAT GOVERN THE SESSION RATHER THAN THE SCREEN, docked at the foot of
+ * the rail. They were in three different corners; a reader looking for "how do I change what
+ * I am looking at" had to learn three addresses.
+ */
+.sidebar__foot {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2) 0;
+  margin-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border-subtle);
+}
 
 .sidebar__item {
   list-style: none;
@@ -561,6 +645,36 @@
   padding: 0;
   display: grid;
   gap: var(--space-1);
+}
+
+/*
+ * EVERY ROW OFFERS BOTH GESTURES, exactly as the scene does. The row goes somewhere; the
+ * mark beside it shows what is there. The panel and the scene are two views of one list, so
+ * a reader who would rather read than fly must not lose the second gesture by choosing the
+ * first.
+ */
+.rankList__item,
+.roomList li,
+.sectionList li,
+.deviceList li {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.rankList__item > .rankList__button,
+.roomList li > .roomList__button,
+.sectionList li > .sectionList__button,
+.deviceList li > .deviceList__button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rankList__item > .inspectButton,
+.roomList li > .inspectButton,
+.sectionList li > .inspectButton,
+.deviceList li > .inspectButton {
+  align-self: center;
 }
 
 .rankList__button,
@@ -1331,4 +1445,911 @@ summary:focus-visible {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ------------------------------------------------------- the second gesture */
+
+/*
+ * TWO CONTROLS ON ONE LABEL: the body says "go here", the mark beside it says "show me".
+ *
+ * A button cannot contain a button, so this wraps rather than nests. The label keeps its own
+ * class, its dataset and its accessible name, which is why every selector already written
+ * against it still matches.
+ */
+.tag {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  pointer-events: auto;
+}
+
+/*
+ * SMALL, QUIET, AND ALWAYS THERE. It is on a healthy room as much as on a broken one —
+ * that is the whole point of it, because a product where only the broken things can be
+ * examined cannot be examined before it breaks.
+ *
+ * It does not carry a severity colour. Whether a thing is worth looking at is the label's
+ * business; this control is the same affordance whatever the answer is.
+ */
+.tag__inspect,
+.inspectButton {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 9999px;
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-style: italic;
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag__inspect:hover,
+.inspectButton:hover {
+  border-color: var(--border-interactive);
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+/* ------------------------------------------------------------ detail cards */
+
+/*
+ * WHAT A THING IS, ON THE SCREEN THE THING IS ON.
+ *
+ * The severity spine repeats what the word inside already says, so the colour is never
+ * carrying the meaning on its own — the same rule every other status surface follows.
+ */
+.detail {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-block-end: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-inline-start: 3px solid var(--status-idle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+
+.detail[data-status="CRITICAL"] { border-inline-start-color: var(--status-alarm); }
+.detail[data-status="WARNING"] { border-inline-start-color: var(--status-warn); }
+.detail[data-status="STALE"] { border-inline-start-color: var(--status-stale); }
+.detail[data-status="NORMAL"] { border-inline-start-color: var(--status-ok); }
+
+.detail__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.detail__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.detail__glyph {
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.detail__close {
+  flex: none;
+  font: inherit;
+  font-size: var(--text-2xs);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.detail__close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.detail__where,
+.detail__quality,
+.detail__note {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
+/* ALL NUMERICS ARE MONOSPACE WITH TABULAR FIGURES, so digits do not jitter as values
+   update. A reading that shifts its own width every ten seconds is a reading nobody can
+   read at a glance. */
+.detail__reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+  line-height: var(--leading-snug);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+/* ABSENCE IS NOT A NUMBER AND IS NOT STYLED LIKE ONE. */
+.detail__reading[data-absent="true"] {
+  font-size: var(--text-sm);
+  font-style: italic;
+  color: var(--status-stale);
+}
+
+.detail__word {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+}
+
+.detail[data-status="CRITICAL"] .detail__word { color: var(--status-alarm); }
+.detail[data-status="WARNING"] .detail__word { color: var(--status-warn); }
+.detail[data-status="STALE"] .detail__word { color: var(--status-stale); }
+.detail[data-status="NORMAL"] .detail__word { color: var(--status-ok); }
+
+.detail__heading {
+  margin-block-start: var(--space-2);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.detail__limits {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-2xs);
+}
+
+.detail__limits dt {
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.detail__limits dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-snug);
+  /* A published basis is a sentence, and a sentence in a monospace column has to be allowed
+     to break. Without this the citation runs off the panel and takes the authority with it. */
+  overflow-wrap: anywhere;
+}
+
+.detail__open,
+.detail__silence {
+  justify-self: start;
+}
+
+.detail__verdict {
+  font-size: var(--text-2xs);
+  color: var(--status-warn);
+}
+
+/*
+ * THE INTEGRATION DETAIL, CLOSED UNTIL IT IS ASKED FOR.
+ *
+ * The topic's ordering rule is the reason the whole estate can be consumed through one
+ * subscription, and an integrator will ask about it. A supervisor will not. Closed rather
+ * than absent, because the check has to be possible without asking us.
+ */
+.detail__integration {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-subtle);
+  font-size: var(--text-2xs);
+}
+
+.detail__integration summary {
+  cursor: pointer;
+  color: var(--text-tertiary);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.detail__topic {
+  margin-block-start: var(--space-2);
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.detail__shape {
+  margin-block-start: var(--space-1);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
+/* ------------------------------------------------------------- event log */
+
+/*
+ * TWO LEDGERS IN ONE ORDER, NEVER MERGED. Every entry says which one it came from, and the
+ * two share no status value. Ordering together is a view; merging is a data model, and it
+ * is working-agreement rule 4 broken where it is least likely to be noticed.
+ */
+.eventLog {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eventLog__item {
+  display: grid;
+  grid-template-columns: 6rem 1fr auto;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 2px solid var(--border-strong);
+  background: var(--surface-sunken);
+  font-size: var(--text-2xs);
+}
+
+.eventLog__item[data-ledger="Alarm"] { border-inline-start-color: var(--status-alarm); }
+.eventLog__item[data-ledger="Work order"] { border-inline-start-color: var(--accent); }
+
+.eventLog__ledger {
+  color: var(--text-tertiary);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.eventLog__what { color: var(--text-primary); }
+
+.eventLog__status {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+/* --------------------------------------------------------------- the way home */
+
+/*
+ * THE CAMERA STOPPED FOLLOWING EVERY REPAINT so a presenter could orbit for longer than one
+ * reporting interval, and that removed the only thing that ever recentred the view. This is
+ * the way back. It sits in the corner of the stage rather than being a keystroke, because a
+ * presenter's hands are on a trackpad in front of a room and a keystroke nobody can see is
+ * not a feature in a pitch.
+ */
+.twin__reset {
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  z-index: var(--z-raised);
+  font: inherit;
+  font-size: var(--text-2xs);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.twin__reset:hover {
+  color: var(--text-primary);
+  border-color: var(--border-interactive);
+}
+
+/* ----------------------------------------------- the board's three choices */
+
+/*
+ * SCHOOL, THEN SECTION, THEN DEVICE: the same three levels the twin drills through, so the
+ * picker teaches the model the product is arguing for rather than a second, flatter one.
+ * One dropdown holding every device in the estate was faster to build and is exactly the
+ * hunt a presenter must not be doing in front of a buyer.
+ */
+.board__targetHeading {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/* THE CREST IS HOW A PRESENTER FINDS THE SCHOOL THEY MEAN WITHOUT READING. It is drawn at
+   the size the estate draws it and is never used as a product mark. */
+.board__schools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.board__school {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  text-align: start;
+}
+
+.board__school:hover {
+  background: var(--surface-hover);
+}
+
+/* MARKED BY MORE THAN A TINT, like every other active state in this product. */
+.board__school[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.board__crest {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--crest-plate);
+  overflow: hidden;
+}
+
+.board__crest img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.board__crest--monogram {
+  color: var(--crest-ink);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+}
+
+.board__schoolName {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board__narrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2);
+}
+
+.board__pickerLabel {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/*
+ * THE WORKING SET, MARKED APART FROM THE REST OF THE CATALOGUE.
+ *
+ * What the chosen device can actually do comes first; everything else stays on screen under
+ * a heading that says why it does not apply. Removing the rest would make the catalogue look
+ * smaller than it is, and a presenter cannot answer a question about a capability they can
+ * no longer see.
+ */
+.board__group[data-working="true"] {
+  padding: var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-bg);
+}
+
+/* A select is a replaced element and will happily be wider than its column. */
+.board__picker {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------ trades */
+
+/*
+ * A TRADE IS A COLOUR AND A WORD, NEVER ONLY A COLOUR.
+ *
+ * The word is in the chip, in the document, beside the swatch — for the two reasons severity
+ * carries its word: a pitch-room projector flattens tint, and a reader may not see colour at
+ * all. The colour exists so that following one trade across the roster, the board, the
+ * issues and the calendar can happen without reading, which is the whole of its job.
+ *
+ * Drawn as a FILLED swatch, where severity is drawn as text on a tint. That difference in
+ * register is as load-bearing as the hue: it is what lets five trade colours sit beside four
+ * severity colours without either vocabulary bleeding into the other.
+ */
+.tradeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tradeChip__swatch {
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: var(--radius-sm);
+  background: var(--trade-general);
+}
+
+[data-trade="electrical"] .tradeChip__swatch { background: var(--trade-electrical); }
+[data-trade="plumbing"] .tradeChip__swatch { background: var(--trade-plumbing); }
+[data-trade="cleaning"] .tradeChip__swatch { background: var(--trade-cleaning); }
+[data-trade="mechanical"] .tradeChip__swatch { background: var(--trade-mechanical); }
+[data-trade="general"] .tradeChip__swatch { background: var(--trade-general); }
+
+.tradeChip[data-trade="electrical"] .tradeChip__swatch { background: var(--trade-electrical); }
+.tradeChip[data-trade="plumbing"] .tradeChip__swatch { background: var(--trade-plumbing); }
+.tradeChip[data-trade="cleaning"] .tradeChip__swatch { background: var(--trade-cleaning); }
+.tradeChip[data-trade="mechanical"] .tradeChip__swatch { background: var(--trade-mechanical); }
+.tradeChip[data-trade="general"] .tradeChip__swatch { background: var(--trade-general); }
+
+/* -------------------------------------------------------------- caretakers */
+
+.crewList {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.crewList[data-compact="true"] {
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+}
+
+.crewList__item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-inline-start: 3px solid var(--trade-general);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.crewList__item[data-trade="electrical"] { border-inline-start-color: var(--trade-electrical); }
+.crewList__item[data-trade="plumbing"] { border-inline-start-color: var(--trade-plumbing); }
+.crewList__item[data-trade="cleaning"] { border-inline-start-color: var(--trade-cleaning); }
+.crewList__item[data-trade="mechanical"] { border-inline-start-color: var(--trade-mechanical); }
+.crewList__item[data-trade="general"] { border-inline-start-color: var(--trade-general); }
+
+/*
+ * INITIALS ON A DISC, NEVER A FACE.
+ *
+ * Every person on this roster is invented and the screen is shown to a contractor who
+ * employs real caretakers. A plausible face is the point at which an illustrative roster
+ * stops looking illustrative and starts looking like exported staff data — which invites
+ * exactly the question the narrow record was designed to avoid.
+ */
+.crewList__monogram {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--trade-general);
+  color: var(--trade-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+}
+
+.crewList__item[data-trade="electrical"] .crewList__monogram { background: var(--trade-electrical); }
+.crewList__item[data-trade="plumbing"] .crewList__monogram { background: var(--trade-plumbing); }
+.crewList__item[data-trade="cleaning"] .crewList__monogram { background: var(--trade-cleaning); }
+.crewList__item[data-trade="mechanical"] .crewList__monogram { background: var(--trade-mechanical); }
+.crewList__item[data-trade="general"] .crewList__monogram { background: var(--trade-general); }
+
+.crewList__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.crewList__name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.crewList__covers {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+/*
+ * HOW LOADED, AGAINST WHAT.
+ *
+ * A bare count of five does not answer the only question a supervisor asks it, which is five
+ * out of what. The capacity is declared data and is the same figure auto-assign proposes
+ * against, so the screen shows the quantity the rule uses rather than a second one.
+ *
+ * The bar is never the only signal: the figure is in words beside it.
+ */
+.capacity {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  min-inline-size: 9rem;
+}
+
+.capacity__track {
+  inline-size: 100%;
+  block-size: 0.4rem;
+  border-radius: 9999px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.capacity__fill {
+  block-size: 100%;
+  background: var(--accent);
+}
+
+/* OVER CAPACITY IS STATED, NOT CLAMPED SILENTLY. The bar stops at full; the colour and the
+   words both say what actually happened. */
+.capacity__fill[data-over="true"] {
+  background: var(--status-warn);
+}
+
+.capacity__words {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.capacity__overdue {
+  font-size: var(--text-2xs);
+  color: var(--status-alarm);
+}
+
+/* ------------------------------------------------------------- auto-assign */
+
+/*
+ * IT PROPOSES; A PERSON COMMITS. Nothing here has been written to the ledger, and the panel
+ * says so twice — once in the heading and once beside the control that would write it.
+ */
+.assign {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-block-end: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+}
+
+.assign__controls {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.assign__note,
+.assign__gap {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
+/* A JOB NOBODY ON THE ROSTER CAN TAKE IS THE FINDING, not an error. */
+.assign__gap {
+  color: var(--status-warn);
+}
+
+.assign__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.assign__item {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(8rem, auto) auto minmax(10rem, auto);
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: var(--text-2xs);
+}
+
+.assign__item[data-assignable="false"] {
+  border-inline-start: 2px solid var(--status-warn);
+}
+
+.assign__reason {
+  grid-column: 1 / -1;
+  color: var(--text-tertiary);
+}
+
+.assign__what { color: var(--text-primary); }
+.assign__where { color: var(--text-secondary); }
+
+/* ----------------------------------------------------------------- rounds */
+
+.routeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.route {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-block-start: 3px solid var(--trade-general);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.route[data-trade="electrical"] { border-block-start-color: var(--trade-electrical); }
+.route[data-trade="plumbing"] { border-block-start-color: var(--trade-plumbing); }
+.route[data-trade="cleaning"] { border-block-start-color: var(--trade-cleaning); }
+.route[data-trade="mechanical"] { border-block-start-color: var(--trade-mechanical); }
+.route[data-trade="general"] { border-block-start-color: var(--trade-general); }
+
+.route__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.route__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.route__stops {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
+  display: grid;
+  gap: 2px;
+}
+
+/* THE VAN IS LOADED ONCE, so the manifest is summed rather than listed per job. */
+.route__parts {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
+/* --------------------------------------------------------------- calendar */
+
+/*
+ * A CALENDAR IS READ BY SHAPE.
+ *
+ * Eight stacked week lists carry the same dates and cannot be read that way — a reader
+ * cannot see that the third week of term is empty and the fourth has five visits in it,
+ * which is the only question anybody brings to a maintenance calendar.
+ *
+ * The empty days are drawn on purpose. A calendar populated to look busy is the most
+ * convincing kind of fiction, because a reader checks one by scanning for density.
+ */
+.calendar {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+}
+
+.calendar__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.calendar__title {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.calendar__weekday {
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-sunken);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.calendar__pad {
+  background: var(--surface-sunken);
+}
+
+.calendar__day {
+  min-block-size: 5.5rem;
+  padding: var(--space-1);
+  background: var(--surface-card);
+  display: grid;
+  grid-template-rows: auto;
+  align-content: start;
+  gap: 2px;
+}
+
+.calendar__day[data-today="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.calendar__date {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.calendar__day[data-today="true"] .calendar__date {
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* A VISIT IS TRADE-COLOURED AND TRADE-WORDED. Never the colour alone. */
+.visit {
+  border-inline-start: 3px solid var(--trade-general);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  padding: 2px var(--space-1);
+  font-size: var(--text-2xs);
+}
+
+.visit[data-trade="electrical"] { border-inline-start-color: var(--trade-electrical); }
+.visit[data-trade="plumbing"] { border-inline-start-color: var(--trade-plumbing); }
+.visit[data-trade="cleaning"] { border-inline-start-color: var(--trade-cleaning); }
+.visit[data-trade="mechanical"] { border-inline-start-color: var(--trade-mechanical); }
+.visit[data-trade="general"] { border-inline-start-color: var(--trade-general); }
+
+.visit__summary {
+  cursor: pointer;
+  display: grid;
+  gap: 1px;
+}
+
+.visit__what {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visit__trade,
+.visit__where,
+.visit__origin,
+.visit__basis {
+  display: block;
+  color: var(--text-tertiary);
+  line-height: var(--leading-snug);
+}
+
+.visit__move {
+  display: grid;
+  gap: 2px;
+  margin-block-start: var(--space-1);
+  color: var(--text-tertiary);
+}
+
+/* ------------------------------------------------- devices, grouped by type */
+
+/*
+ * TWELVE GROUPS WITH THEIR COUNTS, NOT ONE TABLE OF EVERYTHING.
+ *
+ * A flat table answers "how many devices". Groups answer "twelve types, and here is where
+ * each one goes", which is the claim the buyer came to check. The glyph and the measure come
+ * off the taxonomy, so a thirteenth type cannot appear here without appearing there.
+ */
+.typeGroups {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.typeHead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  margin-block-start: var(--space-3);
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+
+/* A TYPE WITH NOTHING INSTALLED IS STILL ON SCREEN, because its absence is the answer to
+   "where does this one go" at a school that has not got one. */
+.typeHead[data-empty="true"] {
+  opacity: 0.55;
+}
+
+.typeHead__glyph {
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--text-tertiary);
+}
+
+.typeHead__name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.typeHead__measures {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.typeHead__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.deviceTable__actions {
+  white-space: nowrap;
+}
+
+/* Two controls in one cell need air between them, or they read as one word. */
+.deviceTable__actions .linkButton + .linkButton {
+  margin-inline-start: var(--space-3);
+}
+
+/*
+ * THE AVOIDABLE SHARE, IN WORDS AS WELL AS IN COLOUR.
+ *
+ * A circuit lit in an empty room is money, not danger, so it has its own hue rather than the
+ * alarm colour — and the word is here because this product never lets colour carry a meaning
+ * on its own.
+ */
+.chart__avoidable {
+  font-size: var(--text-2xs);
+  color: var(--avoidable);
+  padding: var(--space-1) 0;
 }

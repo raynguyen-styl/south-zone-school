@@ -12,6 +12,17 @@
  * nothing at all — and a count of how many reports it has missed, which is a fact about the
  * platform rather than about the room.
  *
+ * **THE LIST IS GROUPED BY SENSOR TYPE, AND THAT IS THE ARGUMENT.** One flat table of
+ * everything answers *how many devices*. Twelve groups with their counts answer *twelve
+ * types, and here is where each one goes* — which is the claim the buyer came to check. The
+ * glyph and the measure come off the taxonomy, so a thirteenth type cannot appear here
+ * without appearing there.
+ *
+ * **NO TOPIC ON A ROW.** A column of topic strings across an entire estate is the transport
+ * rendered as furniture. The ordering rule inside a topic is genuinely load-bearing and an
+ * integrator will ask about it, so it is in each device's own detail, behind a disclosure
+ * labelled as integration detail — on the screen the person who asked will open.
+ *
  * **THRESHOLDS ARE READ-ONLY AND CARRY THEIR AUTHORITY.** They are not editable in this
  * build and the screen says why: a limit traceable to a published standard is the thing that
  * makes an alarm defensible, and a limit somebody typed into a box is not.
@@ -20,6 +31,7 @@
  */
 
 import { DOMAINS, SENSOR_TYPES, sensorTypeById } from '../../data/taxonomy.js';
+import { deviceDetail } from '../deviceDetail.js';
 import { metricsFor, thresholdsFor } from '../../data/thresholds.js';
 import { ROOM_KINDS } from '../../data/registry.js';
 import { campusById } from '../../data/roster.js';
@@ -41,7 +53,9 @@ const PANELS = Object.freeze([
  * @param {object} options options
  * @returns {object} the view
  */
-export function mountDevices(host, { doc, store, selection, select }) {
+export function mountDevices(host, {
+  doc, store, selection, select, send,
+}) {
   host.replaceChildren();
   host.classList.add('devices');
 
@@ -136,33 +150,77 @@ export function mountDevices(host, { doc, store, selection, select }) {
     filter.appendChild(toggle);
     body.appendChild(filter);
 
-    const table = doc.createElement('table');
-    table.className = 'deviceTable';
-    body.appendChild(table);
+    const groupHost = doc.createElement('div');
+    groupHost.className = 'typeGroups';
+    body.appendChild(groupHost);
 
-    /** Redraws the table. */
+    /** Redraws the groups. */
     function draw() {
-      table.replaceChildren();
-      table.appendChild(header(doc, [
-        'School', 'Room', 'Type', 'Reading', 'State', 'Reporting', '',
-      ]));
+      groupHost.replaceChildren();
       const shown = (only ? needing : rows)
         .sort((a, b) => rank(b.status) - rank(a.status));
-      // THE FILTER NEVER PRINTS A ZERO. An empty filtered table says what it means.
+
+      // THE FILTER NEVER PRINTS A ZERO. An empty filtered list says what it means.
       if (shown.length === 0) {
-        const tr = doc.createElement('tr');
-        const td = doc.createElement('td');
-        td.colSpan = 7;
-        td.className = 'empty';
-        td.textContent = 'Nothing needs attention. Every installed device is reporting '
-          + 'within its limits.';
-        tr.appendChild(td);
-        table.appendChild(tr);
+        groupHost.appendChild(emptyLine(
+          doc,
+          'Nothing needs attention. Every installed device is reporting within its limits.',
+        ));
         return;
       }
-      for (const r of shown) table.appendChild(deviceRow(doc, r, select));
+
+      // **GROUPED BY TYPE, IN THE TAXONOMY'S OWN ORDER.** Not by count, and not
+      // alphabetically: the taxonomy's order groups the types by the domain each one serves,
+      // which is the order the rest of the product argues in.
+      for (const type of SENSOR_TYPES) {
+        const mine = shown.filter((r) => r.device.type === type.id);
+        // A TYPE WITH NOTHING INSTALLED SAYS SO RATHER THAN PRINTING A ZERO — but only when
+        // nothing is being filtered out, because under a filter "none" would be about the
+        // filter rather than about the estate.
+        if (mine.length === 0) {
+          if (only) continue;
+          groupHost.appendChild(typeHead(doc, type, null));
+          continue;
+        }
+        groupHost.appendChild(typeHead(doc, type, mine.length));
+
+        const table = doc.createElement('table');
+        table.className = 'deviceTable';
+        table.appendChild(header(doc, [
+          'School', 'Room', 'Reading', 'State', 'Reporting', '',
+        ]));
+        for (const r of mine) table.appendChild(deviceRow(doc, r, select, openDetail));
+        groupHost.appendChild(table);
+      }
     }
     draw();
+  }
+
+  /**
+   * Opens one device's detail over the list.
+   *
+   * The same card the room panel draws, because the question a reader has about a device is
+   * the same question wherever they found it.
+   *
+   * @param {object} r the row's data
+   * @returns {void}
+   */
+  function openDetail(r) {
+    const registry = store.registryOf(r.device.campusId);
+    const existing = body.querySelector('.detail');
+    if (existing) existing.remove();
+    const card = deviceDetail({
+      doc,
+      store,
+      device: r.device,
+      room: r.room,
+      block: registry?.blocks.find((b) => b.id === r.device.blockId),
+      send,
+      canSilence: true,
+      onClose: () => card.remove(),
+    });
+    body.insertBefore(card, body.firstChild);
+    card.scrollIntoView({ block: 'nearest' });
   }
 
   // --- the twelve types ------------------------------------------------------------
@@ -323,15 +381,22 @@ export function mountDevices(host, { doc, store, selection, select }) {
     if (silent.length > 0) {
       const table = doc.createElement('table');
       table.className = 'deviceTable';
-      table.appendChild(header(doc, ['Device', 'Missed', 'Before it is declared silent']));
+      table.appendChild(header(doc, [
+        'School', 'Room', 'Type', 'Missed', 'Before it is declared silent',
+      ]));
       for (const d of silent.sort((a, b) => b.missedReports - a.missedReports)) {
         const type = sensorTypeById(d.type);
+        const registry = store.registryOf(d.campusId);
+        const room = registry?.rooms.find((r) => r.id === d.roomId);
+        // NAMED BY WHERE IT IS, NOT BY ITS TOPIC. A supervisor reading a health table needs
+        // the room; the string that addresses it is in the device's own detail.
         table.appendChild(row(doc, [
-          d.topic,
+          campusById(d.campusId).name,
+          room?.label ?? d.roomId,
+          type.label,
           String(d.missedReports),
           String(reportsRemaining(d.type, d.missedReports)),
         ]));
-        void type;
       }
       body.appendChild(table);
     }
@@ -350,12 +415,13 @@ export function mountDevices(host, { doc, store, selection, select }) {
  * @param {Function} select changes the selection
  * @returns {HTMLElement} the row
  */
-function deviceRow(doc, r, select) {
+function deviceRow(doc, r, select, onInspect) {
   const type = sensorTypeById(r.device.type);
   const tr = doc.createElement('tr');
   tr.dataset.status = r.status;
 
-  const cells = [r.campus.name, r.room?.label ?? r.device.roomId, type.label];
+  // The type is the group's heading now, so the row does not repeat it.
+  const cells = [r.campus.name, r.room?.label ?? r.device.roomId];
   for (const value of cells) {
     const td = doc.createElement('td');
     td.textContent = value;
@@ -388,6 +454,20 @@ function deviceRow(doc, r, select) {
   tr.appendChild(reporting);
 
   const action = doc.createElement('td');
+  action.className = 'deviceTable__actions';
+  // TWO GESTURES HERE TOO: inspect it where it is, or go to it.
+  if (onInspect) {
+    const inspect = doc.createElement('button');
+    inspect.type = 'button';
+    inspect.className = 'linkButton';
+    inspect.textContent = 'Detail';
+    inspect.setAttribute(
+      'aria-label',
+      `Detail of the ${type.label} in ${r.room?.label ?? r.device.roomId}`,
+    );
+    inspect.addEventListener('click', () => onInspect(r));
+    action.appendChild(inspect);
+  }
   const open = doc.createElement('button');
   open.type = 'button';
   open.className = 'linkButton';
@@ -402,6 +482,56 @@ function deviceRow(doc, r, select) {
   action.appendChild(open);
   tr.appendChild(action);
   return tr;
+}
+
+/**
+ * One sensor type's heading, with its glyph, its measure and its count.
+ *
+ * @param {Document} doc the document
+ * @param {object} type the sensor type
+ * @param {number|null} count how many are installed, or null for none
+ * @returns {HTMLElement} the heading
+ */
+function typeHead(doc, type, count) {
+  const box = doc.createElement('div');
+  box.className = 'typeHead';
+  if (count === null) box.dataset.empty = 'true';
+
+  const glyph = doc.createElement('span');
+  glyph.className = 'typeHead__glyph';
+  glyph.setAttribute('aria-hidden', 'true');
+  glyph.textContent = type.glyph;
+
+  const words = doc.createElement('div');
+  words.className = 'typeHead__words';
+  const name = doc.createElement('h3');
+  name.className = 'typeHead__name';
+  name.textContent = type.label;
+  const measures = doc.createElement('p');
+  measures.className = 'typeHead__measures';
+  measures.textContent = type.measures;
+  words.append(name, measures);
+
+  const n = doc.createElement('span');
+  n.className = 'typeHead__count';
+  // ZERO IS NEVER PRINTED AS A NUMBER. A type with nothing installed says so in words.
+  n.textContent = count === null ? 'none installed' : `${count} installed`;
+
+  box.append(glyph, words, n);
+  return box;
+}
+
+/**
+ * An empty state that says what it means.
+ * @param {Document} doc the document
+ * @param {string} text what it means
+ * @returns {HTMLElement} the note
+ */
+function emptyLine(doc, text) {
+  const p = doc.createElement('p');
+  p.className = 'empty';
+  p.textContent = text;
+  return p;
 }
 
 /**

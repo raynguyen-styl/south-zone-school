@@ -1,7 +1,10 @@
 # sensor-taxonomy Specification
 
 ## Purpose
-TBD - created by archiving change szs-sensor-taxonomy. Update Purpose after archive.
+The naming and grouping every other capability stands on: eight operational domains and
+twelve pilot sensor types, grouped by the decision each one enables rather than by the
+wire it runs on. Get this wrong and every dashboard above it is rebuilt school by school,
+which is the one failure the Build Brief singles out by name.
 ## Requirements
 ### Requirement: Sensors are grouped by the decision they enable
 

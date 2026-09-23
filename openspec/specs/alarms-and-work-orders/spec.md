@@ -1,7 +1,10 @@
 # alarms-and-work-orders Specification
 
 ## Purpose
-TBD - created by archiving change szs-alarms-and-work-orders. Update Purpose after archive.
+Two separate entities with two separate lifecycles. An alarm is a threshold crossing owned
+by the rule engine, for engineers; a work order is an assignable human task owned by
+dispatch, with a trade, a parts list and a due time. Acknowledging one never touches the
+other.
 ## Requirements
 ### Requirement: An alarm clears only when its condition stops, never by a human action
 

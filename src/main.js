@@ -25,7 +25,7 @@ import './styles/components.css';
 
 import { API_BASE, readConfig } from './config/env.js';
 import { formatDemoClock, formatInterval } from './config/clock.js';
-import { CAMPUSES, CLUSTERS, COVERAGE, campusById } from './data/roster.js';
+import { campusById } from './data/roster.js';
 import { createBus } from './app/bus/bus.js';
 import { command } from './app/bus/envelope.js';
 import { createStore } from './app/store.js';
@@ -50,25 +50,6 @@ const DEMO_START_MINUTE = 0;
 /** The role every action in the demonstration is recorded against. A role, never a person. */
 const ACTOR = 'Duty Engineer';
 
-/**
- * The scope line in the navigation bar.
- *
- * **FACTUAL, UNDECORATED AND COMPOSED FROM THE ROSTER** rather than typed. The school count
- * and the cluster count are the two numbers on this screen an evaluator can check against
- * their own contract; a header that states them independently of the data is a header that
- * will eventually be wrong, and it will be wrong in the one place that is checkable.
- *
- * @param {object} store the store
- * @returns {string} the line
- */
-function scopeLine(store) {
-  const onboarded = store.schools().length;
-  // TWO COUNTS, NEVER SUMMED. The coverage sentence is a claim about the buyer's contract
-  // and does not move because we onboarded a school; what we onboarded is stated separately,
-  // as what it is.
-  return `${COVERAGE.sentence} · ${onboarded} onboarded · clusters S1–S${CLUSTERS.length}`;
-}
-
 /** Boots the application. */
 function boot() {
   const root = document.getElementById('app');
@@ -90,7 +71,10 @@ function boot() {
 
   // --- the pieces ------------------------------------------------------------
   const bus = createBus();
-  const store = createStore({ bus });
+  // THE ARRIVAL CLOCK IS HANDED DOWN, NOT REACHED FOR. The store measures the one delivery
+  // hop this prototype can actually time — host release to store receipt — and it does that
+  // without owning a clock, because this file owns every clock in the browser.
+  const store = createStore({ bus, receivedAt: () => Date.now() });
   const theme = createTheme({
     doc: document,
     store: safeStorage(),
@@ -102,6 +86,16 @@ function boot() {
   let mounted = null;
   let mountedTab = null;
   let source = null;
+  /**
+   * Why the chosen data source could not be reached, if it could not.
+   *
+   * **HELD, BECAUSE THE REPAINT RECOMPOSES EVERYTHING ELSE.** The source line is asked for
+   * on every repaint rather than remembered, which is what stops it going stale — and it is
+   * also what silently discarded the failure message a half-second after it was written. A
+   * transport that never started has no account of itself to ask for, so the reason has to
+   * survive here until another source is chosen.
+   */
+  let sourceFailure = null;
   let ticker = null;
   let paintPending = false;
 
@@ -164,6 +158,7 @@ function boot() {
     }
     if (transport) await transport.stop();
     store.clear();
+    sourceFailure = null;
 
     transport = transportFor(mode);
     try {
@@ -173,11 +168,11 @@ function boot() {
       // the screen blank with an empty source line — no error, no explanation, and a
       // navigation bar still offering to switch back. Blank is the one thing this screen
       // must never be, because a blank screen and a quiet estate look identical.
-      shell.setSource(
-        `That data source did not answer: ${err.message} Nothing on screen is a reading. `
-        + 'The other source is still available from the control above.',
-      );
-      shell.navbar.setChip('not connected', false);
+      sourceFailure = `That data source did not answer: ${err.message} Nothing on screen `
+        + 'is a reading. The other source is still available from the rail.';
+      // NOT BEHIND A CONTROL. The reason the screen has nothing is the one thing a reader
+      // must not have to ask for, and a blank screen and a quiet estate look identical.
+      shell.revealSource();
       repaint();
       return;
     }
@@ -191,7 +186,7 @@ function boot() {
       await transport.start({
         onStatus: (description) => {
           source = description;
-          shell.navbar.setMode(description.mode);
+          shell.sidebar.setMode(description.mode);
           shell.navbar.setChip(
             sourceChip({
               mode: description.mode,
@@ -237,6 +232,7 @@ function boot() {
     selection = next;
     window.history.pushState({}, '', router.stringify(selection) || window.location.pathname);
     if (modeChanged) {
+      updateBoardButton();
       useMode(selection.mode);
       return;
     }
@@ -309,9 +305,14 @@ function boot() {
     source = transport ? transport.describe() : source;
     const now = demoNowMs();
     const counts = store.counts(now);
-    shell.navbar.setScope(scopeLine(store));
-    shell.navbar.setCounts(counts);
+      shell.navbar.setCounts(counts);
     shell.sidebar.setCounts(counts);
+    // WHAT THIS SCREEN DRAWS, ON TOP OF THE STANDING LICENCES. A package's provenance is
+    // the statement that everything inside a real outline was generated; it belongs beside
+    // the licences because a reader opening that panel is asking one question about both.
+    shell.navbar.setProvenance(
+      selection.school ? [store.registryOf(selection.school)?.provenance] : [],
+    );
     // **THE CLOCK LINE MUST NOT CLAIM A MULTIPLIER IN A MODE THAT HAS NONE.** The
     // demonstration runs sixty times faster than real time and says so, which is honest. The
     // live feed runs at real time, and a footer reading "60x real time" under it would be a
@@ -327,7 +328,10 @@ function boot() {
     // report" after twenty reports had arrived — the disclosure describing a state the
     // application had left. A sentence that has quietly become false is worse than no
     // sentence, so it is recomposed on every repaint from the transport's own account.
-    if (source) {
+    if (sourceFailure) {
+      shell.navbar.setChip('That data source did not answer', false);
+      shell.setSource(sourceFailure);
+    } else if (source) {
       shell.navbar.setChip(
         sourceChip({
           mode: source.mode,
@@ -405,12 +409,15 @@ function boot() {
         doc: document,
         store,
         send,
+        // THE BOARD FIRES AT WHAT THE PRESENTER ALREADY HAS ON SCREEN. A scenario fired at a
+        // room nobody is looking at produces a change nobody sees.
+        selection: () => selection,
         onClose: () => shell.closeDrawer(),
       }),
       'Control board',
     );
   });
-  shell.navbar.element.appendChild(boardButton);
+  shell.sidebar.boardSlot.appendChild(boardButton);
 
   const updateBoardButton = () => {
     const allowed = modeChoice(selection.mode).board;
@@ -419,10 +426,19 @@ function boot() {
       ? 'Fire any scenario the platform supports'
       : 'The control board drives the in-browser generator. In this data source the '
         + 'readings come from the API, so there is nothing here to drive.';
+    // **A DRAWER FULL OF REFUSING BUTTONS OVER A LIVE DASHBOARD IS THE WORST OF BOTH
+    // READINGS.** It occupies the screen the buyer came to see and every control on it is
+    // disabled. Closing it when the source changes is what a presenter would do by hand a
+    // half-second later.
+    //
+    // The board is not hidden: the control that opens it stays present, stays labelled and
+    // carries the reason, so the distinction that a missing control reads as a different
+    // product is still protected.
+    if (!allowed && shell.drawerOpen()) shell.closeDrawer();
   };
 
   // --- go ------------------------------------------------------------------------
-  shell.navbar.setMode(selection.mode);
+  shell.sidebar.setMode(selection.mode);
   mount();
   updateBoardButton();
   useMode(selection.mode).then(updateBoardButton);

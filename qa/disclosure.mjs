@@ -83,6 +83,14 @@ const REQUIRED_PHRASES = [
   // THE CARETAKERS. Real people are not in this build and the screen that lists them says
   // so, in front of the contractor who employs the real ones.
   ['the caretaker roster', 'not employees'],
+
+  // **THE COMPACT DISCLOSURE, WHICH IS THE ONE A READER ACTUALLY READS.** The paragraph
+  // became a chip when the standing prose came off the frame, and the chip is now the part
+  // of rule 1 that is on screen without interaction and in every screenshot. A build that
+  // keeps the long sentence and loses the clause has kept the audit and lost the
+  // disclosure, which is the wrong half to keep.
+  ['the compact demonstration clause', 'Generated in this browser'],
+  ['the compact live clause', 'Read from the API'],
 ];
 
 /** Kept for the messages, which read better naming one thing. */

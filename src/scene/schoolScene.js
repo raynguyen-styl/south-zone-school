@@ -22,6 +22,7 @@
 
 import { STATUS, STATUS_WORDS, needsAttention } from '../platform/rollup.js';
 import { setText, statusColour } from './palette.js';
+import { withInspect } from './tag.js';
 
 /** How tall one storey is drawn, in metres. Close enough to a real school floor-to-floor. */
 const FLOOR_H = 3.6;
@@ -227,10 +228,14 @@ export function buildSchool({ stage, doc, registry, rolled, selectedBlock, selec
   stage.setContent(group);
   for (const l of labels) {
     stage.addLabel(l.element, l.at);
+    // A tag is a wrapper around the label plus its inspect control, so what gets held here
+    // is the label inside it: `data-status` drives the stylesheet and `update` rewrites it
+    // on every report. A floor plate is a bare span and is its own inner.
+    const inner = l.element.querySelector?.('.tag__open') ?? l.element;
     const blockId = l.element.dataset?.block;
     const roomId = l.element.dataset?.room;
-    if (blockId && blockParts.has(blockId)) blockParts.get(blockId).label = l.element;
-    if (roomId && roomParts.has(roomId)) roomParts.get(roomId).label = l.element;
+    if (blockId && blockParts.has(blockId)) blockParts.get(blockId).label = inner;
+    if (roomId && roomParts.has(roomId)) roomParts.get(roomId).label = inner;
   }
 
   const extent = boundsOf(registry.footprint.grounds);
@@ -480,7 +485,7 @@ function blockLabel(doc, block, node) {
     'aria-label',
     `${block.label}. ${STATUS_WORDS[node.status]}. ${node.rooms ?? 0} rooms. Open it.`,
   );
-  return el;
+  return withInspect(doc, el, `What is in ${block.label}`);
 }
 
 /**
@@ -535,5 +540,5 @@ function roomLabel(doc, room, node) {
   el.appendChild(word);
 
   el.setAttribute('aria-label', `${room.label}. ${STATUS_WORDS[node.status]}. Open the room.`);
-  return el;
+  return withInspect(doc, el, `What is in ${room.label}`);
 }

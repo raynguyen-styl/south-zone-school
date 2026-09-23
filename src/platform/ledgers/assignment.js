@@ -49,14 +49,25 @@ const ALLOWED = Object.freeze({ ok: true });
  * shift test is the one rule here that needs a clock, and handing it in is what lets the
  * same function answer "may they take this now" and "may they take this when it falls due".
  *
+ * **THE SHIFT TEST IS A WINDOW, NOT AN INSTANT.** Nobody dispatches by asking whether a
+ * caretaker is at work at the moment a job falls due: a same-day job raised at 07:10 is due
+ * at 15:10, and the caretaker who works 06:00 to 14:00 has seven hours in which to do it.
+ * Asking about the deadline refused exactly the people who were free all morning, and the
+ * refusal read as true because the sentence it produced was about the deadline.
+ *
+ * When `from` is given, the question is "are they on shift at any point between now and
+ * then". Without it the question stays "are they on shift then", which is what a surface
+ * asking about one instant still wants.
+ *
  * @param {object} spec the question
  * @param {Readonly<object>} spec.workOrder the job
  * @param {string} spec.caretakerId who it would go to
  * @param {string} spec.cluster the cluster the job's school is in
  * @param {Date} spec.at the instant the job would be worked
+ * @param {Date} [spec.from] the instant the work could start, if it is a window
  * @returns {Verdict} the verdict
  */
-export function mayAssign({ workOrder, caretakerId, cluster, at }) {
+export function mayAssign({ workOrder, caretakerId, cluster, at, from = null }) {
   const c = caretakerById(caretakerId);
   if (!c) {
     return {
@@ -81,14 +92,45 @@ export function mayAssign({ workOrder, caretakerId, cluster, at }) {
         + `${cluster}.`,
     };
   }
-  if (!onShiftAt(c, at)) {
+  if (!onShiftBetween(c, from, at)) {
     return {
       ok: false,
       refusal: REFUSAL.OFF_SHIFT,
-      sentence: `${c.name} works ${shiftById(c.shift).label} and is not on shift then.`,
+      sentence: from
+        ? `${c.name} works ${shiftById(c.shift).label} and is not on shift at any point `
+          + 'before this is due.'
+        : `${c.name} works ${shiftById(c.shift).label} and is not on shift then.`,
     };
   }
   return ALLOWED;
+}
+
+/**
+ * Whether a caretaker is on shift at any point in a window.
+ *
+ * **SAMPLED HOURLY, BECAUSE A SHIFT IS DECLARED IN HOURS.** A shift boundary is on the hour
+ * and a working day is never shorter than one, so an hourly sample cannot miss a shift it
+ * would have found. The window is capped at a fortnight: past that the answer is always yes
+ * for anybody who works at all, and the cap is what stops a job with a distant due date
+ * walking three hundred thousand samples.
+ *
+ * @param {Readonly<object>} c the caretaker
+ * @param {Date|null} from when the work could start, or null for a single instant
+ * @param {Date} at when it is due
+ * @returns {boolean} true when they are on shift at some point in the window
+ */
+function onShiftBetween(c, from, at) {
+  if (!from) return onShiftAt(c, at);
+  const HOUR = 3_600_000;
+  const FORTNIGHT = 14 * 24 * HOUR;
+  const start = from.getTime();
+  const end = Math.min(at.getTime(), start + FORTNIGHT);
+  if (end < start) return onShiftAt(c, at);
+  for (let t = start; t <= end; t += HOUR) {
+    if (onShiftAt(c, new Date(t))) return true;
+  }
+  // The deadline itself, in case the window is shorter than an hour and the sample missed it.
+  return onShiftAt(c, new Date(Math.min(at.getTime(), end)));
 }
 
 /**
@@ -103,13 +145,18 @@ export function mayAssign({ workOrder, caretakerId, cluster, at }) {
  * @param {ReadonlyArray<Readonly<object>>} spec.caretakers the roster
  * @param {string} spec.cluster the cluster the job's school is in
  * @param {Date} spec.at the instant the job would be worked
+ * @param {Date} [spec.from] the instant the work could start, if it is a window
  * @returns {{eligible: Array<object>, ineligible: Array<object>}} the split
  */
-export function candidatesFor({ workOrder, caretakers, cluster, at }) {
+export function candidatesFor({
+  workOrder, caretakers, cluster, at, from = null,
+}) {
   const eligible = [];
   const ineligible = [];
   for (const c of caretakers) {
-    const verdict = mayAssign({ workOrder, caretakerId: c.id, cluster, at });
+    const verdict = mayAssign({
+      workOrder, caretakerId: c.id, cluster, at, from,
+    });
     if (verdict.ok) eligible.push({ caretaker: c });
     else ineligible.push({ caretaker: c, ...verdict });
   }

@@ -40,6 +40,7 @@ export const ALTITUDE = Object.freeze({
  * @property {string|null} room
  * @property {string|null} device
  * @property {string|null} panel a sub-view within a tab
+ * @property {string|null} inspect what has its detail open, by identifier
  */
 
 /** What the application opens on when the address says nothing. */
@@ -51,6 +52,7 @@ export const EMPTY = Object.freeze({
   room: null,
   device: null,
   panel: null,
+  inspect: null,
 });
 
 /**
@@ -94,6 +96,15 @@ export function parse(search) {
     room: school ? identifier(q.get('room')) : null,
     device: school ? identifier(q.get('device')) : null,
     panel: identifier(q.get('panel')),
+    // **WHAT IS OPEN, NOT WHERE THE CAMERA IS.** Looking at a thing and flying to it are two
+    // different intentions, so they are two different pieces of state. One identifier is
+    // enough: ids are unique within a registry, so whichever surface is drawing resolves
+    // what this one names — a school at the estate, a section or a room at a school, a
+    // device in a room.
+    //
+    // It is deliberately NOT gated on a school. Inspecting a school from the estate must not
+    // require having entered it, which is the whole point of separating the two gestures.
+    inspect: identifier(q.get('inspect')),
   };
 }
 
@@ -108,7 +119,7 @@ export function parse(search) {
  */
 export function stringify(selection) {
   const q = new URLSearchParams();
-  for (const key of ['tab', 'mode', 'school', 'block', 'room', 'device', 'panel']) {
+  for (const key of ['tab', 'mode', 'school', 'block', 'room', 'device', 'panel', 'inspect']) {
     const value = selection[key];
     if (value === null || value === undefined) continue;
     if (EMPTY[key] === value) continue;

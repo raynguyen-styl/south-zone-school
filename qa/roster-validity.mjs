@@ -305,15 +305,22 @@ if (b.maxLng < 103.86) {
 // caretakers are invented and must stay that way. A record that looks like exported staff
 // data raises the question of whose data it is, in front of the contractor who employs the
 // real ones.
-const ALLOWED_CARETAKER_FIELDS = new Set(['id', 'name', 'trade', 'clusters', 'shift', 'days']);
+// `capacity` is how many open jobs this person is ROSTERED to carry. It is a property of
+// the shift pattern rather than of the human being — it identifies nobody, it is not
+// derived from anything they did, and it is the figure auto-assign proposes against, so
+// the screen and the rule use one quantity rather than two.
+const ALLOWED_CARETAKER_FIELDS = new Set([
+  'id', 'name', 'trade', 'clusters', 'shift', 'days', 'capacity',
+]);
 
 for (const c of CARETAKERS) {
   for (const field of Object.keys(c)) {
     if (!ALLOWED_CARETAKER_FIELDS.has(field)) {
       fail(
         'a caretaker record grew a field',
-        `"${field}" on ${c.id}. A dispatch decision needs a trade, a coverage list and a `
-        + 'shift. Anything else is personal data this demonstration has no reason to hold.',
+        `"${field}" on ${c.id}. A dispatch decision needs a trade, a coverage list, a `
+        + 'shift and a rostered capacity. Anything else is personal data this '
+        + 'demonstration has no reason to hold.',
       );
     }
   }

@@ -132,6 +132,7 @@ export function domainById(id) {
 export const SENSOR_TYPES = Object.freeze([
   Object.freeze({
     id: 'light-presence',
+    glyph: '◉',
     domain: 'lighting-energy',
     label: 'Occupancy-linked light sensor',
     measures: 'PIR/mmWave presence + ambient illuminance',
@@ -146,6 +147,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'circuit-energy',
+    glyph: '⚡',
     domain: 'lighting-energy',
     label: 'Circuit-level energy sensor',
     measures: 'Non-invasive current clamp per DB way / AC unit',
@@ -158,6 +160,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'people-count',
+    glyph: '⁙',
     domain: 'occupancy-space',
     label: 'People-counting sensor',
     measures: 'Thermal or mmWave doorway count',
@@ -176,6 +179,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'cubicle-occupancy',
+    glyph: '▥',
     domain: 'washroom-hygiene',
     label: 'Toilet cubicle occupancy sensor',
     measures: 'Door contact + PIR per cubicle',
@@ -189,6 +193,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'consumable-level',
+    glyph: '▤',
     domain: 'washroom-hygiene',
     label: 'Consumable level sensor',
     measures: 'Fill level on soap, paper and sanitiser dispensers',
@@ -202,6 +207,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'washroom-air',
+    glyph: '≋',
     domain: 'washroom-hygiene',
     label: 'Washroom air-quality sensor',
     measures: 'VOC index and ammonia (NH₃) concentration',
@@ -215,6 +221,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'classroom-co2',
+    glyph: '◍',
     domain: 'air-comfort',
     label: 'Classroom CO₂ sensor',
     measures: 'NDIR carbon dioxide concentration',
@@ -227,6 +234,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'temp-humidity',
+    glyph: '◐',
     domain: 'air-comfort',
     label: 'Temperature & humidity sensor',
     measures: 'Ambient temperature and relative humidity',
@@ -239,6 +247,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'water-flow',
+    glyph: '◇',
     domain: 'water-plumbing',
     label: 'Water leak / flow sensor',
     measures: 'Flow rate at pipe risers and rooftop tanks',
@@ -254,6 +263,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'door-contact',
+    glyph: '▯',
     domain: 'security-access',
     label: 'Door / window contact sensor',
     measures: 'Magnetic contact on labs, stores and perimeter',
@@ -270,6 +280,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'bin-level',
+    glyph: '▣',
     domain: 'waste-housekeeping',
     label: 'Bin fill-level sensor',
     measures: 'Ultrasonic level on high-traffic waste bins',
@@ -283,6 +294,7 @@ export const SENSOR_TYPES = Object.freeze([
   }),
   Object.freeze({
     id: 'asset-vibration',
+    glyph: '∿',
     domain: 'asset-health',
     label: 'Asset vibration & run-hour sensor',
     measures: 'Vibration velocity (RMS) and cumulative run-hours',

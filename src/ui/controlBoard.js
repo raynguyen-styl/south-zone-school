@@ -17,6 +17,16 @@
  * judges everything else by — which is what makes this a demonstration of the product rather
  * than of a button.
  *
+ * **THE TARGET IS PICKED THE WAY THE TWIN DRILLS: SCHOOL, THEN SECTION, THEN DEVICE.** One
+ * flat list of every device in the estate was faster to build and is the exact failure the
+ * target strip was meant to prevent — a presenter hunting a dropdown in front of a buyer
+ * reads as somebody who does not know their own product. Three narrow choices are quicker
+ * than one long one, and they teach the same model the product is arguing for rather than a
+ * second, flatter one.
+ *
+ * **THE BOARD NAMES THE ROOM, NEVER THE TOPIC.** A presenter says "the science lab at
+ * Henderson Road". The string that addresses it belongs on the screen an integrator opens.
+ *
  * **NOTHING FIRES UNLESS A PERSON FIRES IT.** There is no timer here and no opening
  * sequence. A demonstration that starts by producing faults on its own is a demonstration
  * whose faults nobody believes.
@@ -28,6 +38,7 @@ import {
   byDomain, coverage, deviationFor, expectsFor, firesAt, INTENT, promiseFor,
 } from '../platform/scenarios.js';
 import { campusById } from '../data/roster.js';
+import { crestUrl, monogram } from '../data/crests.js';
 import { sensorTypeById } from '../data/taxonomy.js';
 
 /**
@@ -37,10 +48,13 @@ import { sensorTypeById } from '../data/taxonomy.js';
  * @param {Document} options.doc the document
  * @param {object} options.store the store
  * @param {(name: string, args: object) => Promise<object>} options.send sends a command
+ * @param {() => object} [options.selection] what the twin currently has open
  * @param {() => void} options.onClose closes the drawer
  * @returns {HTMLElement} the board
  */
-export function mountControlBoard({ doc, store, send, onClose }) {
+export function mountControlBoard({
+  doc, store, send, onClose, selection = () => ({}),
+}) {
   const root = doc.createElement('section');
   root.className = 'board';
 
@@ -80,18 +94,61 @@ export function mountControlBoard({ doc, store, send, onClose }) {
   targetBox.className = 'board__target';
   root.appendChild(targetBox);
 
-  const targetLabel = doc.createElement('label');
-  targetLabel.className = 'board__targetLabel';
-  targetLabel.textContent = 'Fire at';
-  targetBox.appendChild(targetLabel);
+  const targetHeading = doc.createElement('h3');
+  targetHeading.className = 'board__targetHeading';
+  targetHeading.textContent = 'Fire at';
+  targetBox.appendChild(targetHeading);
+
+  /** The school, as a list of crests. A presenter finds a school without reading. */
+  const schoolRow = doc.createElement('div');
+  schoolRow.className = 'board__schools';
+  schoolRow.setAttribute('role', 'radiogroup');
+  schoolRow.setAttribute('aria-label', 'School');
+  targetBox.appendChild(schoolRow);
+
+  const narrow = doc.createElement('div');
+  narrow.className = 'board__narrow';
+  targetBox.appendChild(narrow);
+
+  const sectionLabel = doc.createElement('label');
+  sectionLabel.className = 'board__pickerLabel';
+  sectionLabel.textContent = 'Section';
+  const sectionPicker = doc.createElement('select');
+  sectionPicker.className = 'board__picker';
+  sectionLabel.appendChild(sectionPicker);
+  narrow.appendChild(sectionLabel);
 
   const picker = doc.createElement('select');
   picker.className = 'board__picker';
-  targetLabel.appendChild(picker);
+  const deviceLabel = doc.createElement('label');
+  deviceLabel.className = 'board__pickerLabel';
+  deviceLabel.textContent = 'Device';
+  deviceLabel.appendChild(picker);
+  narrow.appendChild(deviceLabel);
+
+  /**
+   * A random device of a chosen type.
+   *
+   * **THE ALTERNATIVE TO HUNTING FOR ONE.** A presenter who wants to fire an ammonia
+   * scenario wants a washroom air sensor, not a particular washroom air sensor, and making
+   * them find one in front of the room is the failure this whole strip exists to avoid. The
+   * device it picks is always one the scenario can actually fire at.
+   */
+  const randomLabel = doc.createElement('label');
+  randomLabel.className = 'board__pickerLabel';
+  randomLabel.textContent = 'Or any';
+  const randomPicker = doc.createElement('select');
+  randomPicker.className = 'board__picker board__picker--any';
+  randomLabel.appendChild(randomPicker);
+  narrow.appendChild(randomLabel);
 
   const targetNote = doc.createElement('p');
   targetNote.className = 'board__targetNote';
   targetBox.appendChild(targetNote);
+
+  /** Which school and section the three choices have narrowed to. */
+  let campusId = null;
+  let blockId = null;
 
   const log = doc.createElement('ul');
   log.className = 'board__log';
@@ -119,48 +176,143 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     return out;
   }
 
-  /** Rebuilds the device picker. */
+  /**
+   * Where one device is, in words a presenter would say out loud.
+   * @param {object} device the device
+   * @returns {string} the place
+   */
+  function placeOf(device) {
+    const registry = store.registryOf(device.campusId);
+    const room = registry?.rooms.find((r) => r.id === device.roomId);
+    const block = registry?.blocks.find((b) => b.id === device.blockId);
+    return [
+      campusById(device.campusId).name,
+      block?.label,
+      room?.label ?? device.roomId,
+    ].filter(Boolean).join(' · ');
+  }
+
+  /** Rebuilds all three choices, narrowing each by the one before it. */
   function renderPicker() {
     const all = devices();
-    picker.replaceChildren();
     if (all.length === 0) {
-      const option = doc.createElement('option');
-      option.textContent = 'no school is onboarded yet';
-      option.disabled = true;
-      picker.appendChild(option);
+      schoolRow.replaceChildren();
+      narrow.hidden = true;
       picker.disabled = true;
+      target = null;
       targetNote.textContent = 'Onboard a school first — the board fires at a device that '
         + 'exists.';
       return;
     }
+    narrow.hidden = false;
     picker.disabled = false;
 
-    // Grouped by school, then by room, because that is how a presenter thinks about where
-    // they are pointing — and the group labels carry the school names the views may not.
-    const bySchool = new Map();
-    for (const d of all) {
-      if (!bySchool.has(d.campusId)) bySchool.set(d.campusId, []);
-      bySchool.get(d.campusId).push(d);
+    // **THE TARGET IS INHERITED FROM THE TWIN.** A presenter who has a room on screen and
+    // opens the board should be pointing at that room already; making them find it again in
+    // front of the buyer is the hunt this whole strip exists to prevent.
+    if (target && !all.some((d) => d.topic === target.topic)) target = null;
+    if (!target) {
+      const s = selection();
+      target = all.find((d) => d.id === s.device)
+        ?? all.find((d) => d.roomId === s.room)
+        ?? all.find((d) => d.blockId === s.block)
+        ?? all.find((d) => d.campusId === s.school)
+        ?? all[0];
     }
-    for (const [campusId, list] of bySchool) {
-      const group = doc.createElement('optgroup');
-      group.label = campusById(campusId).name;
-      for (const d of list) {
-        const type = sensorTypeById(d.type);
-        const option = doc.createElement('option');
-        option.value = d.topic;
-        const registry = store.registryOf(campusId);
-        const room = registry.rooms.find((r) => r.id === d.roomId);
-        option.textContent = `${room?.label ?? d.roomId} — ${type.label}`;
-        group.appendChild(option);
+    campusId = target.campusId;
+    blockId = target.blockId;
+
+    // --- the school, under its own crest -------------------------------------
+    schoolRow.replaceChildren();
+    for (const id of store.schools()) {
+      const campus = campusById(id);
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'board__school';
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-checked', String(id === campusId));
+      button.dataset.active = String(id === campusId);
+
+      const badge = doc.createElement('span');
+      badge.className = 'board__crest';
+      const url = crestUrl(id);
+      if (url) {
+        const img = doc.createElement('img');
+        img.src = url;
+        img.alt = '';
+        badge.appendChild(img);
+      } else {
+        badge.classList.add('board__crest--monogram');
+        badge.textContent = monogram(campus.name);
       }
-      picker.appendChild(group);
+      const name = doc.createElement('span');
+      name.className = 'board__schoolName';
+      name.textContent = campus.name;
+      button.append(badge, name);
+      button.addEventListener('click', () => {
+        const first = devices().find((d) => d.campusId === id);
+        if (first) chooseTarget(first);
+      });
+      schoolRow.appendChild(button);
     }
-    target = target && all.some((d) => d.topic === target.topic)
-      ? target
-      : all[0];
+
+    // --- the section within it --------------------------------------------------
+    const registry = store.registryOf(campusId);
+    sectionPicker.replaceChildren();
+    for (const block of registry.blocks) {
+      const option = doc.createElement('option');
+      option.value = block.id;
+      const count = registry.devices.filter((d) => d.blockId === block.id).length;
+      option.textContent = `${block.label} — ${count} devices`;
+      option.disabled = count === 0;
+      sectionPicker.appendChild(option);
+    }
+    sectionPicker.value = blockId;
+
+    // --- the device within that --------------------------------------------------
+    picker.replaceChildren();
+    const here = registry.devices.filter((d) => d.blockId === blockId);
+    for (const d of here) {
+      const type = sensorTypeById(d.type);
+      const room = registry.rooms.find((r) => r.id === d.roomId);
+      const option = doc.createElement('option');
+      option.value = d.topic;
+      option.textContent = `${room?.label ?? d.roomId} — ${type.label}`;
+      picker.appendChild(option);
+    }
     picker.value = target.topic;
+
+    // --- or any device of a type ---------------------------------------------------
+    randomPicker.replaceChildren();
+    const blank = doc.createElement('option');
+    blank.value = '';
+    blank.textContent = 'sensor type…';
+    randomPicker.appendChild(blank);
+    const types = [...new Set(all.map((d) => d.type))]
+      .map((id) => sensorTypeById(id))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    for (const type of types) {
+      const option = doc.createElement('option');
+      option.value = type.id;
+      option.textContent = `${type.glyph} ${type.label}`;
+      randomPicker.appendChild(option);
+    }
+    randomPicker.value = '';
+
     renderTargetNote();
+  }
+
+  /**
+   * Chooses a target and repaints everything that depends on it.
+   * @param {object} device the device
+   * @returns {void}
+   */
+  function chooseTarget(device) {
+    target = device;
+    campusId = device.campusId;
+    blockId = device.blockId;
+    renderPicker();
+    renderGroups();
   }
 
   /** Restates what the chosen device is and what it currently reads. */
@@ -169,16 +321,30 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     const type = sensorTypeById(target.type);
     const held = store.deviceAt(target.topic);
     const status = store.statusOf(target.topic, target.type);
+    // NAMED BY ITS PLACE, NEVER BY ITS TOPIC. The presenter reads this line aloud.
     targetNote.textContent = held && held.values
-      ? `${type.label} · ${status} · reporting every `
-        + `${Math.round(type.expectedIntervalMs / 60000)} min · ${target.topic}`
-      : `${type.label} · has not reported yet · ${target.topic}`;
+      ? `${placeOf(target)} · ${type.label} · ${status} · reporting every `
+        + `${Math.round(type.expectedIntervalMs / 60000)} min`
+      : `${placeOf(target)} · ${type.label} · has not reported yet`;
   }
 
+  sectionPicker.addEventListener('change', () => {
+    const first = devices().find(
+      (d) => d.campusId === campusId && d.blockId === sectionPicker.value,
+    );
+    if (first) chooseTarget(first);
+  });
+
   picker.addEventListener('change', () => {
-    target = devices().find((d) => d.topic === picker.value) ?? null;
-    renderTargetNote();
-    renderGroups();
+    const chosen = devices().find((d) => d.topic === picker.value);
+    if (chosen) chooseTarget(chosen);
+  });
+
+  randomPicker.addEventListener('change', () => {
+    if (!randomPicker.value) return;
+    const of = devices().filter((d) => d.type === randomPicker.value);
+    if (of.length === 0) return;
+    chooseTarget(of[Math.floor(Math.random() * of.length)]);
   });
 
   /** Restates how much of the catalogue this session has fired. */
@@ -239,7 +405,9 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     what.textContent = scenario.label;
     const where = doc.createElement('span');
     where.className = 'board__logWhere';
-    where.textContent = target ? target.topic : '';
+    // WHERE IT LANDED, IN WORDS. A presenter answering "what did that just do" needs the
+    // room, not the string that addresses it.
+    where.textContent = target ? placeOf(target) : '';
     const outcome = doc.createElement('span');
     outcome.className = 'board__logOutcome';
     const severity = target ? expectsFor(scenario, target) : scenario.expects;
@@ -251,10 +419,53 @@ export function mountControlBoard({ doc, store, send, onClose }) {
     log.prepend(item);
   }
 
-  /** Rebuilds the tiles. */
+  /**
+   * Rebuilds the tiles.
+   *
+   * **WHAT THE CHOSEN DEVICE CAN DO COMES FIRST, AND THE REST STAYS ON SCREEN.** A presenter
+   * who has just picked a device wants that device's scenarios in front of them rather than
+   * scattered through thirty-two tiles of which most are grey. But removing the others would
+   * make the catalogue look smaller than it is, and a presenter cannot answer a question
+   * about a capability they can no longer see — so the remainder is grouped under a
+   * heading that says why it does not apply, and each tile still names the type it needs.
+   *
+   * @returns {void}
+   */
   function renderGroups() {
     groups.replaceChildren();
+    const fireable = [];
+    const rest = [];
     for (const group of byDomain()) {
+      for (const scenario of group.scenarios) {
+        (target && firesAt(scenario, target) ? fireable : rest).push({ group, scenario });
+      }
+    }
+
+    if (target && fireable.length > 0) {
+      const type = sensorTypeById(target.type);
+      const section = doc.createElement('section');
+      section.className = 'board__group';
+      section.dataset.working = 'true';
+      const h = doc.createElement('h3');
+      h.className = 'board__groupName';
+      h.textContent = `${type.glyph} ${type.label}`;
+      section.appendChild(h);
+      const q = doc.createElement('p');
+      q.className = 'board__groupQuestion';
+      q.textContent = `${fireable.length} of the ${coverage().scenarios} scenarios can fire `
+        + 'at the device you have chosen.';
+      section.appendChild(q);
+      const grid = doc.createElement('div');
+      grid.className = 'board__tiles';
+      for (const { scenario } of fireable) grid.appendChild(tile(scenario));
+      section.appendChild(grid);
+      groups.appendChild(section);
+    }
+
+    // THE REST OF THE CATALOGUE, BY DOMAIN, STILL VISIBLE AND STILL SAYING WHY.
+    for (const group of byDomain()) {
+      const mine = rest.filter((x) => x.group.id === group.id);
+      if (mine.length === 0) continue;
       const section = doc.createElement('section');
       section.className = 'board__group';
 
@@ -265,14 +476,14 @@ export function mountControlBoard({ doc, store, send, onClose }) {
 
       const q = doc.createElement('p');
       q.className = 'board__groupQuestion';
-      q.textContent = group.question;
+      q.textContent = target
+        ? `${group.question} Not applicable to the device you have chosen.`
+        : group.question;
       section.appendChild(q);
 
       const grid = doc.createElement('div');
       grid.className = 'board__tiles';
-      for (const scenario of group.scenarios) {
-        grid.appendChild(tile(scenario));
-      }
+      for (const { scenario } of mine) grid.appendChild(tile(scenario));
       section.appendChild(grid);
       groups.appendChild(section);
     }

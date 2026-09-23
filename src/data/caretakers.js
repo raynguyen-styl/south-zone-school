@@ -6,7 +6,8 @@
  * like exported staff data invites the question of whose data it is. The names below are
  * plainly illustrative and were chosen to be so.
  *
- * **THE RECORD IS NARROW ON PURPOSE.** A trade, a coverage list and a shift. No identity
+ * **THE RECORD IS NARROW ON PURPOSE.** A trade, a coverage list, a shift and a declared
+ * capacity. No identity
  * number, no telephone number, no home address, no photograph, no date of birth — and that
  * is not only the safe shape, it is the correct one: those three fields are genuinely all a
  * dispatch decision needs. `qa/roster-validity.mjs` fails the build on a value shaped like a
@@ -30,7 +31,8 @@ import { TRADES } from './dispatch.js';
  * word the same disclosure two ways.
  */
 export const CARETAKER_PROVENANCE = 'Illustrative people, not employees — a trade, the '
-  + 'clusters covered and a shift, and no personal identifier of any kind.';
+  + 'clusters covered, a shift and a rostered capacity, and no personal identifier of any '
+  + 'kind.';
 
 /**
  * The days a shift can fall on, Monday first.
@@ -95,9 +97,10 @@ export function shiftById(id) {
  * @param {ReadonlyArray<string>} clusters the clusters covered
  * @param {string} shift a `SHIFTS` id
  * @param {ReadonlyArray<number>} days the weekdays worked
+ * @param {number} capacity how many open jobs this person is rostered to carry
  * @returns {Readonly<object>} the caretaker
  */
-function caretaker(id, name, trade, clusters, shift, days) {
+function caretaker(id, name, trade, clusters, shift, days, capacity) {
   if (!TRADES.some((t) => t.id === trade)) {
     throw new Error(`caretaker "${id}" holds trade "${trade}", which is not a trade`);
   }
@@ -112,6 +115,12 @@ function caretaker(id, name, trade, clusters, shift, days) {
       throw new Error(`caretaker "${id}" works day ${d}, which is not a weekday`);
     }
   }
+  if (!Number.isInteger(capacity) || capacity < 1) {
+    throw new Error(
+      `caretaker "${id}" has capacity ${capacity}. A capacity is what "three open jobs" is `
+      + 'three OUT OF, so it has to be a whole number of jobs and at least one.',
+    );
+  }
   return Object.freeze({
     id,
     name,
@@ -119,6 +128,7 @@ function caretaker(id, name, trade, clusters, shift, days) {
     clusters: Object.freeze([...clusters]),
     shift,
     days: Object.freeze([...days]),
+    capacity,
   });
 }
 
@@ -139,18 +149,18 @@ const EVERY_DAY = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
  * @type {ReadonlyArray<Readonly<object>>}
  */
 export const CARETAKERS = Object.freeze([
-  caretaker('ct-01', 'A. Rahman', 'electrical', ['S2', 'S4'], 'early', WEEK),
-  caretaker('ct-02', 'B. Kumar', 'electrical', ['S1', 'S6', 'S7'], 'day', WEEK),
-  caretaker('ct-03', 'C. Tan', 'electrical', ['S3', 'S5'], 'day', WEEK),
-  caretaker('ct-04', 'D. Lim', 'plumbing', ['S2', 'S4'], 'early', WEEK),
-  caretaker('ct-05', 'E. Ng', 'plumbing', ['S1', 'S5', 'S6', 'S7'], 'day', WEEK),
-  caretaker('ct-06', 'F. Shah', 'plumbing', ['S3', 'S4'], 'night', EVERY_DAY),
-  caretaker('ct-07', 'G. Wong', 'cleaning', ['S2', 'S4'], 'early', WEEK_SAT),
-  caretaker('ct-08', 'H. Devi', 'cleaning', ['S1', 'S3', 'S5'], 'early', WEEK_SAT),
-  caretaker('ct-09', 'J. Chua', 'cleaning', ['S6', 'S7'], 'day', WEEK_SAT),
-  caretaker('ct-10', 'K. Osman', 'mechanical', ['S1', 'S2', 'S3', 'S4'], 'day', WEEK),
-  caretaker('ct-11', 'L. Foo', 'mechanical', ['S5', 'S6', 'S7'], 'day', WEEK),
-  caretaker('ct-12', 'M. Ibrahim', 'general', ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'], 'day', WEEK),
+  caretaker('ct-01', 'A. Rahman', 'electrical', ['S2', 'S4'], 'early', WEEK, 5),
+  caretaker('ct-02', 'B. Kumar', 'electrical', ['S1', 'S6', 'S7'], 'day', WEEK, 6),
+  caretaker('ct-03', 'C. Tan', 'electrical', ['S3', 'S5'], 'day', WEEK, 5),
+  caretaker('ct-04', 'D. Lim', 'plumbing', ['S2', 'S4'], 'early', WEEK, 5),
+  caretaker('ct-05', 'E. Ng', 'plumbing', ['S1', 'S5', 'S6', 'S7'], 'day', WEEK, 6),
+  caretaker('ct-06', 'F. Shah', 'plumbing', ['S3', 'S4'], 'night', EVERY_DAY, 3),
+  caretaker('ct-07', 'G. Wong', 'cleaning', ['S2', 'S4'], 'early', WEEK_SAT, 6),
+  caretaker('ct-08', 'H. Devi', 'cleaning', ['S1', 'S3', 'S5'], 'early', WEEK_SAT, 6),
+  caretaker('ct-09', 'J. Chua', 'cleaning', ['S6', 'S7'], 'day', WEEK_SAT, 5),
+  caretaker('ct-10', 'K. Osman', 'mechanical', ['S1', 'S2', 'S3', 'S4'], 'day', WEEK, 6),
+  caretaker('ct-11', 'L. Foo', 'mechanical', ['S5', 'S6', 'S7'], 'day', WEEK, 6),
+  caretaker('ct-12', 'M. Ibrahim', 'general', ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7'], 'day', WEEK, 8),
 ]);
 
 /**

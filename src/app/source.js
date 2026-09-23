@@ -16,9 +16,9 @@
 
 import {
   AWAITING_FIRST_REPORT, ENGINE_SENTENCE, hostSentence, IN_MEMORY_HISTORY,
-  NO_SENSOR_INSTALLED, PRODUCER_SENTENCE, storedHistorySentence, STREAM_STOPPED,
+  NO_SENSOR_INSTALLED, PRODUCER_SENTENCE, sourceStatement, storedHistorySentence,
+  STREAM_STOPPED,
 } from '../data/sources.js';
-import { modeChoice } from './transport/modes.js';
 
 /**
  * @typedef {object} SourceState
@@ -54,20 +54,29 @@ export function sourceSentence(state) {
 }
 
 /**
- * A short form, for a chip in the navigation bar.
+ * The compact disclosure, for the one chip that is on screen at every moment.
  *
- * **SHORT IS NOT THE SAME AS VAGUE.** It still names the mode as a word and still says
- * whether the stream is alive, because those are the two facts that change how every
- * number on screen should be read. The full sentence is a click away and on every tab.
+ * **THIS IS THE DISCLOSURE NOW, NOT A SUMMARY OF IT.** An earlier version printed the mode's
+ * name and where it was connected — `Demo · in this browser` — beside a footer carrying the
+ * full sentence. That was the same fact stated twice, in two registers, in the two regions
+ * that never leave the screen, and between them they crowded out everything they were
+ * qualifying.
+ *
+ * So the chip states the fact and the footer holds the elaboration, closed until it is
+ * asked for. It names the producer, it names the host in live, and it carries the phrase
+ * `no sensor is installed` verbatim — because the chip is now the part of the disclosure a
+ * reader actually reads, and `qa/disclosure.mjs` checks for the phrase rather than for the
+ * paragraph it used to sit in.
+ *
+ * The mode's own name is not in it. Which source is selected is stated by the source control
+ * in the rail, as a word, where a reader goes to change it; repeating it here would be the
+ * second statement all over again.
  *
  * @param {SourceState} state what the application currently knows
  * @returns {string} the chip's text
  */
 export function sourceChip(state) {
-  const choice = modeChoice(state.mode);
-  if (!state.connected) return `${choice.label} · stream stopped`;
-  if (!state.reported) return `${choice.label} · awaiting first report`;
-  return `${choice.label} · ${state.host ?? 'in this browser'}`;
+  return sourceStatement(state);
 }
 
 /**

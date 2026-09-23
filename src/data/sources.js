@@ -120,3 +120,82 @@ export const CREST_ATTRIBUTION = 'School crests as published on MOE SchoolFinder
 
 /** What a school twin says about the building it is drawn from. */
 export const FOOTPRINT_ATTRIBUTION = 'Building footprint from OpenStreetMap (ODbL).';
+
+/**
+ * Every external source this product draws from, with its licence and what it governs.
+ *
+ * **TWO OF THESE THREE ARE LICENCE CONDITIONS, NOT COURTESIES.** OpenStreetMap's ODbL
+ * requires attribution for the footprints, and the Singapore Open Data Licence requires it
+ * for anything published through data.gov.sg. A layout decision cannot discharge either, so
+ * the obligation lives in the data layer where a view cannot forget it and
+ * `qa/attribution.mjs` walks the built bundle to prove it is still on screen.
+ *
+ * What a licence does NOT require is a standing line of credits in the frame. Every
+ * commercial mapping surface discharges the same obligation through a control, and a control
+ * states more than the line it replaced: that line named two of the three and appeared at
+ * one altitude only.
+ *
+ * The crests are the third, and they are not openly licensed at all. Naming MOE as their
+ * publisher is the minimum, and it is why they are drawn small and never as a product mark.
+ *
+ * @type {ReadonlyArray<Readonly<{what: string, source: string, licence: string}>>}
+ */
+export const SOURCE_CREDITS = Object.freeze([
+  Object.freeze({
+    what: 'Building footprints',
+    // COMPOSED FROM THE ATTRIBUTION CONSTANTS, not re-typed beside them. Two wordings of
+    // one licence obligation is two things to keep true, and `qa/disclosure.mjs` greps the
+    // built bundle for these exact phrases — a second copy is how the first one gets
+    // tree-shaken out of the build without anybody noticing.
+    source: FOOTPRINT_ATTRIBUTION,
+    licence: 'Open Database Licence (ODbL), by OpenStreetMap contributors',
+  }),
+  Object.freeze({
+    what: 'Planning-area boundaries',
+    source: BOUNDARY_ATTRIBUTION,
+    licence: 'Singapore Open Data Licence',
+  }),
+  Object.freeze({
+    what: 'School crests, names, addresses and coordinates',
+    source: CREST_ATTRIBUTION,
+    licence: 'Public information, reproduced unaltered',
+  }),
+]);
+
+/**
+ * The compact statement of where the numbers came from, for the one chip that is always on
+ * screen.
+ *
+ * **SHORT IS NOT THE SAME AS OPTIONAL.** Working-agreement rule 1 asks that the screen say
+ * where its numbers came from without the reader opening anything. It does not ask for a
+ * paragraph, and the paragraph was standing in the frame at every moment of a twenty-minute
+ * demonstration, in the region a reader's eye returns to between questions.
+ *
+ * Two facts decide whether a figure can be trusted: who produced it, and — in live — which
+ * host. Everything else in the full sentence is elaboration, and elaboration can be one
+ * interaction away, because the clause that leads to it is the thing in the photograph.
+ *
+ * **THE PHRASE `no sensor is installed` IS HERE VERBATIM** for the same reason it is in
+ * `PRODUCER_SENTENCE`: the gate greps for it, and the chip is now the part of the disclosure
+ * a reader actually sees.
+ *
+ * @param {object} state what the application currently knows
+ * @returns {string} the chip's text
+ */
+export function sourceStatement(state) {
+  if (!state.connected) return 'The stream has stopped — nothing here is current.';
+  if (!state.reported) return AWAITING_FIRST_REPORT;
+  return COMPACT_PRODUCER[state.mode](state.host);
+}
+
+/**
+ * The compact producer clause, keyed by mode exactly as `PRODUCER_SENTENCE` is.
+ *
+ * Keyed rather than branched, so that this module compares no mode against a literal — the
+ * same discipline `qa/no-mode-literals.mjs` holds every module outside the seam to, and the
+ * reason the long sentences above are a table too.
+ */
+const COMPACT_PRODUCER = Object.freeze({
+  demo: () => `Generated in this browser — ${NO_SENSOR_INSTALLED}.`,
+  live: (host) => `Read from the API — served by ${host ?? 'the API'}, ${NO_SENSOR_INSTALLED}.`,
+});

@@ -1,7 +1,9 @@
 # campus-model Specification
 
 ## Purpose
-TBD - created by archiving change szs-campus-model. Update Purpose after archive.
+What a school is made of once a package is installed: blocks, floors, rooms of a declared
+kind, and the devices that follow from the kind. Derived from the package rather than
+authored per school, so onboarding cannot forget a sensor.
 ## Requirements
 ### Requirement: A campus acquires its structure without being authored
 

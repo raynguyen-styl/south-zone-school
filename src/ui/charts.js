@@ -70,7 +70,9 @@ function surface(doc, host, height) {
  * @param {Array<{label: string, value: number, detail?: string, onOpen?: Function}>} options.rows the rows
  * @returns {HTMLElement} the chart
  */
-export function barChart({ doc, host, title, valueAxis, note, rows }) {
+export function barChart({
+  doc, host, title, valueAxis, note, rows, avoidable = false,
+}) {
   const figure = doc.createElement('figure');
   figure.className = 'chart';
   host.appendChild(figure);
@@ -82,7 +84,8 @@ export function barChart({ doc, host, title, valueAxis, note, rows }) {
   caption.appendChild(h);
   const axis = doc.createElement('p');
   axis.className = 'chart__axis';
-  axis.textContent = `Bars: ${valueAxis}. Ordered largest first.`;
+  axis.textContent = `Bars: ${valueAxis}. Ordered largest first.`
+    + (avoidable ? ' The whole of each bar is avoidable.' : '');
   caption.appendChild(axis);
   if (note) {
     const p = doc.createElement('p');
@@ -143,7 +146,14 @@ export function barChart({ doc, host, title, valueAxis, note, rows }) {
     drawn.forEach((r, i) => {
       const mid = PAD.top + i * step + step / 2;
       const w = (r.value / max) * plotW;
-      ctx.fillStyle = palette.accent;
+      // **THE JUDGEMENT GOES ON THE MARK, NOT IN A CAPTION UNDERNEATH IT.** Stating the
+      // avoidable share only in a sentence below the chart asks the reader to carry a number
+      // back up to a shape, and that is the step at which a room stops following — on the
+      // one figure a buyer will repeat to their own board.
+      //
+      // Its own hue, never the alarm colour: a circuit lit in an empty room is money, not
+      // danger, and painting it red on a chart a buyer may photograph overstates it.
+      ctx.fillStyle = avoidable ? palette.avoidable : palette.accent;
       ctx.fillRect(left, mid - barH / 2, Math.max(1, w), barH);
 
       ctx.fillStyle = palette['text-secondary'];
@@ -164,6 +174,16 @@ export function barChart({ doc, host, title, valueAxis, note, rows }) {
   figure.appendChild(table(doc, ['', valueAxis, ''], ordered.map((r) => [
     r.label, formatNumber(r.value), r.detail ?? '',
   ]), ordered));
+
+  // IT IS STILL NEVER COLOUR ALONE. The word and the total are in the document, for the same
+  // reason every severity carries its word.
+  if (avoidable) {
+    const word = doc.createElement('p');
+    word.className = 'chart__avoidable';
+    word.textContent = `Avoidable: ${formatNumber(ordered.reduce((n, r) => n + r.value, 0))}`
+      + ' in total, and every bar above is avoidable in full.';
+    figure.appendChild(word);
+  }
   return figure;
 }
 
@@ -352,6 +372,118 @@ function clip(ctx, text, max) {
  * @param {number} n the number
  * @returns {string} the text
  */
+/**
+ * One device's readings over the reports the platform holds.
+ *
+ * **IT DRAWS WHAT IS HELD AND NOTHING ELSE.** No smoothing, no interpolation, no point the
+ * store does not have. That is not fastidiousness: a trend line is the most persuasive
+ * object on a dashboard and the easiest to fabricate, and a curve through two real points
+ * and eleven invented ones is indistinguishable on screen from a month of telemetry.
+ *
+ * **THE TABLE BESIDE IT IS THE DATA.** The canvas is the picture, exactly as in the other
+ * two charts here, so a screen reader and a reader who wants the number rather than the
+ * shape both get it. With more than a handful of reports the table states the first, the
+ * last and the extremes rather than every row, and says that is what it is doing.
+ *
+ * @param {object} options options
+ * @param {Document} options.doc the document
+ * @param {HTMLElement} options.host where it goes
+ * @param {Array<number[]>} options.points the reports, as index and value
+ * @param {string} options.label what the value is
+ * @param {number} options.dp how many decimal places the value carries
+ * @returns {HTMLElement} the figure
+ */
+export function sparkline({ doc, host, points, label, dp = 1 }) {
+  const figure = doc.createElement('figure');
+  figure.className = 'chart chart--spark';
+  host.appendChild(figure);
+
+  const caption = doc.createElement('figcaption');
+  caption.className = 'chart__caption';
+  const axis = doc.createElement('p');
+  axis.className = 'chart__axis';
+  axis.textContent = `Vertical: ${label}. Horizontal: reports held, oldest first.`;
+  caption.appendChild(axis);
+  figure.appendChild(caption);
+
+  const height = 96;
+  const s = surface(doc, figure, height);
+  if (s && points.length > 1) {
+    const palette = readPalette(doc);
+    const { ctx, width } = s;
+    const ys = points.map((p) => p[1]);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const plotW = width - PAD.left - PAD.right;
+    const plotH = height - PAD.top - PAD.bottom;
+    const x = (i) => PAD.left + (i / (points.length - 1)) * plotW;
+    const y = (v) => PAD.top + plotH - ((v - minY) / (maxY - minY || 1)) * plotH;
+
+    ctx.strokeStyle = palette['border-subtle'];
+    ctx.beginPath();
+    ctx.moveTo(PAD.left, PAD.top);
+    ctx.lineTo(PAD.left, height - PAD.bottom);
+    ctx.lineTo(width - PAD.right, height - PAD.bottom);
+    ctx.stroke();
+
+    ctx.strokeStyle = palette.accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(x(i), y(p[1]));
+      else ctx.lineTo(x(i), y(p[1]));
+    });
+    ctx.stroke();
+
+    ctx.fillStyle = palette['text-tertiary'];
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.fillText(maxY.toFixed(dp), 4, PAD.top + 8);
+    ctx.fillText(minY.toFixed(dp), 4, height - PAD.bottom);
+  }
+
+  // THE DATA, IN THE DOCUMENT. A single report draws no line — one point is not a trend —
+  // and this is where its value still appears.
+  const table = doc.createElement('table');
+  table.className = 'chart__table';
+  const head = doc.createElement('tr');
+  for (const h of ['Report', label]) {
+    const th = doc.createElement('th');
+    th.textContent = h;
+    head.appendChild(th);
+  }
+  table.appendChild(head);
+  const shown = points.length <= 6
+    ? points.map((p, i) => [`${i + 1}`, p[1]])
+    : [
+      ['first', points[0][1]],
+      ['lowest', Math.min(...points.map((p) => p[1]))],
+      ['highest', Math.max(...points.map((p) => p[1]))],
+      ['latest', points[points.length - 1][1]],
+    ];
+  for (const [which, value] of shown) {
+    const tr = doc.createElement('tr');
+    for (const cell of [which, value.toFixed(dp)]) {
+      const td = doc.createElement('td');
+      td.textContent = cell;
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  figure.appendChild(table);
+
+  if (points.length > 6) {
+    const note = doc.createElement('p');
+    note.className = 'chart__note';
+    // NO SILENT SUMMARY. A table showing four of ninety rows without saying so reads as a
+    // table of everything.
+    note.textContent = `The table states the first, the extremes and the latest of `
+      + `${points.length} reports. The line draws all of them.`;
+    figure.appendChild(note);
+  }
+
+  return figure;
+}
+
 export function formatNumber(n) {
   if (!Number.isFinite(n)) return '—';
   if (Math.abs(n) >= 1000) return Math.round(n).toLocaleString('en-SG');

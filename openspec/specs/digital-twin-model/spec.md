@@ -1,7 +1,10 @@
 # digital-twin-model Specification
 
 ## Purpose
-TBD - created by archiving change szs-sensor-taxonomy. Update Purpose after archive.
+The estate, a school, a section, a room and a device as one model seen at five distances.
+Status is rolled up — worst-of, never recomputed — so a school cannot be red on the map
+and green when it is opened, which is the single most trust-destroying thing a monitoring
+product can do.
 ## Requirements
 ### Requirement: Three thing types, one data model across all three zoom levels
 

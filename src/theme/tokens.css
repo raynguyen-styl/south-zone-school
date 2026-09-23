@@ -158,6 +158,41 @@
   --status-idle: #94a3b8;
   --status-idle-bg: #161d28;
 
+  /* --- trades, which are deliberately NOT severity colours ------------------
+   *
+   * **A TRADE COLOUR IS NOT A SEVERITY.** A plumbing job tinted amber beside a
+   * WARNING badge reads as urgent, and then this palette has silently become a
+   * second severity vocabulary saying something nobody meant. Severity owns mint,
+   * amber, rose and violet; the five trades take the widest gaps left — lime, cyan,
+   * fuchsia, blue and a neutral.
+   *
+   * **NEVER THE ONLY SIGNAL.** The trade's word is drawn beside its colour on the
+   * roster, on a job, on an issue and on a calendar entry, for the two reasons
+   * severity carries its word: a projector flattens tint, and a reader may not see
+   * colour at all. The colour exists so that following one trade across four
+   * surfaces can happen without reading, which is the whole of its job.
+   *
+   * These are drawn as FILLED swatches — a disc, a bar, a spine — where severity is
+   * drawn as text on a tint. That difference in register is as load-bearing as the
+   * hue, and is why five colours can sit beside four without either vocabulary
+   * bleeding into the other.
+   */
+  --trade-electrical: #bef264;
+  --trade-plumbing: #22d3ee;
+  --trade-cleaning: #e879f9;
+  --trade-mechanical: #60a5fa;
+  --trade-general: #99f6e4;
+  /* One ink for all five: in the dark theme every trade swatch is light. */
+  --trade-ink: #0b0f16;
+
+  /*
+   * **AVOIDABLE DRAW IS NOT A FAULT EITHER.** A circuit lit in an empty room is
+   * money, not danger, and painting it in the alarm colour on a chart a buyer may
+   * photograph would overstate it. Its own hue, its own word on the mark.
+   */
+  --avoidable: #f9a8d4;
+  --avoidable-bg: #3b1029;
+
   /* ---- Accent -------------------------------------------------------------
    * STYL-neutral. Deliberately not a Ministry or school colour: the prototype must
    * not read as a document issued by the buyer. 8.96 / 8.15
@@ -481,9 +516,17 @@
    * is 70px, plus 8px of rail padding and 8px of item padding, is 86px — and 96px
    * leaves a tenth of the label's width as air on each side rather than none.
    */
-  --rail-w: 96px;
+  /*
+   * THEN THE RAIL GREW A FOOT, so it grew again. It now carries the three controls that govern the
+   * session — the data source, the board, the theme — and the widest label among them is
+   * "Control board", which measures about 88px at the 12px step. Plus 8px of rail padding
+   * and 12px of button padding on each side, that is 128px, and 132px leaves a little air
+   * rather than none. Measured, like the 96px above it, rather than chosen.
+   */
+  --rail-w: 132px;
   --header-h: 52px;
-  --drawer-w: 27rem;
+  /* The board grew a three-level picker and a working set, so the drawer grew with it. */
+  --drawer-w: 31rem;
   /* How far an expanded basis disclosure may grow. A VIEWPORT FRACTION, because the thing
      it must not swallow is the evidence below it and that is measured in screens rather
      than in pixels. */
@@ -549,6 +592,17 @@
     /* 5.05 / 5.63 */
     --status-idle: #5d6675;
     --status-idle-bg: #e9edf3;
+
+    --trade-electrical: #4d7c0f;
+    --trade-plumbing: #0e7490;
+    --trade-cleaning: #a21caf;
+    --trade-mechanical: #1d4ed8;
+    --trade-general: #115e59;
+    /* In daylight every trade swatch is dark, so the ink inverts. */
+    --trade-ink: #ffffff;
+
+    --avoidable: #be185d;
+    --avoidable-bg: #fce7f3;
 
     /* 5.45 / 6.07 */
     --accent: #1f5fbf;
@@ -641,6 +695,17 @@
   --energy-high-bg: #e5e5fb;
   --status-idle: #5d6675;
   --status-idle-bg: #e9edf3;
+
+  --trade-electrical: #4d7c0f;
+  --trade-plumbing: #0e7490;
+  --trade-cleaning: #a21caf;
+  --trade-mechanical: #1d4ed8;
+  --trade-general: #115e59;
+  /* In daylight every trade swatch is dark, so the ink inverts. */
+  --trade-ink: #ffffff;
+
+  --avoidable: #be185d;
+  --avoidable-bg: #fce7f3;
 
   --accent: #1f5fbf;
   --accent-contrast: #ffffff;

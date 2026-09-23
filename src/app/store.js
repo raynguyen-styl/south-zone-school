@@ -28,17 +28,39 @@ import { ALARM_STATUS } from '../platform/ledgers/alarms.js';
 import { isOpen, isOverdue } from '../platform/ledgers/workOrders.js';
 
 /**
+ * How many reports the store keeps per device.
+ *
+ * **BOUNDED, BECAUSE A DEMONSTRATION RUNS FOR TWENTY MINUTES AT SIXTY TIMES REAL TIME.**
+ * That is a report a second across a few hundred devices, and an unbounded ring would be a
+ * memory leak with a trend line drawn on it. A hundred and twenty is enough for a trend to
+ * have a shape and short enough that the whole estate's history fits in a few megabytes.
+ *
+ * The depth is stated on screen beside every trend rather than implied by the width of the
+ * line, which is the difference between a chart and a claim.
+ */
+const HISTORY_DEPTH = 120;
+
+/**
  * Creates the store.
  *
  * @param {object} options options
  * @param {object} options.bus the event bus
+ * @param {() => number} [options.receivedAt] the host's clock, for the delivery measurement
  * @returns {object} the store
  */
-export function createStore({ bus }) {
+export function createStore({ bus, receivedAt = null }) {
   /** @type {Map<string, object>} A school's structure, once described. */
   const registries = new Map();
   /** @type {Map<string, object>} The latest of everything, by topic. */
   const devices = new Map();
+  /**
+   * @type {Map<string, Array<object>>} What each device has reported, oldest first.
+   *
+   * **ONLY WHAT ARRIVED.** No interpolation, no carrying a value forward across a missed
+   * report, no synthetic point to make a line continuous. A gap in here is a gap the
+   * platform actually had, and the trend draws it as one.
+   */
+  const history = new Map();
   /** @type {Map<string, object>} */
   const alarms = new Map();
   /** @type {Map<string, object>} */
@@ -89,7 +111,14 @@ export function createStore({ bus }) {
    */
   function accept(e) {
     stream.at = e.at;
-    if (e.emittedAtMs) stream.emittedAtMs = e.emittedAtMs;
+    // **THE ONE HOP THIS PROTOTYPE CAN ACTUALLY TIME**: the instant the host released the
+    // envelope, against the instant this store took it. Both ends are real clocks and
+    // neither is read here — the host stamps its own, and the arrival clock is handed in by
+    // `main.js`, which is the only module allowed to own one.
+    if (e.emittedAtMs) {
+      stream.emittedAtMs = e.emittedAtMs;
+      if (receivedAt) stream.receivedAtMs = receivedAt();
+    }
 
     switch (e.kind) {
       case KIND.READING:
@@ -97,7 +126,15 @@ export function createStore({ bus }) {
       case KIND.CONSUMABLE:
       case KIND.ASSET: {
         stream.reported = true;
+        const arrivedAt = receivedAt && e.emittedAtMs ? receivedAt() : null;
+        // The delivery figure is a property of the REPORT, not of the session, because the
+        // screen that shows it is a device's own detail and a reader asking how fresh this
+        // number is means this one.
+        const deliveredMs = arrivedAt !== null && e.emittedAtMs !== undefined
+          ? Math.max(0, arrivedAt - e.emittedAtMs)
+          : null;
         devices.set(e.topic, {
+          deliveredMs,
           topic: e.topic,
           deviceId: e.body.deviceId,
           campusId: e.schoolId,
@@ -110,6 +147,12 @@ export function createStore({ bus }) {
           quality: e.quality,
           at: e.at,
         });
+        if (e.body.values) {
+          const ring = history.get(e.topic) ?? [];
+          ring.push({ at: e.at, values: e.body.values, quality: e.quality });
+          if (ring.length > HISTORY_DEPTH) ring.shift();
+          history.set(e.topic, ring);
+        }
         break;
       }
 
@@ -205,6 +248,20 @@ export function createStore({ bus }) {
      * @returns {object|null} what is held, or null if it has never reported
      */
     deviceAt: (topic) => devices.get(topic) ?? null,
+
+    /**
+     * What one device has reported, oldest first.
+     *
+     * **WHAT IS HELD, NOT WHAT IS WISHED FOR.** A device with two reports returns two
+     * entries and the surface drawing them says so. Nothing here fills a gap.
+     *
+     * @param {string} topic the device's topic
+     * @returns {Array<object>} the reports held
+     */
+    historyOf: (topic) => history.get(topic) ?? [],
+
+    /** @returns {number} the most reports the store will hold for one device */
+    historyDepth: () => HISTORY_DEPTH,
 
     /** @returns {Map<string, object>} everything held, by topic */
     devices: () => devices,
@@ -335,6 +392,7 @@ export function createStore({ bus }) {
      * @returns {void}
      */
     clear() {
+      history.clear();
       registries.clear();
       devices.clear();
       alarms.clear();
@@ -345,6 +403,8 @@ export function createStore({ bus }) {
       stream.tick = 0;
       stream.host = null;
       stream.depth = null;
+      stream.emittedAtMs = null;
+      stream.receivedAtMs = null;
       announce();
     },
   };

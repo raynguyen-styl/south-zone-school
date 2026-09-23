@@ -81,6 +81,36 @@ function startOfDay(ms) {
 }
 
 /**
+ * The hour of the day a planned visit falls due.
+ *
+ * **NOBODY SCHEDULES A TERMLY LAMP SWEEP FOR MIDNIGHT.** A visit used to fall due at
+ * `startOfDay`, which is a date rather than an appointment — and the moment auto-assign
+ * started asking "is anybody on shift when this is due", every planned job in the estate
+ * came back unassignable with a perfectly true reason: at 00:00 the only person on the
+ * roster is the night cover.
+ *
+ * Nine in the morning, because that is inside both the early shift (06:00–14:00) and the
+ * day shift (09:00–18:00), so a planned round can go to whichever trade covers the cluster
+ * rather than only to whoever happens to overlap midnight. It is also when a school's
+ * working day starts, which is the honest answer to "why nine".
+ *
+ * A visit that genuinely has to happen out of hours would carry its own hour. None of the
+ * rounds in this schedule does.
+ */
+const VISIT_HOUR = 9;
+
+/**
+ * The instant a visit on a given day falls due.
+ * @param {number} dayMs midnight at the start of the day
+ * @returns {number} the instant
+ */
+function dueOn(dayMs) {
+  const d = new Date(dayMs);
+  d.setHours(VISIT_HOUR, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
  * The maintenance visits for one school over a window.
  *
  * Pure and deterministic. The phase is drawn from the school's identifier and the
@@ -133,7 +163,7 @@ export function visitsFor({ campusId, registry, fromMs, toMs }) {
         parts: round.parts,
         minutes: programme.minutes,
         everyDays: programme.everyDays,
-        dueAt: due,
+        dueAt: dueOn(due),
         // WHY THIS DATE, on the entry itself. A calendar whose entries cannot explain their
         // own recurrence is a wall planner.
         basis: `Every ${programme.everyDays} days, from this school's own schedule phase.`,
@@ -158,7 +188,7 @@ export function visitsFor({ campusId, registry, fromMs, toMs }) {
 export function movedTo(visit, toMs) {
   return Object.freeze({
     ...visit,
-    dueAt: startOfDay(toMs),
+    dueAt: dueOn(startOfDay(toMs)),
     movedFrom: visit.movedFrom ?? visit.dueAt,
   });
 }

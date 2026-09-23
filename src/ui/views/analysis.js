@@ -12,6 +12,12 @@
  * the buyer can check against their own bill. Making the rate editable on screen is also the
  * fastest way to answer the objection that our assumed tariff is not theirs.
  *
+ * **AND EVERY CHART IS DIVIDED BY SCHOOL.** One chart mixing every school's circuits
+ * answers *which circuit* and not *which school*, and *which school* is the question the
+ * buyer is holding — they run forty-eight of them and they are deciding where to send
+ * somebody tomorrow. It is also the shape that scales: a chart legible for two schools and
+ * illegible for twelve has quietly conceded that this is a two-school demonstration.
+ *
  * **WASTE IS ATTRIBUTED TO A NAMED CIRCUIT.** "The estate wastes eleven per cent" is a fact
  * nobody can act on. "This corridor circuit draws its full rating through the night" is a
  * work order, and the row opens the room it names.
@@ -139,7 +145,7 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
 
     body.appendChild(heading(doc, 'Energy and where it goes', windowNote(w)));
 
-    // --- circuits, named ---------------------------------------------------------
+    // --- circuits, named, school by school -----------------------------------------
     const circuits = w.devices
       .filter((d) => d.type === 'circuit-energy' && d.values)
       .map((d) => {
@@ -155,7 +161,9 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
         const inUse = roomInUse(d.topic, new Date(nowMs()));
         const avoidableW = inUse ? 0 : watts;
         return {
-          label: `${campusById(d.campusId).name} · ${room?.label ?? d.roomId}`,
+          // THE ROOM, NOT THE SCHOOL: the chart is titled by school now, and repeating it
+          // on every bar spends the label's width on the one word every row shares.
+          label: room?.label ?? d.roomId,
           detail: `${formatNumber(watts)} W of ${rated} W rated`
             + (inUse ? ' · room in use' : ' · room not timetabled now'),
           value: avoidableW,
@@ -169,14 +177,30 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
       })
       .filter((r) => r.value > 0);
 
-    barChart({
-      doc,
-      host: body,
-      title: 'Avoidable draw, by circuit',
-      valueAxis: 'watts drawn in a room the timetable says is empty',
-      note: windowNote(w),
-      rows: circuits,
+    // ONE CHART PER SCHOOL, NAMED, in the order the platform ranks them.
+    bySchool(circuits).forEach(([campusId, rows]) => {
+      barChart({
+        doc,
+        host: body,
+        title: `Avoidable draw at ${campusById(campusId).name}`,
+        valueAxis: 'watts drawn in a room the timetable says is empty',
+        note: windowNote(w),
+        rows,
+        // THE JUDGEMENT ON THE MARK. Every bar here is draw in a room nobody is in.
+        avoidable: true,
+      });
     });
+    if (circuits.length === 0) {
+      barChart({
+        doc,
+        host: body,
+        title: 'Avoidable draw, by circuit',
+        valueAxis: 'watts drawn in a room the timetable says is empty',
+        note: windowNote(w),
+        rows: [],
+        avoidable: true,
+      });
+    }
 
     // --- what that is worth --------------------------------------------------------
     const avoidableW = circuits.reduce((n, r) => n + r.value, 0);
@@ -217,11 +241,14 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
           : null;
         const booked = roomInUse(d.topic, new Date(nowMs()));
         return {
-          label: `${campusById(d.campusId).name} · ${room?.label ?? d.roomId}`,
+          label: room?.label ?? d.roomId,
           value: expected === null ? 0 : Math.abs(counted - (booked ? expected : 0)),
           detail: booked
             ? `counted ${counted}, timetabled about ${expected ?? '—'}`
             : `counted ${counted}, not timetabled now`,
+          // CARRIED, because every chart on this tab is divided by school and a row that
+          // does not know which school it belongs to cannot be.
+          campusId: d.campusId,
           onOpen: () => select({
             tab: 'twin', school: d.campusId, block: d.blockId, room: d.roomId, device: null,
           }),
@@ -229,39 +256,54 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
       })
       .filter((r) => r.value > 0);
 
-    barChart({
-      doc,
-      host: body,
-      title: 'Biggest gaps between counted occupancy and the timetable',
-      valueAxis: 'people, counted against timetabled',
-      note: `${windowNote(w)} ${sensorTypeById('people-count').privacyNote}`,
-      rows: utilisation,
+    bySchool(utilisation).forEach(([campusId, rows]) => {
+      barChart({
+        doc,
+        host: body,
+        title: `Counted against the timetable at ${campusById(campusId).name}`,
+        valueAxis: 'people, counted against timetabled',
+        note: `${windowNote(w)} ${sensorTypeById('people-count').privacyNote}`,
+        rows,
+      });
     });
+    if (utilisation.length === 0) {
+      barChart({
+        doc,
+        host: body,
+        title: 'Biggest gaps between counted occupancy and the timetable',
+        valueAxis: 'people, counted against timetabled',
+        note: `${windowNote(w)} ${sensorTypeById('people-count').privacyNote}`,
+        rows: [],
+      });
+    }
 
     // --- consumables and waste, as a trend ---------------------------------------------
     const consumables = w.devices
-      .filter((d) => (d.type === 'consumable-level' || d.type === 'bin-level') && d.values);
-    lineChart({
-      doc,
-      host: body,
-      title: 'Consumables and bins, as last reported',
-      valueAxis: 'per cent full',
-      timeAxis: 'devices, ordered by school',
-      note: windowNote(w),
-      series: [
-        {
-          label: 'Dispensers (per cent remaining)',
-          points: consumables
-            .filter((d) => d.type === 'consumable-level')
-            .map((d, i) => [i, Number(d.values.level_pct ?? 0)]),
-        },
-        {
-          label: 'Bins (per cent full)',
-          points: consumables
-            .filter((d) => d.type === 'bin-level')
-            .map((d, i) => [i, Number(d.values.level_pct ?? 0)]),
-        },
-      ],
+      .filter((d) => (d.type === 'consumable-level' || d.type === 'bin-level') && d.values)
+      .map((d) => ({ ...d, campusId: d.campusId }));
+    bySchool(consumables).forEach(([campusId, held]) => {
+      lineChart({
+        doc,
+        host: body,
+        title: `Consumables and bins at ${campusById(campusId).name}`,
+        valueAxis: 'per cent full',
+        timeAxis: 'devices in this school, as last reported',
+        note: windowNote(w),
+        series: [
+          {
+            label: 'Dispensers (per cent remaining)',
+            points: held
+              .filter((d) => d.type === 'consumable-level')
+              .map((d, i) => [i, Number(d.values.level_pct ?? 0)]),
+          },
+          {
+            label: 'Bins (per cent full)',
+            points: held
+              .filter((d) => d.type === 'bin-level')
+              .map((d, i) => [i, Number(d.values.level_pct ?? 0)]),
+          },
+        ],
+      });
     });
 
     // --- the walk that stops ------------------------------------------------------------
@@ -334,6 +376,28 @@ export function mountAnalysis(host, { doc, store, select, nowMs }) {
 
   render();
   return { render, destroy() { host.classList.remove('analysis'); } };
+}
+
+/**
+ * Splits rows by the school they belong to, largest contribution first.
+ *
+ * **A SCHOOL WITH NOTHING TO SHOW STILL HAS A GROUP**, because the absence is the finding: a
+ * buyer scanning for their worst campus needs to see that one of them is clean rather than
+ * to find it missing and wonder whether it reported.
+ *
+ * @param {Array<object>} rows rows carrying a `campusId`
+ * @returns {Array<[string, Array<object>]>} the groups
+ */
+function bySchool(rows) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.campusId)) groups.set(r.campusId, []);
+    groups.get(r.campusId).push(r);
+  }
+  return [...groups.entries()].sort((a, b) => {
+    const sum = (list) => list.reduce((n, r) => n + (r.value ?? 0), 0);
+    return sum(b[1]) - sum(a[1]) || a[0].localeCompare(b[0]);
+  });
 }
 
 /* ------------------------------------------------------------------ pieces */

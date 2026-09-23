@@ -141,10 +141,38 @@ check(
     'no severity word appears in the document. Colour is never the only signal.',
   );
   check(
-    body.includes('URA Master Plan 2019') && body.includes('MOE SchoolFinder'),
+    body.includes('no sensor is installed'),
     'the estate',
-    'the borrowed geography and the borrowed badges are not attributed on screen.',
+    'the compact disclosure is not on screen without interaction, which is the half of '
+    + 'rule 1 that ends up in every screenshot.',
   );
+}
+
+// **THE ATTRIBUTION IS A CONTROL NOW, AND IT STILL HAS TO DISCHARGE THE LICENCE.** It was a
+// standing line of credits under the map; the line came off the frame with the rest of the
+// standing prose. OpenStreetMap's ODbL and the Singapore Open Data Licence both REQUIRE
+// attribution, so what the walk checks is that a reader can still reach it — not that a
+// caption is still there.
+{
+  await page.locator('.navbar__sourcesButton').click();
+  await page.waitForTimeout(400);
+  const panel = await page.evaluate(() => {
+    const el = document.querySelector('.sourcesPanel');
+    return el && !el.hidden ? el.innerText : '';
+  });
+  check(
+    panel.includes('URA Master Plan 2019') && panel.includes('MOE SchoolFinder')
+      && panel.includes('OpenStreetMap'),
+    'the estate',
+    'the borrowed geography and the borrowed badges are not attributed anywhere a reader '
+    + 'can reach.',
+  );
+  await page.locator('.navbar__sourcesButton').click();
+  await page.waitForTimeout(300);
+}
+
+{
+  const body = await text();
   check(
     /not instrumented/i.test(body),
     'the estate',
@@ -187,10 +215,49 @@ check(
   'opening a section did not mark it open.',
 );
 
+// **EVERY ROOM IN THE SECTION, NOT ONLY THE BROKEN ONES.** The list used to be filtered to
+// rooms needing attention, which meant a healthy room had no row at all and the only way to
+// open one was a gesture that had never been wired.
+check(
+  (await page.locator('.roomList__button').count()) >= 2,
+  'the section',
+  'an opened section lists no rooms, so a room that is fine cannot be reached from the '
+  + 'panel at all.',
+);
+
+// **LOOKING AND COMMITTING ARE TWO GESTURES.** Inspecting opens detail and leaves the
+// camera; picking the row goes there. A product where only the broken things can be
+// examined cannot be examined before it breaks.
+{
+  const before = await page.evaluate(() => document.querySelectorAll('.twin__crumb').length);
+  await page.locator('.roomList li .inspectButton').first().click();
+  await page.waitForTimeout(SETTLE_MS);
+  check(
+    (await page.locator('.detail').count()) === 1,
+    'the section',
+    'inspecting a room opened no detail.',
+  );
+  const after = await page.evaluate(() => document.querySelectorAll('.twin__crumb').length);
+  check(
+    before === after,
+    'the section',
+    'inspecting a room changed the altitude. Looking at something and committing to it are '
+    + 'meant to be two gestures.',
+  );
+}
+
+// **A WAY BACK TO THE ESTABLISHING SHOT, AT EVERY ALTITUDE.** The camera stopped following
+// every repaint so a presenter could orbit; that removed the only thing that recentred it.
+check(
+  (await page.locator('.twin__reset').count()) === 1,
+  'the section',
+  'there is no way back to this altitude\u2019s establishing shot.',
+);
+
 // ---------------------------------------------------------------- both themes
 
 for (const expected of ['light', 'dark']) {
-  await page.locator('.navbar__theme').click();
+  await page.locator('.sidebar__theme').click();
   await page.waitForTimeout(600);
   const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   check(
@@ -242,13 +309,13 @@ notes.push(`control board offers ${tiles} scenarios`);
 const before = await page.locator('.navbar__count[data-kind="alarm"]').count();
 const ammonia = page.locator('.tile', { hasText: 'nh3 ppm critical' }).first();
 if (await ammonia.count() > 0) {
-  // Point it at a washroom air sensor first.
-  await page.selectOption('.board__picker', { index: 0 }).catch(() => {});
+  // **THE SENSOR TYPE, NOT THE ROOM, AND NOT A HUNT.** A washroom holds six device types and
+  // only one of them measures ammonia; matching on a room name picked a light sensor and the
+  // ammonia tile was correctly disabled for it. The board now offers exactly this — any
+  // device of a chosen type — which is the affordance a presenter uses for the same reason.
   const option = await page.evaluate(() => {
-    const select = document.querySelector('.board__picker');
-    // THE SENSOR TYPE, NOT THE ROOM. A washroom holds six device types and only one of
-    // them measures ammonia; matching on the room name picked a light sensor and the
-    // ammonia tile was correctly disabled for it.
+    const select = document.querySelector('.board__picker--any');
+    if (!select) return null;
     const match = [...select.options].find((o) => /air-quality sensor/i.test(o.textContent));
     if (!match) return null;
     select.value = match.value;
@@ -272,7 +339,7 @@ if (await ammonia.count() > 0) {
       notes.push('no washroom air tile was enabled for the chosen device; firing skipped');
     }
   } else {
-    notes.push('no washroom device in the picker; firing skipped');
+    notes.push('no washroom air type offered by the board; firing skipped');
   }
 }
 void before;
@@ -294,15 +361,47 @@ await open('?mode=live');
       'the screen did not explain why it has nothing.',
     );
   } else {
+    // **THE CHIP CARRIES THE DISCLOSURE, NOT THE MODE'S NAME.** Which source is selected is
+    // stated by the control in the rail, where a reader goes to change it; the chip states
+    // who produced the numbers, which is what rule 1 asks for and what ends up in a
+    // screenshot. Asking the chip to do both is how the frame ended up saying one fact
+    // twice.
+    // Connected, but a live feed with nothing on it yet is a real and correct state, and
+    // the chip says which of the three it is. What it must never do is stay silent.
     check(
-      /Live/.test(chip),
+      /Read from the API|Waiting for the first report|stream has stopped/.test(chip),
       'live mode',
-      'the chip does not name the active data source as a word.',
+      `the chip does not state the data source's state; it says "${chip}".`,
     );
     check(
-      body.includes('Readings are read from the API') || body.includes('API container'),
+      (await page.locator('.modeToggle__option[data-mode="live"][data-active="true"]')
+        .count()) === 1,
       'live mode',
-      'the live source sentence is not on screen.',
+      'the rail does not mark the active data source.',
+    );
+    // The full sentence is one interaction away, on every surface. Short is not optional.
+    // Read off the region rather than off `innerText`, because whether it is open depends on
+    // how the reader got here — a data source that did not answer opens it by itself.
+    const full = await page.evaluate(() => document.querySelector('.shell__sourceText')?.textContent ?? '');
+    check(
+      full.includes('Readings are read from the API') || full.includes('API container'),
+      'live mode',
+      'the full source sentence is not composed at all, so there is nothing for the chip '
+      + 'to open.',
+    );
+    const wasHidden = await page.evaluate(
+      () => document.querySelector('.shell__sourceText')?.hidden,
+    );
+    await page.locator('.navbar__chip').click();
+    await page.waitForTimeout(400);
+    const nowHidden = await page.evaluate(
+      () => document.querySelector('.shell__sourceText')?.hidden,
+    );
+    check(
+      wasHidden !== nowHidden,
+      'live mode',
+      'the chip does not open or close the full sentence, so the elaboration is not '
+      + 'reachable from it.',
     );
     check(
       !/60×|60x real time/.test(body),
@@ -372,10 +471,26 @@ await open('?tab=operations');
 
 // ---------------------------------------------------------------------- report
 
+/**
+ * **THE WALK DELIBERATELY VISITS LIVE WITHOUT AN API**, and a browser logs a failed fetch as
+ * a console error. That is the walk exercising the failure path on purpose, not the product
+ * misbehaving — the product's own answer to it is the sentence the live branch above checks
+ * for. Everything else still has to be silent.
+ */
+const realErrors = consoleErrors.filter(
+  (e) => !/Failed to load resource|net::ERR_|\/api\//.test(e),
+);
+if (realErrors.length !== consoleErrors.length) {
+  notes.push(
+    `${consoleErrors.length - realErrors.length} fetch error(s) from visiting live with no `
+    + 'API, which is the path this walk is exercising',
+  );
+}
+
 check(
-  consoleErrors.length === 0,
+  realErrors.length === 0,
   'the whole walk',
-  `${consoleErrors.length} console error(s): ${consoleErrors.slice(0, 5).join(' | ')}`,
+  `${realErrors.length} console error(s): ${realErrors.slice(0, 5).join(' | ')}`,
 );
 
 await browser.close();

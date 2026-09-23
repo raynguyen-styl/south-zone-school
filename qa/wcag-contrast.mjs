@@ -524,6 +524,28 @@ NON_TEXT_PAIRS.push(
   ['--pin-stem', '--map-land'],
 );
 
+/**
+ * The trade palette: five colours drawn as filled swatches, with a word beside each.
+ *
+ * **A TRADE SWATCH IS A FILLED MARK, SO ITS INK IS WHAT HAS TO BE LEGIBLE ON IT** — the
+ * monogram disc is initials on that fill, which is text on a coloured ground rather than
+ * coloured text on a ground. The swatch itself is a non-text indicator against the surface
+ * it sits on, and it is how a reader follows one trade across four screens without reading.
+ */
+const TRADES = ['electrical', 'plumbing', 'cleaning', 'mechanical', 'general'];
+
+for (const trade of TRADES) {
+  TEXT_PAIRS.push(['--trade-ink', `--trade-${trade}`]);
+  NON_TEXT_PAIRS.push([`--trade-${trade}`, '--surface-card']);
+  NON_TEXT_PAIRS.push([`--trade-${trade}`, '--surface-sunken']);
+}
+
+// The avoidable mark on a chart is a filled bar, which is a non-text indicator, and the
+// sentence beside it is text on the page.
+NON_TEXT_PAIRS.push(['--avoidable', '--surface-card']);
+TEXT_PAIRS.push(['--avoidable', '--surface-page']);
+TEXT_PAIRS.push(['--avoidable', '--surface-card']);
+
 /* ------------------------------------------------------------------- check */
 
 const failures = [];
@@ -555,6 +577,84 @@ for (const [themeName, vars] of [['dark', dark], ['light', light]]) {
   }
 }
 
+/* ------------------------------------ the two palettes must stay apart */
+
+/*
+ * **A TRADE COLOUR THAT READS AS A SEVERITY IS WORSE THAN NO TRADE COLOUR.**
+ *
+ * A plumbing job tinted amber beside a WARNING badge says "urgent" to every reader who is
+ * scanning rather than reading, and then this palette has silently become a second severity
+ * vocabulary meaning something nobody chose. Contrast alone cannot catch that: two colours
+ * can both clear AA against the same background and still be the same colour to a reader at
+ * four metres.
+ *
+ * So the separation is measured in CIELAB, where distance is roughly how different two
+ * colours look, rather than in the sRGB values that produced them. The floor of 15 is about
+ * three times the threshold at which a difference is noticeable at all, which is the margin
+ * a washed-out projector eats.
+ */
+const SEVERITIES = [
+  '--status-ok', '--status-warn', '--status-alarm', '--status-stale', '--status-idle',
+];
+const SEPARATION_FLOOR = 15;
+
+/**
+ * CIELAB coordinates of an sRGB colour, D65.
+ * @param {string} hex the colour
+ * @returns {number[]} L*, a*, b*
+ */
+function lab(hex) {
+  const [r, g, b] = rgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const y = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const fx = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  const fy = f(y);
+  const fz = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+/** How far apart two colours look. CIE76, which is plenty at this floor. */
+function separation(a, b) {
+  const A = lab(a);
+  const B = lab(b);
+  return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
+}
+
+let separations = 0;
+for (const [themeName, vars] of [['dark', dark], ['light', light]]) {
+  for (const trade of TRADES) {
+    const t = vars[`--trade-${trade}`];
+    for (const sev of SEVERITIES) {
+      separations += 1;
+      const d = separation(t, vars[sev]);
+      if (d < SEPARATION_FLOOR) {
+        failures.push(
+          `  ${themeName}: --trade-${trade} (${t}) and ${sev} (${vars[sev]})\n`
+          + `      ${d.toFixed(1)} apart in CIELAB — under the ${SEPARATION_FLOOR} floor. A `
+          + 'trade that reads as a severity is a second severity vocabulary nobody chose.',
+        );
+      }
+    }
+  }
+  // And the trades must be distinguishable from EACH OTHER, or following one across four
+  // screens is following a guess.
+  for (let i = 0; i < TRADES.length; i += 1) {
+    for (let j = i + 1; j < TRADES.length; j += 1) {
+      separations += 1;
+      const d = separation(vars[`--trade-${TRADES[i]}`], vars[`--trade-${TRADES[j]}`]);
+      if (d < SEPARATION_FLOOR) {
+        failures.push(
+          `  ${themeName}: --trade-${TRADES[i]} and --trade-${TRADES[j]} are `
+          + `${d.toFixed(1)} apart in CIELAB — under the ${SEPARATION_FLOOR} floor.`,
+        );
+      }
+    }
+  }
+}
+
 if (process.argv.includes('--report')) console.log(measured.join('\n'));
 
 if (failures.length > 0) {
@@ -569,6 +669,7 @@ const lowest = measured
   .reduce((a, b) => Math.min(a, b), Infinity);
 
 console.log(
-  `wcag-contrast OK — ${checked} pairings across both themes, `
-  + `all at or above AA. Lowest ${lowest.toFixed(2)}:1.`,
+  `wcag-contrast OK — ${checked} pairings across both themes, all at or above AA. `
+  + `Lowest ${lowest.toFixed(2)}:1. ${separations} colour separations checked; no trade `
+  + 'reads as a severity.',
 );

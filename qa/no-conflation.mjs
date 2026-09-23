@@ -23,10 +23,12 @@
 import process from 'node:process';
 import { createPlatform } from '../src/platform/platform.js';
 import { installedPlans, packageFor } from '../src/data/packages/index.js';
-import { campusForPlan } from '../src/data/roster.js';
+import { campusForPlan, campusById } from '../src/data/roster.js';
+import { proposeAssignments } from '../src/platform/ledgers/proposal.js';
+import { CARETAKERS } from '../src/data/caretakers.js';
 import { ALARM_STATUS, ALARM_STATUSES, createAlarms } from '../src/platform/ledgers/alarms.js';
 import {
-  isOpen, WORK_ORDER_STATUS, WORK_ORDER_STATUSES,
+  isOpen, isOverdue, WORK_ORDER_STATUS, WORK_ORDER_STATUSES,
 } from '../src/platform/ledgers/workOrders.js';
 
 const SEED = 7;
@@ -195,6 +197,74 @@ function booted(ticks = 24) {
   );
 }
 
+// --- 4. filling the whole board in one press moves no alarm --------------------
+//
+// **THIS IS THE SHARPEST EDGE OF RULE 4 IN THE PRODUCT.** A control that assigns thirty
+// jobs on one click is exactly where an alarm gets swept along: the obvious implementation
+// walks "everything open", and "everything open" is a phrase that describes both ledgers.
+// So the gate presses it against a board holding both and reads the alarms afterwards.
+
+{
+  const p = booted(DAY_TICKS);
+
+  // A board with something in both ledgers. Without an open alarm this proves nothing.
+  const before = p.alarms.all().map((a) => JSON.stringify(a));
+  check(
+    before.length > 0,
+    'the simulated day raised no alarm',
+    'auto-assign cannot be proved harmless against a board with nothing on it.',
+  );
+
+  const proposal = proposeAssignments({
+    workOrders: p.workOrders.all(),
+    clusterOf: (campusId) => campusById(campusId).cluster,
+    isOpen,
+    isOverdue,
+    now: p.lastAt(),
+  });
+
+  check(
+    proposal.every((x) => !('alarmId' in x) && !('severity' in x) && !('acknowledge' in x)),
+    'a proposal carries an alarm\u2019s field',
+    'a proposal is about a work order. An alarm has no assignee to propose.',
+  );
+
+  // **PROPOSING WRITES NOTHING AT ALL**, which is the other half of the claim: the operator
+  // commits, not the control.
+  check(
+    p.workOrders.all().every((w) => !w.assignee),
+    'proposing an assignment already assigned it',
+    'the proposal is meant to be shown and then accepted. A control that writes on the '
+    + 'way to being read has made a decision nobody saw.',
+  );
+
+  // Now accept every one of them, which is the act the operator takes.
+  for (const x of proposal.filter((y) => y.caretakerId)) {
+    p.apply({
+      name: 'assignWorkOrder',
+      args: { id: x.workOrderId, caretakerId: x.caretakerId },
+      actor: 'Duty Engineer',
+      at: p.lastAt(),
+    });
+  }
+
+  const after = p.alarms.all().map((a) => JSON.stringify(a));
+  check(
+    before.length === after.length && before.every((a, i) => a === after[i]),
+    'accepting a whole proposal changed an alarm',
+    'assigning work is dispatch. Acknowledging a threshold crossing is a different act by '
+    + 'a different person, and neither may move the other.',
+  );
+
+  // And every caretaker who received work is one the roster actually holds.
+  const assigned = p.workOrders.all().filter((w) => w.assignee);
+  check(
+    assigned.every((w) => CARETAKERS.some((c) => c.id === w.assignee)),
+    'a proposal invented an assignee',
+    'every assignee must resolve to a caretaker on the roster.',
+  );
+}
+
 // --- 5. neither entity grows the other's fields -------------------------------
 
 {
@@ -251,5 +321,6 @@ if (failures.length > 0) {
 
 console.log(
   'no-conflation OK — alarms and work orders share no status word, no field and no '
-  + 'lifecycle, and a simulated day dispatched nobody.',
+  + 'lifecycle, a simulated day dispatched nobody, and filling the whole board in one press '
+  + 'moved no alarm.',
 );

@@ -10,21 +10,35 @@
  * **AN ALARM IS ACKNOWLEDGED. A WORK ORDER IS ASSIGNED. THE TWO ARE NEVER THE SAME CONTROL.**
  * The natural thing to build is an assign button on an alarm, which would make acknowledging
  * a threshold crossing look like doing the work. Working-agreement rule 4, at the surface
- * that most invites breaking it.
+ * that most invites breaking it — and auto-assign is now the sharpest edge of it, because a
+ * control that fills a whole board in one press is exactly where an alarm would get swept
+ * along.
  *
  * **THE RANKING IS READ, NOT RECOMPUTED.** It comes off the store, which took it from the
  * platform's roll-up. Definition of Done criterion 6 is that this order matches a physical
  * walk; the only way it can is if there is exactly one ordering in the product.
  *
+ * **A TRADE IS A COLOUR AND A WORD, NEVER ONLY A COLOUR.** Following one trade across the
+ * roster, the board, the issues and the calendar is the scan this screen exists to make
+ * fast, and colour is what makes a scan possible without reading. The word sits beside it
+ * everywhere, for the two reasons severity carries its word: a projector flattens tint, and
+ * a reader may not see colour at all.
+ *
  * @module ui/views/operations
  */
 
-import { CARETAKERS, CARETAKER_PROVENANCE, shiftById, WEEKDAYS } from '../../data/caretakers.js';
+import {
+  CARETAKERS, CARETAKER_PROVENANCE, caretakerById, shiftById, WEEKDAYS,
+} from '../../data/caretakers.js';
 import { campusById } from '../../data/roster.js';
-import { PRIORITIES, priorityLabel, tradeLabel } from '../../data/dispatch.js';
-import { SCHEDULE_PROVENANCE } from '../../data/schedule.js';
+import { monogram } from '../../data/crests.js';
+import {
+  DISPATCH_PROVENANCE, PRIORITIES, priorityLabel, tradeLabel,
+} from '../../data/dispatch.js';
 import { ALARM_STATUS } from '../../platform/ledgers/alarms.js';
 import { isOpen, isOverdue, WORK_ORDER_STATUS } from '../../platform/ledgers/workOrders.js';
+import { proposeAssignments } from '../../platform/ledgers/proposal.js';
+import { routesFor } from '../../platform/ledgers/routes.js';
 import { STATUS_WORDS } from '../../platform/rollup.js';
 
 /** The panels inside this working area. Declared once, like everything else. */
@@ -33,6 +47,9 @@ const PANELS = Object.freeze([
   Object.freeze({ id: 'caretakers', label: 'Caretakers', hint: 'Who is on, what they hold' }),
   Object.freeze({ id: 'calendar', label: 'Calendar', hint: 'The planned year' }),
 ]);
+
+/** How many months the calendar can be paged across, either side of today. */
+const MONTH_RANGE = 6;
 
 /**
  * Mounts the operations area.
@@ -46,6 +63,21 @@ export function mountOperations(host, {
 }) {
   host.replaceChildren();
   host.classList.add('ops');
+
+  /**
+   * The proposal on screen, if one has been asked for.
+   *
+   * **NOTHING IS WRITTEN UNTIL IT IS ACCEPTED.** This is held here, in the view, precisely
+   * because it is not yet a fact about the work: a proposal that lived in the ledger would
+   * already be an assignment nobody made.
+   *
+   * @type {Array<object>|null}
+   */
+  let proposal = null;
+  /** Per-job overrides the operator has made inside the proposal, before accepting it. */
+  const overrides = new Map();
+  /** Which month the calendar is showing, as an offset from the month containing now. */
+  let monthOffset = 0;
 
   const tabs = doc.createElement('div');
   tabs.className = 'ops__panels';
@@ -91,7 +123,7 @@ export function mountOperations(host, {
 
   // --- attention ---------------------------------------------------------------
 
-  /** The ranking, the alarms and the work board. */
+  /** The ranking, the issues, the rounds and the work board. */
   function renderAttention() {
     const now = nowMs();
     const ranked = store.ranked();
@@ -138,24 +170,8 @@ export function mountOperations(host, {
     }
     body.appendChild(table);
 
-    // --- alarms -----------------------------------------------------------------
-    body.appendChild(sectionHeading(
-      doc,
-      'Open alarms',
-      alarms.length === 0
-        ? 'Nothing open — an ordinary morning.'
-        : 'Acknowledging records that somebody has read it. It does not clear it, and it '
-          + 'does not do the work.',
-    ));
-
-    if (alarms.length > 0) {
-      const list = doc.createElement('ul');
-      list.className = 'alarmList';
-      for (const alarm of [...alarms].sort(worstFirst)) {
-        list.appendChild(alarmRow(doc, { alarm, send, select }));
-      }
-      body.appendChild(list);
-    }
+    body.appendChild(issuesSection(doc, { alarms, send, select }));
+    body.appendChild(roundsSection(doc, { jobs }));
 
     // --- work orders --------------------------------------------------------------
     const open = jobs.filter(isOpen).sort((a, b) => a.dueAt - b.dueAt);
@@ -168,63 +184,174 @@ export function mountOperations(host, {
     ));
 
     if (open.length > 0) {
+      body.appendChild(autoAssign(open, now));
       const list = doc.createElement('ul');
       list.className = 'jobList';
       for (const job of open) {
-        list.appendChild(jobRow(doc, { job, now, store, send, select }));
+        list.appendChild(jobRow(doc, { job, now, send, select }));
       }
       body.appendChild(list);
     }
+  }
+
+  /**
+   * The auto-assign control, and whatever it has proposed.
+   *
+   * **IT PROPOSES; A PERSON COMMITS.** A control that assigns thirty jobs the instant it is
+   * pressed has made thirty decisions nobody saw, and the first question in the room will be
+   * what rule it used. Showing the proposal shows the rule working, and accepting it is one
+   * further click that belongs to the operator.
+   *
+   * @param {Array<object>} open the open jobs
+   * @param {number} now the instant
+   * @returns {HTMLElement} the block
+   */
+  function autoAssign(open, now) {
+    const box = doc.createElement('div');
+    box.className = 'assign';
+
+    const unassigned = open.filter((w) => !w.assignee).length;
+    const controls = doc.createElement('div');
+    controls.className = 'assign__controls';
+
+    const propose = doc.createElement('button');
+    propose.type = 'button';
+    propose.className = 'linkButton';
+    propose.textContent = unassigned === 0
+      ? 'Everything open is assigned'
+      : `Propose an assignee for ${unassigned} unassigned`;
+    propose.disabled = unassigned === 0;
+    propose.addEventListener('click', () => {
+      overrides.clear();
+      proposal = proposeAssignments({
+        workOrders: store.workOrders(),
+        clusterOf: (campusId) => campusById(campusId).cluster,
+        isOpen,
+        isOverdue,
+        now,
+      });
+      render();
+    });
+    controls.appendChild(propose);
+    box.appendChild(controls);
+
+    if (!proposal) {
+      box.appendChild(note(
+        doc,
+        'assign__note',
+        'Eligible caretakers only — right trade, covers the cluster, on shift before it is '
+        + 'due — and among those, whoever has the most capacity left. Nothing is written '
+        + 'until you accept it.',
+      ));
+      return box;
+    }
+
+    const named = proposal.filter((p) => p.caretakerId);
+    const stuck = proposal.filter((p) => !p.caretakerId);
+
+    box.appendChild(sectionHeading(
+      doc,
+      'Proposed',
+      `${named.length} of ${proposal.length} could be assigned. Nothing has been written `
+      + 'yet.',
+    ));
+
+    const list = doc.createElement('ul');
+    list.className = 'assign__list';
+    for (const p of proposal) {
+      const job = store.workOrder(p.workOrderId);
+      if (!job) continue;
+      const item = doc.createElement('li');
+      item.className = 'assign__item';
+      item.dataset.assignable = String(Boolean(p.caretakerId));
+
+      item.appendChild(span(doc, 'assign__what', job.summary || 'Work order'));
+      item.appendChild(span(
+        doc,
+        'assign__where',
+        `${campusById(job.campusId).name} · ${job.roomId}`,
+      ));
+      item.appendChild(tradeChip(doc, job.trade));
+
+      if (p.caretakerId) {
+        // **ANY SINGLE JOB CAN BE OVERRIDDEN INSIDE THE PROPOSAL.** A rule that cannot be
+        // disagreed with in front of the room is a rule the room will not believe.
+        const picker = assignPicker(doc, job, overrides.get(job.id) ?? p.caretakerId);
+        picker.addEventListener('change', () => overrides.set(job.id, picker.value));
+        item.appendChild(picker);
+      }
+      item.appendChild(span(doc, 'assign__reason', p.reason));
+      list.appendChild(item);
+    }
+    box.appendChild(list);
+
+    if (stuck.length > 0) {
+      // **THE GAP IN THE ROSTER IS THE FINDING.** An auto-assign that always succeeds has
+      // either assigned somebody unqualified or hidden this.
+      box.appendChild(note(
+        doc,
+        'assign__gap',
+        `${stuck.length} could not be assigned to anybody on the roster, and are left open `
+        + 'with the reason beside them rather than given to the wrong person.',
+      ));
+    }
+
+    const actions = doc.createElement('div');
+    actions.className = 'assign__controls';
+
+    const accept = doc.createElement('button');
+    accept.type = 'button';
+    accept.className = 'linkButton';
+    accept.textContent = `Accept ${named.length}`;
+    accept.disabled = named.length === 0;
+    accept.addEventListener('click', async () => {
+      for (const p of named) {
+        await send('assignWorkOrder', {
+          id: p.workOrderId,
+          caretakerId: overrides.get(p.workOrderId) ?? p.caretakerId,
+        });
+      }
+      proposal = null;
+      overrides.clear();
+      render();
+    });
+
+    const dismiss = doc.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'linkButton';
+    dismiss.textContent = 'Dismiss';
+    dismiss.addEventListener('click', () => {
+      proposal = null;
+      overrides.clear();
+      render();
+    });
+
+    actions.append(accept, dismiss);
+    box.appendChild(actions);
+    return box;
   }
 
   // --- caretakers ----------------------------------------------------------------
 
   /** Who is on, and what they are holding. */
   function renderCaretakers() {
-    const now = nowMs();
-    const jobs = store.workOrders();
-
     body.appendChild(sectionHeading(doc, 'Caretakers', CARETAKER_PROVENANCE));
+    body.appendChild(caretakerSection(doc, { store, now: nowMs() }));
 
-    const table = doc.createElement('table');
-    table.className = 'crewTable';
-    table.appendChild(row(doc, 'th', [
-      'Name', 'Trade', 'Covers', 'Shift', 'Days', 'Open', 'Overdue',
-    ]));
-
-    for (const c of CARETAKERS) {
-      const mine = jobs.filter((w) => w.assignee === c.id);
-      const openCount = mine.filter(isOpen).length;
-      const overdue = mine.filter((w) => isOverdue(w, now)).length;
-      const tr = row(doc, 'td', [
-        c.name,
-        tradeLabel(c.trade),
-        c.clusters.join(', '),
-        shiftById(c.shift).label,
-        c.days.map((d) => WEEKDAYS.find((w) => w.id === d).short).join(' '),
-        // A ZERO LOAD IS STATED IN WORDS. A column of zeros is a column nobody reads, and
-        // "nothing open" is also the more useful thing to say.
-        openCount === 0 ? 'nothing open' : String(openCount),
-        overdue === 0 ? '—' : String(overdue),
-      ]);
-      if (overdue > 0) tr.dataset.status = 'CRITICAL';
-      table.appendChild(tr);
-    }
-    body.appendChild(table);
-
-    const note = doc.createElement('p');
-    note.className = 'ops__note';
-    // NO SCORE, NO RANKING OF PEOPLE, AND THE SCREEN SAYS SO. Counting open jobs is
+    const disclaimer = doc.createElement('p');
+    disclaimer.className = 'ops__note';
+    // NO SCORE, NO RANKING BY PERFORMANCE, AND THE SCREEN SAYS SO. Counting open jobs is
     // operations; scoring people is a claim about their performance derived from simulated
-    // data and shown to their employer.
-    note.textContent = 'Open and overdue counts only — this board does not rank, rate or '
-      + 'score people.';
-    body.appendChild(note);
+    // data and shown to their employer. Ordering by who can take the next job is a fact
+    // about the board, not a claim about the person.
+    disclaimer.textContent = 'Open and overdue counts against a rostered capacity. This '
+      + 'board does not rate, rank by performance or score anybody.';
+    body.appendChild(disclaimer);
   }
 
   // --- calendar --------------------------------------------------------------------
 
-  /** The planned year. */
+  /** The planned year, as a calendar, with who is free and what is wrong beside it. */
   function renderCalendar() {
     const now = nowMs();
     const schools = store.schools();
@@ -260,71 +387,25 @@ export function mountOperations(host, {
         'The schedule is served with the school’s structure. In this data source it has not '
         + 'arrived yet; nothing is shown rather than something being invented.',
       ));
-      return;
+    } else {
+      body.appendChild(monthGrid(doc, {
+        visits, now, monthOffset, raisedVisits, send, onMonth: (n) => { monthOffset = n; render(); },
+      }));
     }
 
-    const weeks = groupByWeek(visits, now);
-    for (const week of weeks) {
-      const box = doc.createElement('section');
-      box.className = 'week';
-      const h = doc.createElement('h3');
-      h.className = 'week__title';
-      h.textContent = week.label;
-      box.appendChild(h);
+    // **THE TWO THINGS A SUPERVISOR LOOKS AT BESIDE A CALENDAR**: who is free to take the
+    // work, and what is wrong right now. A calendar on its own answers when; these answer
+    // who and what, and the decision needs all three.
+    body.appendChild(sectionHeading(
+      doc,
+      'Who is free',
+      'Most remaining capacity first. A fact about the board, not a ranking of people.',
+    ));
+    body.appendChild(caretakerSection(doc, { store, now, compact: true }));
 
-      if (week.visits.length === 0) {
-        box.appendChild(emptyNote(doc, 'Nothing scheduled this week.'));
-      } else {
-        const list = doc.createElement('ul');
-        list.className = 'week__list';
-        for (const v of week.visits) {
-          const raised = raisedVisits.has(v.id);
-          const item = doc.createElement('li');
-          item.className = 'week__item';
-          item.append(
-            span(doc, 'week__date', new Date(v.dueAt).toDateString().slice(0, 10)),
-            span(doc, 'week__what', v.label),
-            span(doc, 'week__where', `${campusById(v.campusId).name} · ${v.location}`),
-            span(doc, 'week__trade', tradeLabel(v.trade)),
-            // PLANNED OR RAISED FROM A CONDITION, AS A WORD. Not a colour: the contractor's
-            // own contract is measured on the reactive-versus-planned split.
-            span(doc, 'week__origin', raised ? 'Planned · raised' : 'Planned'),
-          );
-
-          // **A VISIT THAT HAS NOT FALLEN DUE CAN BE MOVED; ONE THAT HAS, CANNOT.** Once a
-          // visit has raised a work order the job is the thing that exists, and quietly
-          // moving the visit under it would leave the board holding a job whose scheduled
-          // date no longer says anything true. The platform refuses it either way; the
-          // control is not offered rather than offered and then refused.
-          if (!raised) {
-            const move = doc.createElement('label');
-            move.className = 'week__move';
-            move.textContent = 'Move to';
-            const picker = doc.createElement('input');
-            picker.type = 'date';
-            picker.className = 'week__date-input';
-            picker.value = new Date(v.dueAt).toISOString().slice(0, 10);
-            picker.addEventListener('change', async () => {
-              const toMs = Date.parse(`${picker.value}T00:00:00`);
-              if (!Number.isFinite(toMs)) return;
-              const verdict = await send('moveVisit', {
-                campusId: v.campusId, id: v.id, toMs,
-              });
-              refusal.textContent = verdict?.ok ? '' : (verdict?.sentence ?? 'refused');
-            });
-            move.appendChild(picker);
-            const refusal = doc.createElement('span');
-            refusal.className = 'jobList__refusal';
-            item.append(move, refusal);
-          }
-
-          item.appendChild(span(doc, 'week__basis', v.basis));
-          list.appendChild(item);
-        }
-        box.appendChild(list);
-      }
-      body.appendChild(box);
-    }
+    body.appendChild(issuesSection(doc, {
+      alarms: store.liveAlarms(), send, select, compact: true,
+    }));
   }
 
   render();
@@ -334,23 +415,418 @@ export function mountOperations(host, {
 /* ------------------------------------------------------------------ pieces */
 
 /**
+ * The roster, ordered by who can take the next job.
+ *
+ * **ORDERING BY REMAINING CAPACITY IS NOT RANKING PEOPLE.** It orders the roster by who can
+ * take the next job, which is a fact about the board. A ranking orders people by how well
+ * they work, which is a claim about them, and this screen makes none.
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the section
+ */
+function caretakerSection(doc, { store, now, compact = false }) {
+  const jobs = store.workOrders();
+  const rows = CARETAKERS.map((c) => {
+    const mine = jobs.filter((w) => w.assignee === c.id);
+    const open = mine.filter(isOpen).length;
+    return {
+      caretaker: c,
+      open,
+      overdue: mine.filter((w) => isOverdue(w, now)).length,
+      spare: c.capacity - open,
+    };
+  }).sort((a, b) => b.spare - a.spare || a.caretaker.id.localeCompare(b.caretaker.id));
+
+  const list = doc.createElement('ul');
+  list.className = 'crewList';
+  if (compact) list.dataset.compact = 'true';
+
+  for (const r of rows) {
+    const c = r.caretaker;
+    const item = doc.createElement('li');
+    item.className = 'crewList__item';
+    item.dataset.trade = c.trade;
+    if (r.overdue > 0) item.dataset.status = 'CRITICAL';
+
+    // A MONOGRAM, NEVER A FACE. Every person in this roster is invented and the screen is
+    // shown to a contractor who employs real caretakers; a plausible face is the point at
+    // which an illustrative roster starts to look like exported staff data.
+    const mark = doc.createElement('span');
+    mark.className = 'crewList__monogram';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = monogram(c.name);
+    item.appendChild(mark);
+
+    const who = doc.createElement('div');
+    who.className = 'crewList__who';
+    who.appendChild(span(doc, 'crewList__name', c.name));
+    who.appendChild(tradeChip(doc, c.trade));
+    who.appendChild(span(
+      doc,
+      'crewList__covers',
+      `${c.clusters.join(', ')} · ${shiftById(c.shift).label}`
+      + (compact ? '' : ` · ${c.days.map((d) => WEEKDAYS.find((w) => w.id === d).short).join(' ')}`),
+    ));
+    item.appendChild(who);
+
+    item.appendChild(capacityBar(doc, r));
+    list.appendChild(item);
+  }
+  return list;
+}
+
+/**
+ * How loaded one caretaker is, against the capacity the roster declares for them.
+ *
+ * **A BARE COUNT OF FIVE DOES NOT ANSWER THE ONLY QUESTION A SUPERVISOR ASKS IT**, which is
+ * five out of what. The capacity is declared data, and it is the same figure auto-assign
+ * proposes against — so the screen shows the quantity the rule uses rather than a second one.
+ *
+ * @param {Document} doc the document
+ * @param {object} r the caretaker's load
+ * @returns {HTMLElement} the bar
+ */
+function capacityBar(doc, r) {
+  const box = doc.createElement('div');
+  box.className = 'capacity';
+
+  const track = doc.createElement('div');
+  track.className = 'capacity__track';
+  const fill = doc.createElement('div');
+  fill.className = 'capacity__fill';
+  // OVER CAPACITY IS STATED, NOT CLAMPED SILENTLY. The bar stops at full and the words say
+  // what actually happened.
+  const proportion = Math.min(1, r.open / r.caretaker.capacity);
+  fill.style.inlineSize = `${Math.round(proportion * 100)}%`;
+  if (r.open > r.caretaker.capacity) fill.dataset.over = 'true';
+  track.appendChild(fill);
+  box.appendChild(track);
+
+  // THE FIGURE IN WORDS BESIDE THE BAR, because a bar alone is a colour and a length and
+  // this product does not let either carry a meaning on its own.
+  const words = doc.createElement('span');
+  words.className = 'capacity__words';
+  if (r.open === 0) words.textContent = `nothing open of ${r.caretaker.capacity}`;
+  else if (r.open > r.caretaker.capacity) {
+    words.textContent = `${r.open} open, over a capacity of ${r.caretaker.capacity}`;
+  } else words.textContent = `${r.open} of ${r.caretaker.capacity} open`;
+  box.appendChild(words);
+
+  if (r.overdue > 0) {
+    box.appendChild(span(doc, 'capacity__overdue', `${r.overdue} overdue`));
+  }
+  return box;
+}
+
+/**
+ * The open conditions, worst first, each carrying the trade it would be dispatched to.
+ *
+ * Two scans on one ordered list: a supervisor looking for what is worst, and one looking for
+ * what is theirs. The trade colour is what makes the second scan possible without reading,
+ * and the trade word is beside it because a projector flattens tint.
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the section
+ */
+function issuesSection(doc, { alarms, send, select, compact = false }) {
+  const box = doc.createElement('div');
+  box.appendChild(sectionHeading(
+    doc,
+    'Issues',
+    alarms.length === 0
+      ? 'Nothing open — an ordinary morning.'
+      : 'Worst first. Acknowledging records that somebody has read it; it does not clear it '
+        + 'and it does not do the work.',
+  ));
+  if (alarms.length === 0) return box;
+
+  const list = doc.createElement('ul');
+  list.className = 'alarmList';
+  for (const alarm of [...alarms].sort(worstFirst)) {
+    list.appendChild(alarmRow(doc, { alarm, send, select, compact }));
+  }
+  box.appendChild(list);
+  return box;
+}
+
+/**
+ * Open work as rounds: one stop per school, one route per trade.
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the section
+ */
+function roundsSection(doc, { jobs }) {
+  const box = doc.createElement('div');
+  const routes = routesFor({
+    workOrders: jobs,
+    isOpen,
+    schoolOf: (campusId) => campusById(campusId),
+  });
+
+  box.appendChild(sectionHeading(
+    doc,
+    'Rounds',
+    routes.length === 0
+      ? 'Nothing open, so there is no round to make.'
+      : 'One stop per school, one round per trade. Stops are ordered by straight line from '
+        + 'the first — real coordinates, but not a driving route: there is no routing engine '
+        + 'and no traffic behind this.',
+  ));
+  if (routes.length === 0) return box;
+
+  const grid = doc.createElement('div');
+  grid.className = 'routeGrid';
+  for (const route of routes) {
+    const card = doc.createElement('section');
+    card.className = 'route';
+    card.dataset.trade = route.trade;
+
+    const head = doc.createElement('header');
+    head.className = 'route__head';
+    head.appendChild(tradeChip(doc, route.trade));
+    head.appendChild(span(
+      doc,
+      'route__count',
+      `${route.stops.length} stop${route.stops.length === 1 ? '' : 's'} · `
+      + `${route.jobs} job${route.jobs === 1 ? '' : 's'}`,
+    ));
+    card.appendChild(head);
+
+    const stops = doc.createElement('ol');
+    stops.className = 'route__stops';
+    for (const stop of route.stops) {
+      const item = doc.createElement('li');
+      item.textContent = `${stop.school.name} — ${stop.jobs.length} job`
+        + `${stop.jobs.length === 1 ? '' : 's'}`;
+      stops.appendChild(item);
+    }
+    card.appendChild(stops);
+
+    // THE VAN IS LOADED ONCE. Four stops each needing two washers is one line reading eight.
+    const parts = doc.createElement('p');
+    parts.className = 'route__parts';
+    parts.textContent = route.parts.length === 0
+      ? 'No parts required on this round.'
+      : `Load: ${route.parts.map((p) => `${p.quantity} × ${p.part}`).join(', ')}`;
+    card.appendChild(parts);
+    grid.appendChild(card);
+  }
+  box.appendChild(grid);
+
+  const provenance = doc.createElement('p');
+  provenance.className = 'ops__note';
+  provenance.textContent = DISPATCH_PROVENANCE;
+  box.appendChild(provenance);
+  return box;
+}
+
+/**
+ * The planned year, as a month of weeks and days.
+ *
+ * **A CALENDAR IS READ BY SHAPE.** Eight stacked week lists carry the same dates and cannot
+ * be read that way at all — a reader cannot see that the third week of term is empty and the
+ * fourth has five visits in it, which is the only question anybody brings to a maintenance
+ * calendar. The grid is not decoration; it is what makes the data legible.
+ *
+ * **DRAWING THE EMPTY DAYS IS THE POINT.** A calendar populated to look busy is the most
+ * convincing kind of fiction, because a reader checks one by scanning for density rather
+ * than by reading entries. A month with four visits should look like a month with four.
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the calendar
+ */
+function monthGrid(doc, { visits, now, monthOffset, raisedVisits, send, onMonth }) {
+  const box = doc.createElement('div');
+  box.className = 'calendar';
+
+  const anchor = new Date(now);
+  const first = new Date(anchor.getFullYear(), anchor.getMonth() + monthOffset, 1);
+  const monthName = first.toLocaleDateString('en-SG', { month: 'long', year: 'numeric' });
+
+  const head = doc.createElement('header');
+  head.className = 'calendar__head';
+  const back = doc.createElement('button');
+  back.type = 'button';
+  back.className = 'linkButton';
+  back.textContent = '‹ Earlier';
+  back.disabled = monthOffset <= -MONTH_RANGE;
+  back.addEventListener('click', () => onMonth(monthOffset - 1));
+  const title = doc.createElement('h3');
+  title.className = 'calendar__title';
+  title.textContent = monthName;
+  const forward = doc.createElement('button');
+  forward.type = 'button';
+  forward.className = 'linkButton';
+  forward.textContent = 'Later ›';
+  forward.disabled = monthOffset >= MONTH_RANGE;
+  forward.addEventListener('click', () => onMonth(monthOffset + 1));
+  head.append(back, title, forward);
+  box.appendChild(head);
+
+  const grid = doc.createElement('div');
+  grid.className = 'calendar__grid';
+
+  for (const day of WEEKDAYS) {
+    const label = doc.createElement('div');
+    label.className = 'calendar__weekday';
+    label.textContent = day.short;
+    grid.appendChild(label);
+  }
+
+  // Monday-first, matching the roster's own week.
+  const leading = (first.getDay() === 0 ? 7 : first.getDay()) - 1;
+  for (let i = 0; i < leading; i += 1) {
+    const pad = doc.createElement('div');
+    pad.className = 'calendar__pad';
+    grid.appendChild(pad);
+  }
+
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const today = new Date(now);
+  let drawn = 0;
+  for (let d = 1; d <= days; d += 1) {
+    const date = new Date(first.getFullYear(), first.getMonth(), d);
+    const cell = doc.createElement('div');
+    cell.className = 'calendar__day';
+    if (date.toDateString() === today.toDateString()) cell.dataset.today = 'true';
+
+    const number = doc.createElement('span');
+    number.className = 'calendar__date';
+    number.textContent = String(d);
+    cell.appendChild(number);
+
+    const onThisDay = visits.filter(
+      (v) => new Date(v.dueAt).toDateString() === date.toDateString(),
+    );
+    for (const v of onThisDay) {
+      drawn += 1;
+      cell.appendChild(visitChip(doc, { visit: v, raised: raisedVisits.has(v.id), send }));
+    }
+    grid.appendChild(cell);
+  }
+  box.appendChild(grid);
+
+  const note = doc.createElement('p');
+  note.className = 'ops__note';
+  note.textContent = drawn === 0
+    ? `Nothing is scheduled in ${monthName}. The month is drawn empty rather than filled `
+      + 'with visits nobody planned.'
+    : `${drawn} planned visit${drawn === 1 ? '' : 's'} in ${monthName}, each coloured and `
+      + 'worded by the trade it goes to.';
+  box.appendChild(note);
+  return box;
+}
+
+/**
+ * One planned visit, in a day cell.
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the chip
+ */
+function visitChip(doc, { visit, raised, send }) {
+  const details = doc.createElement('details');
+  details.className = 'visit';
+  details.dataset.trade = visit.trade;
+
+  const summary = doc.createElement('summary');
+  summary.className = 'visit__summary';
+  summary.appendChild(span(doc, 'visit__what', visit.label));
+  // TRADE COLOUR IS NEVER THE ONLY SIGNAL. The word is in the chip, in the document.
+  summary.appendChild(span(doc, 'visit__trade', tradeLabel(visit.trade)));
+  details.appendChild(summary);
+
+  details.appendChild(span(
+    doc,
+    'visit__where',
+    `${campusById(visit.campusId).name} · ${visit.location}`,
+  ));
+  // PLANNED OR RAISED FROM A CONDITION, AS A WORD. Not a colour: the contractor's own
+  // contract is measured on the reactive-versus-planned split.
+  details.appendChild(span(doc, 'visit__origin', raised ? 'Planned · raised' : 'Planned'));
+  details.appendChild(span(doc, 'visit__basis', visit.basis));
+
+  // **A VISIT THAT HAS NOT FALLEN DUE CAN BE MOVED; ONE THAT HAS, CANNOT.** Once a visit has
+  // raised a work order the job is the thing that exists, and quietly moving the visit under
+  // it would leave the board holding a job whose scheduled date no longer says anything
+  // true. The platform refuses it either way; the control is not offered rather than offered
+  // and then refused.
+  if (!raised) {
+    const move = doc.createElement('label');
+    move.className = 'visit__move';
+    move.textContent = 'Move to';
+    const picker = doc.createElement('input');
+    picker.type = 'date';
+    picker.className = 'visit__date';
+    picker.value = new Date(visit.dueAt).toISOString().slice(0, 10);
+    const refusal = doc.createElement('span');
+    refusal.className = 'jobList__refusal';
+    picker.addEventListener('change', async () => {
+      const toMs = Date.parse(`${picker.value}T00:00:00`);
+      if (!Number.isFinite(toMs)) return;
+      const verdict = await send('moveVisit', {
+        campusId: visit.campusId, id: visit.id, toMs,
+      });
+      refusal.textContent = verdict?.ok ? '' : (verdict?.sentence ?? 'refused');
+    });
+    move.appendChild(picker);
+    details.append(move, refusal);
+  }
+  return details;
+}
+
+/**
+ * A trade, as a colour and a word.
+ *
+ * **NEVER THE COLOUR ALONE.** The word is in the document beside it, for the two reasons
+ * severity carries its word: a pitch-room projector flattens tint, and a reader may not see
+ * colour at all.
+ *
+ * @param {Document} doc the document
+ * @param {string} trade the trade
+ * @returns {HTMLElement} the chip
+ */
+function tradeChip(doc, trade) {
+  const chip = doc.createElement('span');
+  chip.className = 'tradeChip';
+  chip.dataset.trade = trade;
+  const swatch = doc.createElement('span');
+  swatch.className = 'tradeChip__swatch';
+  swatch.setAttribute('aria-hidden', 'true');
+  const word = doc.createElement('span');
+  word.className = 'tradeChip__word';
+  word.textContent = tradeLabel(trade);
+  chip.append(swatch, word);
+  return chip;
+}
+
+/**
  * One alarm's row.
  * @param {Document} doc the document
  * @param {object} spec what to draw
  * @returns {HTMLElement} the row
  */
-function alarmRow(doc, { alarm, send, select }) {
+function alarmRow(doc, { alarm, send, select, compact }) {
   const item = doc.createElement('li');
   item.className = 'alarmList__item';
   item.dataset.severity = alarm.severity;
   item.dataset.status = alarm.status;
 
+  const trade = tradeForKind(alarm.kind);
+  item.dataset.trade = trade;
+
   item.appendChild(span(doc, 'alarmList__where', `${alarm.schoolName ?? alarm.campusId} · ${alarm.location}`));
   item.appendChild(span(doc, 'alarmList__what', alarm.summary));
   item.appendChild(span(doc, 'alarmList__severity', alarm.stale ? 'NOT REPORTING' : alarm.severity));
+  // THE TRADE IT WOULD BE DISPATCHED TO, so a supervisor scanning for what is theirs can do
+  // it without reading every line.
+  item.appendChild(tradeChip(doc, trade));
   // THE PUBLISHED BASIS OF THE LIMIT, BESIDE THE READING. A number with no limit behind it
   // is a number a reader has to take on trust.
-  if (alarm.basis) item.appendChild(span(doc, 'alarmList__basis', alarm.basis));
+  if (alarm.basis && !compact) item.appendChild(span(doc, 'alarmList__basis', alarm.basis));
 
   const actions = doc.createElement('div');
   actions.className = 'alarmList__actions';
@@ -374,7 +850,7 @@ function alarmRow(doc, { alarm, send, select }) {
   raise.addEventListener('click', () => send('raiseWorkOrder', {
     campusId: alarm.campusId,
     roomId: alarm.roomId,
-    trade: tradeForKind(alarm.kind),
+    trade,
     priority: alarm.severity === 'CRITICAL' ? 'immediate' : 'same-day',
     raisedFrom: alarm.id,
     summary: alarm.summary,
@@ -399,15 +875,48 @@ function alarmRow(doc, { alarm, send, select }) {
 }
 
 /**
+ * The assignment control for one job: everybody, with the reason the ineligible are refused.
+ *
+ * **BOTH HALVES OF THE LIST, AND THE REASON WHY.** An assignment control that lists only the
+ * eligible people cannot answer the question the supervisor is actually asking: why is my
+ * plumber not in this list.
+ *
+ * @param {Document} doc the document
+ * @param {object} job the work order
+ * @param {string} chosen who is selected
+ * @returns {HTMLElement} the picker
+ */
+function assignPicker(doc, job, chosen) {
+  const picker = doc.createElement('select');
+  picker.className = 'jobList__picker';
+  picker.setAttribute('aria-label', `Assign ${job.summary || job.id}`);
+  const campus = campusById(job.campusId);
+  for (const c of CARETAKERS) {
+    const option = doc.createElement('option');
+    option.value = c.id;
+    const wrongTrade = c.trade !== job.trade;
+    const notCovered = !c.clusters.includes(campus.cluster);
+    option.disabled = wrongTrade || notCovered;
+    option.textContent = `${c.name} — ${tradeLabel(c.trade)}, ${c.clusters.join('/')}`
+      + (wrongTrade ? ' · wrong trade' : '')
+      + (notCovered ? ' · does not cover this cluster' : '');
+    picker.appendChild(option);
+  }
+  if (chosen) picker.value = chosen;
+  return picker;
+}
+
+/**
  * One work order's row, with its assignment control.
  * @param {Document} doc the document
  * @param {object} spec what to draw
  * @returns {HTMLElement} the row
  */
-function jobRow(doc, { job, now, store, send, select }) {
+function jobRow(doc, { job, now, send, select }) {
   const item = doc.createElement('li');
   item.className = 'jobList__item';
   item.dataset.status = job.status;
+  item.dataset.trade = job.trade;
   if (isOverdue(job, now)) item.dataset.overdue = 'true';
 
   item.appendChild(span(doc, 'jobList__id', job.id));
@@ -417,7 +926,7 @@ function jobRow(doc, { job, now, store, send, select }) {
     'jobList__where',
     `${campusById(job.campusId).name} · ${job.roomId}`,
   ));
-  item.appendChild(span(doc, 'jobList__trade', tradeLabel(job.trade)));
+  item.appendChild(tradeChip(doc, job.trade));
   item.appendChild(span(doc, 'jobList__priority', priorityLabel(job.priority)));
   // WHERE THE JOB CAME FROM, AS A WORD. Planned or raised from a condition; the
   // contractor's own reporting depends on telling them apart.
@@ -425,31 +934,16 @@ function jobRow(doc, { job, now, store, send, select }) {
 
   const assign = doc.createElement('label');
   assign.className = 'jobList__assign';
-  assign.textContent = 'Assign to';
-  const picker = doc.createElement('select');
-  picker.className = 'jobList__picker';
-
-  const blank = doc.createElement('option');
-  blank.value = '';
-  blank.textContent = job.assignee
-    ? (CARETAKERS.find((c) => c.id === job.assignee)?.name ?? job.assignee)
-    : 'nobody yet';
-  picker.appendChild(blank);
-
-  const campus = campusById(job.campusId);
-  for (const c of CARETAKERS) {
-    const option = doc.createElement('option');
-    option.value = c.id;
-    // BOTH HALVES OF THE LIST, AND THE REASON WHY. An assignment control that lists only
-    // the eligible people cannot answer the question the supervisor is actually asking:
-    // why is my plumber not in this list.
-    const wrongTrade = c.trade !== job.trade;
-    const notCovered = !c.clusters.includes(campus.cluster);
-    option.disabled = wrongTrade || notCovered;
-    option.textContent = `${c.name} — ${tradeLabel(c.trade)}, ${c.clusters.join('/')}`
-      + (wrongTrade ? ' · wrong trade' : '')
-      + (notCovered ? ' · does not cover this cluster' : '');
-    picker.appendChild(option);
+  assign.textContent = job.assignee
+    ? `Assigned to ${caretakerById(job.assignee)?.name ?? job.assignee}`
+    : 'Assign to';
+  const picker = assignPicker(doc, job, job.assignee ?? '');
+  if (!job.assignee) {
+    const blank = doc.createElement('option');
+    blank.value = '';
+    blank.textContent = 'nobody yet';
+    picker.insertBefore(blank, picker.firstChild);
+    picker.value = '';
   }
 
   const refusal = doc.createElement('span');
@@ -461,7 +955,6 @@ function jobRow(doc, { job, now, store, send, select }) {
       id: job.id, caretakerId: picker.value,
     });
     refusal.textContent = verdict?.ok ? '' : (verdict?.sentence ?? 'refused');
-    picker.value = '';
   });
   assign.appendChild(picker);
   item.append(assign, refusal);
@@ -488,7 +981,6 @@ function jobRow(doc, { job, now, store, send, select }) {
   actions.appendChild(open);
   item.appendChild(actions);
 
-  void store;
   return item;
 }
 
@@ -532,46 +1024,24 @@ function tradeForKind(kind) {
   return map[kind] ?? 'general';
 }
 
-/**
- * Groups visits into the weeks around an instant.
- * @param {Array<object>} visits the visits
- * @param {number} now the instant
- * @returns {Array<object>} the weeks
- */
-function groupByWeek(visits, now) {
-  const WEEK = 7 * 86_400_000;
-  const start = now - (now % WEEK);
-  const weeks = [];
-  for (let i = 0; i < 8; i += 1) {
-    const from = start + i * WEEK;
-    const to = from + WEEK;
-    weeks.push({
-      label: i === 0 ? 'This week' : `Week of ${new Date(from).toDateString().slice(4, 10)}`,
-      visits: visits.filter((v) => v.dueAt >= from && v.dueAt < to)
-        .sort((a, b) => a.dueAt - b.dueAt),
-    });
-  }
-  return weeks;
-}
-
 /* --------------------------------------------------------------- helpers */
 
 /**
  * A heading with a note.
  * @param {Document} doc the document
  * @param {string} title the heading
- * @param {string} note the note
+ * @param {string} noteText the note
  * @returns {HTMLElement} the block
  */
-function sectionHeading(doc, title, note) {
+function sectionHeading(doc, title, noteText) {
   const box = doc.createElement('div');
   box.className = 'panelHeading';
   const h = doc.createElement('h2');
   h.textContent = title;
   box.appendChild(h);
-  if (note) {
+  if (noteText) {
     const p = doc.createElement('p');
-    p.textContent = note;
+    p.textContent = noteText;
     box.appendChild(p);
   }
   return box;
@@ -589,6 +1059,20 @@ function span(doc, className, content) {
   el.className = className;
   el.textContent = content;
   return el;
+}
+
+/**
+ * A paragraph.
+ * @param {Document} doc the document
+ * @param {string} className the class
+ * @param {string} content the text
+ * @returns {HTMLElement} the paragraph
+ */
+function note(doc, className, content) {
+  const p = doc.createElement('p');
+  p.className = className;
+  p.textContent = content;
+  return p;
 }
 
 /**

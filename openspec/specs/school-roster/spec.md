@@ -1,7 +1,9 @@
 # school-roster Specification
 
 ## Purpose
-TBD - created by archiving change szs-school-roster. Update Purpose after archive.
+The forty-eight real MOE South Zone campuses under this contract, with their real names,
+addresses, postal codes, clusters and coordinates. The one file allowed to name a school,
+which is what lets every module above it stay school-agnostic.
 ## Requirements
 ### Requirement: Every campus is a real MOE South Zone school
 

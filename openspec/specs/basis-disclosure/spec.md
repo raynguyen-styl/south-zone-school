@@ -1,7 +1,9 @@
 # basis-disclosure Specification
 
 ## Purpose
-TBD - created by archiving change szs-text-density. Update Purpose after archive.
+Every limit this platform judges against is traceable to a published standard, and the
+citation is on the screen where the judgement appears. A figure nobody can source is a
+figure that gets challenged in the room.
 ## Requirements
 ### Requirement: The simulation claim is always visible and never behind a disclosure
 

@@ -142,19 +142,29 @@ on the second half until it is.
 ## Running it
 
 ```bash
+cp env.example .env
 docker compose up -d --build
 ```
 
-One compose file, one service, no `.env` required — see [`DEPLOY.md`](./DEPLOY.md).
-`npm run dev` remains the inner loop for editing the frontend and is not how the
-demonstration is run.
+**One compose file for the laptop and for the shared host, and the only difference between
+them is `.env`.** Not a second file, not an override, not a branch — a deployment that needs
+a second compose file is a deployment where the thing you tested is not the thing you
+shipped, and the difference shows up on the day it matters.
 
-> **This section and the two paragraphs below it describe different repositories.** The
-> text that follows — a `local` profile adding ClickHouse, a seeder and a feed, and an API
-> pointed at a real store in prod — is not in `docker-compose.yml`, and there is no
-> `env.example` to copy. It describes where the work under `api/` and `db/` is going, not
-> what deploys today. `DEPLOY.md` documents what actually ships. Reconcile the two before
-> either is quoted to anyone.
+Four services, and a profile decides which of them run. `COMPOSE_PROFILES=local` brings up
+`web`, `api`, `clickhouse` and its `seed`; production leaves the variable empty and gets
+`web` and `api` alone, pointed at whatever store its `.env` names — or at none, in which case
+the API holds an in-memory window and the screen says so.
+
+**No image takes a build argument and the list is closed at zero.** Anything passed to a
+browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
+who opens the page. Configuration reaches the browser from the API at runtime and reaches the
+API from the environment; credentials live only in the API's environment.
+[`qa/no-build-args.mjs`](./qa/no-build-args.mjs) fails the build on an `ARG` in either
+Dockerfile or an `args:` in the compose file.
+
+[`DEPLOY.md`](./DEPLOY.md) documents what actually ships. `npm run dev` remains the inner
+loop for editing the frontend and is not how the demonstration is run.
 
 ## Spec-driven workflow
 
@@ -172,18 +182,27 @@ the per-artifact rules.
 ## Verification
 
 ```bash
-npm run verify      # 18 gates, then node --test
-npm run build && npm run smoke              # browser walk of the BUILT bundle
-SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke   # ... or of the deployment
-docker compose up   # and walk it yourself — rule 7
+npm run verify           # 18 source gates, then node --test
+npm run build            # then serve dist/, e.g. npx vite preview
+npm run verify:served    # 3 browser gates against the BUILT bundle
+SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run verify:served   # ... or the deployment
+docker compose up        # and walk it yourself — rule 7
 ```
 
 **A gate here is an argument, not an assertion.** `no-conflation` boots the platform,
-acknowledges every alarm, closes every work order and proves neither moved the other.
-`scenario-coverage` fires all 32 control-board tiles at real devices and compares what the
-rule engine raised against what each tile promised — it found eighteen lying tiles the day
-it was written. `catalogue-silence` proves the other 46 schools carry no device, no alarm
-and no status. A gate that could be satisfied by a grep is a gate that will be.
+acknowledges every alarm, closes every work order, presses auto-assign against a board
+holding both ledgers, and proves neither moved the other. `scenario-coverage` fires all 32
+control-board tiles at real devices and compares what the rule engine raised against what
+each tile promised — it found eighteen lying tiles the day it was written.
+`catalogue-silence` proves the other 46 schools carry no device, no alarm and no status. A
+gate that could be satisfied by a grep is a gate that will be.
+
+**Three of them need a browser, because what they check is what a reader can reach.**
+`attribution` opens the Sources control at every altitude and reads what is named, because
+OpenStreetMap's ODbL and the Singapore Open Data Licence are obligations a layout change
+must not be able to drop. `no-rendered-topics` proves the transport is on no operator
+surface and still reachable in one — a static gate can see what a module BUILDS, not what it
+prints. `smoke` walks the whole demonstration.
 
 `lint:undef` exists because vanilla ESM will not tell you about an undefined reference until
 the line executes, and a demonstration has screens a smoke test may not reach.

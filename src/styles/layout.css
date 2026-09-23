@@ -11,7 +11,7 @@
 
 .shell {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 1fr;
   height: 100%;
   min-height: 0;
 }
@@ -25,7 +25,7 @@
 
 .shell__main {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto 1fr auto;
   min-height: 0;
   min-width: 0;
   position: relative;
@@ -39,10 +39,11 @@
 }
 
 /*
- * THE SOURCE LINE IS A REGION, NOT SOMETHING A VIEW REMEMBERS TO PRINT.
+ * THE ELABORATION, AND THE CLOCK.
  *
- * It is fixed at the bottom of every working area, without interaction, so every screenshot
- * anybody takes of this product carries the sentence that says where its numbers came from.
+ * The disclosure itself is the chip in the strip, always on screen and in every screenshot
+ * anybody takes. This region carries the rest of the sentence — the engine's host, the depth
+ * of the history — and only once a reader has asked for it.
  */
 .shell__source {
   border-top: 1px solid var(--border-subtle);
@@ -56,10 +57,9 @@
 }
 
 /*
- * **THE ONE PIECE OF STANDING TEXT THAT STAYS.** Working-agreement rule 1 and
- * `qa/disclosure.mjs`: every screen states where its numbers came from, without a panel to
- * open. It is one line now rather than three, which is saying it in fewer words rather than
- * saying less of it.
+ * The full composed sentence, opened from the chip above it. Rule 1 is discharged by the
+ * chip, which states the producer and the host without interaction; this is what the chip
+ * leaves out.
  */
 .shell__sourceText {
   color: var(--text-secondary);
@@ -92,30 +92,44 @@
 
 /* ---------------------------------------------------------------- navigation */
 
+/*
+ * THE STRIP CARRIES ONLY WHAT CHANGES: the open counts, where the numbers came from, and
+ * what this screen borrowed. Identity, the data source and the theme are in the rail,
+ * because all three are properties of the session rather than of a screen.
+ */
 .navbar {
   display: grid;
-  grid-template-columns: minmax(0, 14rem) auto 1fr auto auto auto;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-card);
   min-height: var(--header-h);
 }
 
+/*
+ * THE RAIL IS EVERYTHING THAT DOES NOT CHANGE, and it is a column with a docked foot: brand,
+ * then the four areas, then the session controls pushed to the bottom. `1fr` on the list is
+ * what does the pushing, so the foot sits on the floor of the viewport rather than under the
+ * last tab.
+ */
 .sidebar {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
   border-inline-end: 1px solid var(--border-subtle);
   background: var(--surface-sunken);
   overflow-y: auto;
-  padding-block: var(--space-2);
+  padding-block: var(--space-3);
 }
 
 .sidebar__list {
   list-style: none;
   margin: 0;
-  padding: 0 var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
   display: grid;
   gap: var(--space-1);
+  align-content: start;
 }
 
 /* ------------------------------------------------------------------- twin */
@@ -129,7 +143,12 @@
  */
 .twin {
   display: grid;
-  grid-template-columns: 1fr minmax(20rem, 26rem);
+  /*
+   * WIDER THAN IT WAS, because the panel now holds a detail card rather than only a list of
+   * one-line rows. A published basis, a delivery figure and a trend are all sentences, and a
+   * sentence in a 26rem column either wraps into a ribbon or runs off the edge.
+   */
+  grid-template-columns: 1fr minmax(22rem, 32rem);
   grid-template-rows: auto 1fr auto;
   height: 100%;
   min-height: 0;
@@ -145,6 +164,7 @@
   background: var(--surface-card);
 }
 
+/* The stage is the positioning context for the reset control in its corner. */
 .twin__stage {
   position: relative;
   min-height: 0;
@@ -156,8 +176,12 @@
 .twin__panel {
   border-inline-start: 1px solid var(--border-subtle);
   overflow-y: auto;
+  /* NEVER SIDEWAYS. A panel that scrolls horizontally has hidden something, and what it
+     hides here is the half of a sentence that says where a limit came from. */
+  overflow-x: hidden;
   padding: var(--space-3);
   min-height: 0;
+  min-width: 0;
 }
 
 .twin__credit {

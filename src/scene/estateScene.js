@@ -24,6 +24,7 @@
 import { islandBounds, PLANNING_AREAS } from '../data/singapore.js';
 import { STATUS, STATUS_WORDS } from '../platform/rollup.js';
 import { setText, statusColour } from './palette.js';
+import { withInspect } from './tag.js';
 
 /** How wide the island is drawn, in scene units. Everything else is derived from it. */
 const ISLAND_WIDTH = 900;
@@ -190,7 +191,24 @@ export function buildEstate({
       }),
     );
     stem.position.set(x, lift + height / 2, z);
-    group.add(stem);
+
+    // **THE SCHOOL IS A THING YOU CAN CLICK, NOT A LABEL FLOATING ABOVE ONE.** Only the
+    // marker was ever wired, so every click that missed a small piece of HTML did nothing at
+    // all — and a scene where clicking the building does nothing reads as decoration, which
+    // is the conclusion an evaluator of a three-dimensional view is already half expecting.
+    //
+    // The collider is invisible and wider than the stem because the stem is 1.4 units across
+    // and nobody hits that from four metres away in a pitch room. It is the size of the
+    // thing a reader thinks they are pointing at.
+    const pickable = new THREE.Group();
+    pickable.userData.pick = { kind: 'school', id: school.id };
+    const collider = new THREE.Mesh(
+      new THREE.CylinderGeometry(onboarded ? 9 : 6, onboarded ? 9 : 6, height, 8),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    collider.position.set(x, lift + height / 2, z);
+    pickable.add(collider, stem);
+    group.add(pickable);
 
     const foot = new THREE.Mesh(
       new THREE.CircleGeometry(onboarded ? 4.2 : 2.6, 24),
@@ -202,12 +220,19 @@ export function buildEstate({
     );
     foot.rotation.x = -Math.PI / 2;
     foot.position.set(x, lift + 0.5, z);
-    group.add(foot);
+    pickable.add(foot);
 
+    const marker = markerLabel({
+      doc, school, onboarded, status, rolled, crestUrl, monogram,
+    });
     pending.push({
       school,
       onboarded,
-      element: markerLabel({ doc, school, onboarded, status, rolled, crestUrl, monogram }),
+      // Inspecting a school from the estate must not require entering it. That is the whole
+      // point of separating the two gestures, and it is the only way a reader can compare
+      // two schools without flying between them.
+      element: withInspect(doc, marker, `What is happening at ${school.name}`),
+      marker,
       at: [x, lift + height, z],
       stem,
       foot,
@@ -223,7 +248,9 @@ export function buildEstate({
   for (const p of pending) {
     markers.set(p.school.id, {
       marker: stage.addLabel(p.element, p.at),
-      label: p.element,
+      // The LABEL, not the wrapper: `data-status` styles the pin, and the pin is the thing
+      // inside. `update` below rewrites it on every report.
+      label: p.marker,
       onboarded: p.onboarded,
       stem: p.stem,
       foot: p.foot,

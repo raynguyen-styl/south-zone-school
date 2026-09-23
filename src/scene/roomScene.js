@@ -24,6 +24,7 @@
 import { sensorTypeById } from '../data/taxonomy.js';
 import { STATUS, STATUS_WORDS } from '../platform/rollup.js';
 import { setText, statusColour } from './palette.js';
+import { withInspect } from './tag.js';
 
 /** Floor-to-ceiling, in metres. */
 const CEILING = 3.0;
@@ -180,7 +181,11 @@ export function buildRoom({
 
     const element = deviceLabel(doc, device, status, reading, device.id === selectedDevice);
     labels.push({ element, at: [at[0], y + 0.45, at[1]] });
-    parts.set(device.id, { device, marker, element });
+    // The label inside the tag, for the same reason the school scene holds it: `update`
+    // writes `data-status` and the value onto the thing the stylesheet is watching.
+    parts.set(device.id, {
+      device, marker, element: element.querySelector('.tag__open') ?? element,
+    });
   });
 
   stage.setContent(group);
@@ -288,9 +293,9 @@ function deviceLabel(doc, device, status, reading, selected) {
 
   el.setAttribute(
     'aria-label',
-    `${type.label}. ${value.textContent}. ${STATUS_WORDS[status]}. Open its detail.`,
+    `${type.label}. ${value.textContent}. ${STATUS_WORDS[status]}. Select it.`,
   );
-  return el;
+  return withInspect(doc, el, `${type.label} — what it reads and what it is judged against`);
 }
 
 /**

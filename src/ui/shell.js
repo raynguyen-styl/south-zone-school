@@ -7,10 +7,14 @@
  * independently replaceable in the days before a pitch, which is exactly when one of them
  * will need replacing.
  *
- * **THE SOURCE SENTENCE IS A REGION, NOT SOMETHING A VIEW REMEMBERS TO PRINT.** Every tab
- * gets it without asking, without interaction and without a panel to open, because a
- * disclosure a reader has to go looking for is a disclosure that will not be in the
- * screenshot.
+ * **THE SOURCE STATEMENT IS A REGION, NOT SOMETHING A VIEW REMEMBERS TO PRINT.** Every tab
+ * gets it without asking and without interaction, because a disclosure a reader has to go
+ * looking for is a disclosure that will not be in the screenshot — and the screenshot is the
+ * artifact most likely to leave the room.
+ *
+ * What it is NOT any more is a paragraph. The clause is in the strip, always; the full
+ * composed sentence is behind it, one activation away, in this footer. Short is not the same
+ * as optional, and a hover state would have been: a tooltip appears in no photograph.
  *
  * @module ui/shell
  */
@@ -41,14 +45,17 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
   skip.textContent = 'Skip to the view';
   root.appendChild(skip);
 
-  const navbar = createNavbar({ doc, theme, onMode });
-  root.appendChild(navbar.element);
-
   const body = doc.createElement('div');
   body.className = 'shell__body';
   root.appendChild(body);
 
-  const sidebar = createSidebar({ doc, onTab });
+  // THE RAIL RUNS THE FULL HEIGHT OF THE WINDOW. It carries identity and the session
+  // controls, and both of those belong to the whole application rather than to the content
+  // area — so a strip across the top of everything, with the rail hanging below it, put the
+  // brand in a different region from the controls that share its job.
+  const sidebar = createSidebar({
+    doc, onTab, onMode, theme,
+  });
   body.appendChild(sidebar.element);
 
   const main = doc.createElement('main');
@@ -56,6 +63,11 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
   main.id = 'view';
   main.tabIndex = -1;
   body.appendChild(main);
+
+  // The strip belongs to the content: what is waiting in it, where its numbers came from,
+  // and what it borrowed.
+  const navbar = createNavbar({ doc, onSource: () => toggleSource() });
+  main.appendChild(navbar.element);
 
   const view = doc.createElement('div');
   view.className = 'shell__view';
@@ -65,9 +77,19 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
   footer.className = 'shell__source';
   main.appendChild(footer);
 
+  // THE ELABORATION, CLOSED UNTIL IT IS ASKED FOR. The fact is in the chip above; this is
+  // the rest of the sentence — the engine's host, the depth of the history, the stream's
+  // state — for the reader who wants it rather than for every reader at every moment.
   const sourceText = doc.createElement('p');
   sourceText.className = 'shell__sourceText';
+  sourceText.hidden = true;
   footer.appendChild(sourceText);
+
+  /** Opens or closes the full sentence, and tells the chip which it now is. */
+  function toggleSource() {
+    sourceText.hidden = !sourceText.hidden;
+    navbar.setSourceOpen(!sourceText.hidden);
+  }
 
   const stamp = doc.createElement('p');
   stamp.className = 'shell__stamp';
@@ -92,6 +114,22 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
      */
     setSource(sentence) {
       sourceText.textContent = sentence;
+    },
+
+    /**
+     * Shows the full sentence without waiting to be asked.
+     *
+     * **A FAILURE IS NOT ELABORATION.** The rest of the source sentence is behind the chip
+     * because it is detail a reader can ask for. A data source that did not answer is not
+     * detail: it is the reason the screen has nothing on it, and a screen that is blank
+     * without saying why is the one thing this frame must never be — a blank screen and a
+     * quiet estate look identical.
+     *
+     * @returns {void}
+     */
+    revealSource() {
+      sourceText.hidden = false;
+      navbar.setSourceOpen(true);
     },
 
     /**

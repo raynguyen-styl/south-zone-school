@@ -16,7 +16,9 @@ import { createDemoTransport } from '../src/app/transport/demoTransport.js';
 import { createLiveTransport } from '../src/app/transport/liveTransport.js';
 import { missingOperations, TRANSPORT_OPERATIONS } from '../src/app/transport/Transport.js';
 import { MODE, MODE_CHOICES, isMode, modeChoice } from '../src/app/transport/modes.js';
-import { sourceSentence, sourceChip, carriesDisclosure } from '../src/app/source.js';
+import {
+  sourceSentence, sourceChip, carriesDisclosure, NO_SENSOR_INSTALLED,
+} from '../src/app/source.js';
 import { STATUS } from '../src/platform/rollup.js';
 import { TABS, isTab, DEFAULT_TAB } from '../src/ui/tabs.js';
 import * as router from '../src/app/router.js';
@@ -103,16 +105,43 @@ test('a stopped stream says so before it says anything else', () => {
   );
   assert.match(sourceChip({
     mode: MODE.LIVE, connected: false, reported: true, host: 'h', depth: 'd',
-  }), /stream stopped/);
+  }), /stream has stopped/);
 });
 
-test('the chip states the mode as a word, never as a position', () => {
+/**
+ * The chip IS the disclosure now, rather than a summary sitting above one.
+ *
+ * It used to name the mode and where it was connected — `Demo · in this browser` — while a
+ * footer underneath carried the full sentence. That was one fact stated twice, in the two
+ * regions that never leave the screen. The footer's sentence is now behind the chip, so the
+ * chip has to carry what rule 1 requires on its own: who produced these numbers, and in live
+ * which host served them.
+ *
+ * Which source is SELECTED is a different question, answered by the control in the rail
+ * where a reader goes to change it. This test no longer asks the chip to answer it too.
+ */
+test('the chip carries the disclosure, not a summary of it', () => {
   for (const choice of MODE_CHOICES) {
     const chip = sourceChip({
-      mode: choice.id, connected: true, reported: true, host: null, depth: null,
+      mode: choice.id, connected: true, reported: true, host: 'uat-host', depth: null,
     });
-    assert.ok(chip.includes(choice.label), `the chip did not name ${choice.id} as a word`);
+    assert.ok(
+      chip.includes(NO_SENSOR_INSTALLED),
+      `the ${choice.id} chip did not say that no sensor is installed`,
+    );
   }
+  assert.match(
+    sourceChip({ mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null }),
+    /generated in this browser/i,
+    'the demonstration chip did not name its producer',
+  );
+  assert.match(
+    sourceChip({
+      mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: null,
+    }),
+    /uat-host/,
+    'the live chip did not name the host that served the readings',
+  );
 });
 
 test('the store holds nothing it was not told', async () => {

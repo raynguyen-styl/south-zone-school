@@ -1,7 +1,9 @@
 # security-access Specification
 
 ## Purpose
-TBD - created by archiving change szs-security-access. Update Purpose after archive.
+What the platform watches for after hours, and what it refuses to watch at all. A door
+held open on a plant room is a condition; a person moving through a school is not, and no
+camera exists anywhere in the sensor model.
 ## Requirements
 ### Requirement: A door contact raises a condition when a door is held open
 
