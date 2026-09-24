@@ -370,10 +370,22 @@ export function createStore({ bus, receivedAt = null }) {
     counts(now) {
       const live = this.liveAlarms();
       const jobs = [...workOrders.values()];
+      // **THE TALLY IS A BREAKDOWN, NEVER A SUM.** Critical, not-reporting and warning are
+      // three different things to do something about, and an estate with one of each does
+      // not have three of anything. They are counted apart here so the band can draw them
+      // apart, and a stale alarm is counted ONLY as stale: an absence of information is not
+      // a degraded reading, and counting it twice would inflate the one figure a buyer is
+      // most likely to repeat.
       return {
         alarmsActive: live.length,
         alarmsUnacknowledged: live.filter((a) => a.status === ALARM_STATUS.ACTIVE).length,
         alarmsStale: live.filter((a) => a.stale).length,
+        alarmsCritical: live.filter(
+          (a) => !a.stale && a.severity === STATUS.CRITICAL,
+        ).length,
+        alarmsWarning: live.filter(
+          (a) => !a.stale && a.severity === STATUS.WARNING,
+        ).length,
         workOpen: jobs.filter(isOpen).length,
         workOverdue: jobs.filter((w) => isOverdue(w, now)).length,
         workUnassigned: jobs.filter((w) => isOpen(w) && w.assignee === null).length,

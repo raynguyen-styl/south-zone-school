@@ -70,6 +70,23 @@ async function open(query) {
 }
 
 /**
+ * Opens or closes the session menu, by state rather than by toggling.
+ *
+ * `<details>` toggles, so a walk that clicks the summary blindly opens it on one pass and
+ * closes it on the next. Setting `open` is what makes the walk say what it means.
+ *
+ * @param {boolean} open whether it should be open
+ * @returns {Promise<void>} once it is
+ */
+async function sessionMenu(open) {
+  await page.evaluate((want) => {
+    const menu = document.querySelector('.menu');
+    if (menu) menu.open = want;
+  }, open);
+  await page.waitForTimeout(250);
+}
+
+/**
  * The text of the whole document, for the checks that are about what a reader reads.
  * @returns {Promise<string>} the text
  */
@@ -98,9 +115,11 @@ for (const tab of TABS) {
     'the workspace does not offer exactly four working areas.',
   );
 
-  // ONE MODE CONTROL, EVERYWHERE. A reader who finds two has to ask which one won.
+  // ONE MODE CONTROL, EVERYWHERE. A reader who finds two has to ask which one won. It is
+  // inside the session menu now, and counted whether the menu is open or shut: what the
+  // requirement forbids is a second control existing, not a second one being visible.
   check(
-    (await page.locator('.modeToggle').count()) === 1,
+    (await page.locator('.switch[aria-label="Data source"]').count()) === 1,
     `tab ${tab}`,
     'there is not exactly one data-source control on this screen.',
   );
@@ -154,7 +173,7 @@ check(
 // attribution, so what the walk checks is that a reader can still reach it — not that a
 // caption is still there.
 {
-  await page.locator('.navbar__sourcesButton').click();
+  await page.locator('.shell__creditsButton').click();
   await page.waitForTimeout(400);
   const panel = await page.evaluate(() => {
     const el = document.querySelector('.sourcesPanel');
@@ -167,8 +186,32 @@ check(
     'the borrowed geography and the borrowed badges are not attributed anywhere a reader '
     + 'can reach.',
   );
-  await page.locator('.navbar__sourcesButton').click();
+  await page.locator('.shell__creditsButton').click();
   await page.waitForTimeout(300);
+}
+
+/**
+ * **THE ONE ASSERTION THE SESSION MENU PUT AT RISK.**
+ *
+ * The data-source control is behind a burger now, so the word `Demo` is not in the document
+ * until somebody opens it. What must still be there, without interaction, on every tab, is
+ * who produced the numbers — which is the disclosure chip. The requirement was always that a
+ * reader can tell where a figure came from without touching anything; the menu is only safe
+ * because the chip carries it.
+ */
+{
+  const body = await text();
+  check(
+    /no sensor is installed|Read from the API/.test(body),
+    'the estate',
+    'the active data source is not stated as a word with nothing opened. The control is '
+    + 'behind the session menu, so the disclosure chip is the only thing carrying it.',
+  );
+  check(
+    await page.evaluate(() => !document.querySelector('.menu')?.open),
+    'the estate',
+    'the session menu is open before anybody asked for it.',
+  );
 }
 
 {
@@ -183,10 +226,18 @@ check(
 // Drill: estate -> school -> section -> room, by clicking what is on screen.
 await page.locator('.rankList__button').first().click();
 await page.waitForTimeout(SETTLE_MS);
+// THE PATH IS IN THE BAND, not inside the twin. The crumbs are the ANCESTORS, so at a
+// school there is exactly one — the estate — and the title carries the school itself.
 check(
-  (await page.locator('.twin__crumb').count()) >= 2,
+  (await page.locator('.navbar__crumb').count()) >= 1,
   'the school',
-  'the path does not show how the reader got here.',
+  'the band does not show how the reader got here.',
+);
+check(
+  (await page.evaluate(() => document.querySelector('.navbar__title')?.textContent ?? ''))
+    .length > 0,
+  'the school',
+  'the band does not say where the reader is.',
 );
 check(
   (await page.locator('.sectionList__button').count()) >= 2,
@@ -256,8 +307,11 @@ check(
 
 // ---------------------------------------------------------------- both themes
 
+// THE THEME IS IN THE SESSION MENU NOW, so the walk opens it — which is also the check
+// that the menu works at all.
 for (const expected of ['light', 'dark']) {
-  await page.locator('.sidebar__theme').click();
+  await sessionMenu(true);
+  await page.locator(`.switch button[data-theme="${expected}"]`).click();
   await page.waitForTimeout(600);
   const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   check(
@@ -276,6 +330,7 @@ for (const expected of ['light', 'dark']) {
 // ------------------------------------------------------------ the control board
 
 await open('');
+await sessionMenu(true);
 await page.locator('.boardButton').click();
 await page.waitForTimeout(800);
 
@@ -349,7 +404,7 @@ void before;
 await open('?mode=live');
 {
   const body = await text();
-  const chip = await page.locator('.navbar__chip').textContent();
+  const chip = await page.locator('.shell__chip').textContent();
   if (/did not answer|not connected/.test(body)) {
     // NOT A FAILURE. `npm run smoke` against the dev preview has no API behind it, and a
     // live mode that says so is the correct behaviour. What would be a failure is a blank
@@ -373,12 +428,14 @@ await open('?mode=live');
       'live mode',
       `the chip does not state the data source's state; it says "${chip}".`,
     );
+    await sessionMenu(true);
     check(
-      (await page.locator('.modeToggle__option[data-mode="live"][data-active="true"]')
+      (await page.locator('.switch button[data-mode="live"][data-active="true"]')
         .count()) === 1,
       'live mode',
-      'the rail does not mark the active data source.',
+      'the session menu does not mark the active data source.',
     );
+    await sessionMenu(false);
     // The full sentence is one interaction away, on every surface. Short is not optional.
     // Read off the region rather than off `innerText`, because whether it is open depends on
     // how the reader got here — a data source that did not answer opens it by itself.
@@ -392,7 +449,7 @@ await open('?mode=live');
     const wasHidden = await page.evaluate(
       () => document.querySelector('.shell__sourceText')?.hidden,
     );
-    await page.locator('.navbar__chip').click();
+    await page.locator('.shell__chip').click();
     await page.waitForTimeout(400);
     const nowHidden = await page.evaluate(
       () => document.querySelector('.shell__sourceText')?.hidden,
@@ -408,11 +465,13 @@ await open('?mode=live');
       'live mode',
       'the clock line claims a speed multiplier in a mode that runs at real time.',
     );
+    await sessionMenu(true);
     check(
       await page.locator('.boardButton').isDisabled(),
       'live mode',
       'the control board is offered in a mode where it can do nothing.',
     );
+    await sessionMenu(false);
     notes.push('live mode: connected to an API and stating its source');
   }
 }
@@ -426,6 +485,7 @@ await open('');
     'the clock line does not state the speed multiplier, so a viewer could believe the '
     + 'delivered system reports every ten seconds.',
   );
+  await sessionMenu(true);
   check(
     !(await page.locator('.boardButton').isDisabled()),
     'demonstration mode',

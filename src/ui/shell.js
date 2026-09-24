@@ -31,9 +31,12 @@ import { createSidebar } from './sidebar.js';
  * @param {object} options.theme the theme control
  * @param {(tab: string) => void} options.onTab a working area was chosen
  * @param {(mode: string) => void} options.onMode a data source was chosen
+ * @param {() => void} options.onBoard the control board was asked for
  * @returns {object} the shell
  */
-export function createShell(root, { doc, theme, onTab, onMode }) {
+export function createShell(root, {
+  doc, theme, onTab, onMode, onBoard,
+}) {
   root.classList.add('shell');
   root.replaceChildren();
 
@@ -66,7 +69,9 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
 
   // The strip belongs to the content: what is waiting in it, where its numbers came from,
   // and what it borrowed.
-  const navbar = createNavbar({ doc, onSource: () => toggleSource() });
+  const navbar = createNavbar({
+    doc, theme, onMode, onBoard: () => onBoard(),
+  });
   main.appendChild(navbar.element);
 
   const view = doc.createElement('div');
@@ -77,9 +82,55 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
   footer.className = 'shell__source';
   main.appendChild(footer);
 
-  // THE ELABORATION, CLOSED UNTIL IT IS ASKED FOR. The fact is in the chip above; this is
-  // the rest of the sentence — the engine's host, the depth of the history, the stream's
-  // state — for the reader who wants it rather than for every reader at every moment.
+  /**
+   * The three statements ABOUT the screen, on one strip.
+   *
+   * **THE DISCLOSURE, WHAT WE BORROWED, AND THE WAY BACK.** None of the three is part of the
+   * screen; all three are things the screen says about itself, so they share a strip rather
+   * than being spread across three corners.
+   *
+   * The design proposal put this on the floor of the SCENE. The scene only exists on the
+   * twin, and the disclosure has to be on every tab without interaction — so it is the
+   * shell's own footer instead, which reads in the same place and does not vanish when the
+   * reader opens Operations.
+   */
+  const chip = doc.createElement('button');
+  chip.type = 'button';
+  chip.className = 'shell__chip';
+  chip.setAttribute('aria-live', 'polite');
+  chip.setAttribute('aria-expanded', 'false');
+  chip.title = 'Where every figure on this screen came from. Open for the full sentence.';
+  footer.appendChild(chip);
+
+  // TWO OF THE THREE SOURCES BEHIND THIS ARE LICENCE CONDITIONS. It was called `Sources` on
+  // a screen that also had a control meaning Demo-or-Live: two meanings of one word, three
+  // centimetres apart, and nobody could tell which this one was.
+  const creditsWrap = doc.createElement('div');
+  creditsWrap.className = 'shell__credits';
+  footer.appendChild(creditsWrap);
+
+  const creditsButton = doc.createElement('button');
+  creditsButton.type = 'button';
+  creditsButton.className = 'shell__creditsButton';
+  creditsButton.textContent = 'Credits';
+  creditsButton.setAttribute('aria-expanded', 'false');
+  creditsButton.title = 'Every external source this screen draws from, and its licence.';
+  creditsWrap.appendChild(creditsButton);
+
+  const creditsPanel = doc.createElement('div');
+  creditsPanel.className = 'sourcesPanel';
+  creditsPanel.hidden = true;
+  creditsPanel.setAttribute('aria-label', 'External sources');
+  creditsWrap.appendChild(creditsPanel);
+
+  creditsButton.addEventListener('click', () => {
+    creditsPanel.hidden = !creditsPanel.hidden;
+    creditsButton.setAttribute('aria-expanded', String(!creditsPanel.hidden));
+  });
+
+  // THE ELABORATION, CLOSED UNTIL IT IS ASKED FOR. The fact is in the chip; this is the rest
+  // of the sentence — the engine's host, the depth of the history, the stream's state — for
+  // the reader who wants it rather than for every reader at every moment.
   const sourceText = doc.createElement('p');
   sourceText.className = 'shell__sourceText';
   sourceText.hidden = true;
@@ -88,8 +139,9 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
   /** Opens or closes the full sentence, and tells the chip which it now is. */
   function toggleSource() {
     sourceText.hidden = !sourceText.hidden;
-    navbar.setSourceOpen(!sourceText.hidden);
+    chip.setAttribute('aria-expanded', String(!sourceText.hidden));
   }
+  chip.addEventListener('click', toggleSource);
 
   const stamp = doc.createElement('p');
   stamp.className = 'shell__stamp';
@@ -106,6 +158,56 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
     drawer,
     navbar,
     sidebar,
+    /**
+     * Restates where the reader is, in the band.
+     *
+     * **A VIEW SAYS WHERE IT IS; IT DOES NOT DRAW ITS OWN PATH.** The twin drew a breadcrumb
+     * inside itself while the band above it sat half empty, which is two regions competing
+     * to answer one question. Handing the place up means the band answers it for every tab.
+     *
+     * @param {object} place the crumbs and the title
+     * @returns {void}
+     */
+    setPlace(place) {
+      navbar.setPlace(place);
+    },
+
+    /**
+     * Lists what this screen borrowed, and under what licence.
+     * @param {Array<{what: string, source: string, licence: string}>} credits the sources
+     * @param {Array<string>} provenance what the current screen generated inside them
+     * @returns {void}
+     */
+    setCredits(credits, provenance) {
+      creditsPanel.replaceChildren();
+      const list = doc.createElement('dl');
+      list.className = 'sourcesPanel__list';
+      for (const credit of credits) {
+        const dt = doc.createElement('dt');
+        dt.textContent = credit.what;
+        const dd = doc.createElement('dd');
+        dd.textContent = `${credit.source} \u00b7 ${credit.licence}`;
+        list.append(dt, dd);
+      }
+      creditsPanel.appendChild(list);
+      for (const line of provenance.filter(Boolean)) {
+        const p = doc.createElement('p');
+        p.className = 'sourcesPanel__provenance';
+        p.textContent = line;
+        creditsPanel.appendChild(p);
+      }
+    },
+
+    /**
+     * Restates where the data comes from, in a clause.
+     * @param {string} text the statement
+     * @param {boolean} connected whether the stream is delivering
+     * @returns {void}
+     */
+    setChip(text, connected) {
+      chip.textContent = text;
+      chip.dataset.connected = String(connected);
+    },
 
     /**
      * Restates where the data comes from.
@@ -129,7 +231,7 @@ export function createShell(root, { doc, theme, onTab, onMode }) {
      */
     revealSource() {
       sourceText.hidden = false;
-      navbar.setSourceOpen(true);
+      chip.setAttribute('aria-expanded', 'true');
     },
 
     /**

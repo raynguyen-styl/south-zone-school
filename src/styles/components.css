@@ -78,128 +78,229 @@
 /* ------------------------------------------------------------------ navbar */
 
 /*
- * A SEGMENTED CONTROL, NOT TWO EXPLAINED CHOICES, AND NO HEADING OVER IT.
- *
- * Each option used to carry its own three-line description, and the pair carried a `Source`
- * heading and a `· showing` suffix on whichever was active. That is four pieces of text
- * explaining a control with two buttons on it, in the region on screen at every moment of
- * the demonstration. The description is the tooltip and the accessible name; the active
- * state is a border, a weight and `aria-checked`; what is on screen is the word.
+ * WHERE YOU ARE. The crumbs are the ancestors, the title is the place, and neither repeats
+ * the other or anything the screen below is already saying.
  */
-/* In the rail the two options stack, because the rail is a column. */
-.modeToggle {
-  display: grid;
-  gap: var(--space-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  padding: var(--space-1);
-  background: var(--surface-sunken);
+.navbar__where { display: grid; gap: 2px; min-width: 0; }
+
+.navbar__crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
 }
 
-.modeToggle__option {
-  white-space: nowrap;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
+.navbar__crumb {
+  font: inherit;
+  font-size: var(--text-2xs);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text-secondary);
   cursor: pointer;
-  font: inherit;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
 }
+.navbar__crumb:hover { color: var(--accent); text-decoration: underline; }
 
-.modeToggle__option:hover {
-  background: var(--surface-hover);
-}
-
-/*
- * THE ACTIVE SOURCE IS MARKED BY MORE THAN A TINT.
- *
- * A border, a weight change and the word itself. The tint alone would be invisible on the
- * projector in the room, and which data the screen is showing is the single most important
- * thing about it.
- */
-.modeToggle__option[data-active="true"] {
-  background: var(--surface-raised);
-  border-color: var(--border-interactive);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-sm);
-}
-
-.modeToggle__option[data-active="true"] {
-  font-weight: var(--weight-semibold);
-}
-
-/*
- * THE DISCLOSURE, AND IT IS A CONTROL.
- *
- * It states the producer — and in live the host — without interaction, which is
- * working-agreement rule 1 and the thing `qa/disclosure.mjs` fails the build over. Pressing
- * it opens the rest of the sentence in the footer. It is centred in the strip rather than
- * tucked into a corner because it is the one thing in this region a buyer may photograph and
- * quote.
- */
-.navbar__chip {
-  justify-self: center;
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  border: 1px solid var(--sim-border);
-  background: var(--sim-bg);
-  color: var(--sim-fg);
-  padding: var(--space-1) var(--space-3);
-  border-radius: 9999px;
-  cursor: pointer;
-  text-align: center;
-}
-
-.navbar__chip:hover {
-  border-color: var(--border-interactive);
-}
-
-.navbar__chip[aria-expanded="true"]::after {
-  content: " ▴";
-}
-
-.navbar__chip[aria-expanded="false"]::after {
-  content: " ▾";
-}
-
-/* A STOPPED STREAM IS NOT A QUIET ONE, AND THE CHIP SAYS SO IN BOTH CHANNELS. */
-.navbar__chip[data-connected="false"] {
-  border-color: var(--status-alarm);
-  background: var(--status-alarm-bg);
-  color: var(--status-alarm);
-}
-
-.navbar__counts {
-  display: flex;
-  gap: var(--space-3);
-}
-
-.navbar__count {
-  display: grid;
-  justify-items: center;
-}
-
-.navbar__countValue {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+.navbar__title {
+  margin: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.navbar__count[data-kind="alarm"] .navbar__countValue { color: var(--status-alarm); }
-.navbar__count[data-kind="stale"] .navbar__countValue { color: var(--status-stale); }
-.navbar__count[data-kind="work"] .navbar__countValue { color: var(--accent); }
-.navbar__count[data-kind="overdue"] .navbar__countValue { color: var(--status-warn); }
+/*
+ * THE TALLY: AN INSTRUMENT CLUSTER, NOT A ROW OF LABELS.
+ *
+ * Each cell sized itself, so "1 Critical" and "18 Not reporting" set their own widths and the
+ * four of them read as a ragged list. Cells of ONE width, divided, is what lets the positions
+ * be learned once — the reader who walks in halfway through takes the estate's condition at
+ * a glance instead of waiting for somebody to narrate it.
+ *
+ * The label block reserves two lines whether it needs them or not, so every figure sits on
+ * one line and the dividers run the full height.
+ */
+.navbar__tally {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 6.75rem;
+  align-items: start;
+}
 
-.navbar__countLabel {
+.navbar__cell {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 1px solid var(--chrome-line);
+}
+.navbar__cell:first-child { border-inline-start: 0; }
+
+.navbar__cellValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-semibold);
+  line-height: 0.95;
+  letter-spacing: var(--tracking-figure);
+  text-align: center;
+}
+
+.navbar__cell[data-kind="alarm"] .navbar__cellValue { color: var(--status-alarm); }
+.navbar__cell[data-kind="stale"] .navbar__cellValue { color: var(--status-stale); }
+.navbar__cell[data-kind="warning"] .navbar__cellValue { color: var(--status-warn); }
+.navbar__cell[data-kind="work"] .navbar__cellValue { color: var(--accent); }
+.navbar__cell[data-kind="overdue"] .navbar__cellValue { color: var(--status-warn); }
+
+/* THE WORD IS NEVER OPTIONAL. Traffic-light colour is never the only signal, and a bare
+   coloured figure is exactly that. */
+.navbar__cellLabel {
   font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   color: var(--text-tertiary);
+  text-align: center;
+  line-height: var(--leading-tight);
+  min-height: 2.1em;
+}
+
+/* A CLEAN ESTATE SAYS SO IN WORDS. Four noughts read as a broken feed. */
+.navbar__clear {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--status-ok);
   white-space: nowrap;
 }
+
+/*
+ * ONE MENU FOR THE THREE THINGS YOU SET ONCE.
+ *
+ * The data source, the control board and the theme are settings rather than instruments:
+ * chosen in the first minute and then left alone. Standing them permanently in the frame
+ * spent the corner on controls nobody touches again — and it left the source stated twice,
+ * here as a highlighted segment and below as a sentence. The sentence is the copy that
+ * survives a screenshot.
+ *
+ * `<details>` rather than script, so it works with JavaScript off and needs no focus
+ * management written by hand.
+ */
+.navbar__session { padding-inline-start: var(--space-4); border-inline-start: 1px solid var(--chrome-line); }
+
+.menu { position: relative; }
+
+.menu__summary {
+  list-style: none;
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+}
+.menu__summary::-webkit-details-marker { display: none; }
+.menu__summary::marker { content: ""; }
+.menu__summary:hover { background: var(--surface-hover); color: var(--text-primary); }
+.menu[open] .menu__summary { border-color: var(--accent); color: var(--text-primary); }
+
+.menu__panel {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-2));
+  z-index: var(--z-drawer);
+  width: 17rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+  text-align: start;
+}
+
+/* A SETTING IS A ROW: what it is on the left, what it is set to on the right. */
+.setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2);
+}
+
+.setting__label { font-size: var(--text-xs); color: var(--text-secondary); }
+
+/*
+ * A TRACK AND A THUMB, which is what a two-state choice looks like everywhere else.
+ *
+ * **THE ACTIVE STATE IS A LIGHTNESS AND A WEIGHT, NEVER A HUE.** An earlier version ringed
+ * the active segment in the accent twice over — a border and an inset shadow on the same
+ * edge — so a setting you touch once in a session glowed harder than a CRITICAL alarm. A
+ * raised thumb at semibold is also the signal that survives a projector washing the accent
+ * out to grey, which is the same reason severity always carries its word.
+ */
+.switch {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.switch button {
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.switch button:hover { color: var(--text-primary); }
+
+.switch button[aria-checked="true"] {
+  background: var(--switch-thumb);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-sm);
+}
+
+.menu__rule {
+  height: 1px;
+  margin: var(--space-2) var(--space-1);
+  border: 0;
+  background: var(--border-subtle);
+}
+
+/* AN ACTION, NOT A SETTING, so it is a menu row rather than a third widget of the same
+   shape as the two above it. It opens something; it does not hold a value. */
+.menu__item {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: start;
+  cursor: pointer;
+}
+.menu__item:hover { background: var(--surface-hover); }
+.menu__item:disabled { opacity: 0.5; cursor: not-allowed; }
+.menu__glyph { color: var(--text-tertiary); font-size: var(--text-base); line-height: 1; }
+.menu__go { color: var(--text-tertiary); }
 
 /*
  * WHAT THIS SCREEN BORROWED, AND UNDER WHAT LICENCE.
@@ -211,13 +312,11 @@
  * more than the line it replaced: three sources at every altitude, where the line named two
  * at one.
  */
-.navbar__sources {
+.shell__credits {
   position: relative;
 }
 
-.navbar__sourcesButton,
-.sidebar__theme,
-.boardButton {
+.shell__creditsButton {
   font: inherit;
   font-size: var(--text-xs);
   padding: var(--space-2) var(--space-3);
@@ -229,27 +328,80 @@
   white-space: nowrap;
 }
 
-.navbar__sourcesButton:hover,
-.sidebar__theme:hover,
-.boardButton:hover:not(:disabled) {
+.shell__creditsButton:hover {
   background: var(--surface-hover);
 }
 
-.boardButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/*
+ * THE DISCLOSURE, AND IT IS A CONTROL.
+ *
+ * It states the producer — and in live the host — without interaction, which is
+ * working-agreement rule 1 and the thing `qa/disclosure.mjs` fails the build over. Pressing
+ * it opens the rest of the sentence.
+ *
+ * **WITH THE DATA-SOURCE CONTROL BEHIND THE SESSION MENU, THIS IS THE ONLY STATEMENT OF THE
+ * SOURCE ON SCREEN.** That makes it load-bearing rather than decorative, and it is why the
+ * smoke walk asserts the source is a word in the document with nothing opened.
+ */
+.shell__chip {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  border: 1px solid var(--sim-border);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  padding: var(--space-1) var(--space-3);
+  border-radius: 9999px;
+  cursor: pointer;
+  text-align: start;
+}
+.shell__chip:hover { border-color: var(--border-interactive); }
+
+/* A STOPPED STREAM IS NOT A QUIET ONE, AND THE CHIP SAYS SO IN BOTH CHANNELS. */
+.shell__chip[data-connected="false"] {
+  border-color: var(--status-alarm);
+  background: var(--status-alarm-bg);
+  color: var(--status-alarm);
 }
 
-.sidebar__theme,
-.boardButton {
-  width: 100%;
-  text-align: center;
+.shell__chip[aria-expanded="true"]::after { content: " ▴"; }
+.shell__chip[aria-expanded="false"]::after { content: " ▾"; }
+
+/*
+ * THE PANEL COLLAPSES FROM ITS OWN HEADER.
+ *
+ * It was a button reading "Hide panel" among the scene's controls, where nobody could tell
+ * what it acted on. On the panel it needs no label at all, and the shot it exists for is the
+ * estate under forty-eight crests with nothing over it.
+ */
+.twin__collapse {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  z-index: var(--z-raised);
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--text-2xs);
+  cursor: pointer;
+}
+.twin__collapse:hover { color: var(--text-primary); border-color: var(--border-interactive); }
+
+.twin[data-panel="collapsed"] .twin__collapse {
+  inset-inline-end: 50%;
+  transform: translateX(50%);
 }
 
+/* The credits open UPWARD, because the strip they hang from is at the foot of the screen. */
 .sourcesPanel {
   position: absolute;
   inset-inline-end: 0;
-  inset-block-start: calc(100% + var(--space-2));
+  inset-block-end: calc(100% + var(--space-2));
   z-index: var(--z-drawer);
   width: min(38rem, 80vw);
   padding: var(--space-3) var(--space-4);
@@ -304,19 +456,6 @@
   letter-spacing: var(--tracking-label);
   font-size: var(--text-sm);
   color: var(--text-primary);
-}
-
-/*
- * THE THREE CONTROLS THAT GOVERN THE SESSION RATHER THAN THE SCREEN, docked at the foot of
- * the rail. They were in three different corners; a reader looking for "how do I change what
- * I am looking at" had to learn three addresses.
- */
-.sidebar__foot {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-2) 0;
-  margin-block-start: var(--space-3);
-  border-block-start: 1px solid var(--border-subtle);
 }
 
 .sidebar__item {
@@ -534,8 +673,18 @@
 
 .sectionTag__word,
 .roomTag__word,
-.deviceTag__word {
+.deviceTag__word,
+.rankList__word,
+.sectionList__word,
+.roomList__word,
+.deviceList__word {
   font-size: var(--text-2xs);
+  /*
+   * SEMIBOLD, because DoD 5 says the word is always beside the colour and at regular weight
+   * it was the quietest thing in the row. The weight is what carries it when a projector
+   * flattens the tint to grey — which is the whole reason the word is there.
+   */
+  font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--status-ink, var(--text-tertiary));
@@ -648,6 +797,25 @@
 }
 
 /*
+ * HAIRLINES, NOT BOXES.
+ *
+ * The panel's four lists were stacks of bordered cards, which reads as a form rather than as
+ * an operations list — and a card costs a border, a radius, a shadow and two gaps for every
+ * row, so half the panel was spent on the spaces between things. A separator and a hover fill
+ * fit roughly twice as many rows before a scroll.
+ *
+ * The severity spine stays, because it is the one piece of chrome doing work: it is the
+ * thing a reader tracks down a column without reading any of it. The rest goes.
+ */
+.rankList,
+.sectionList,
+.roomList,
+.deviceList {
+  gap: 0;
+  margin-block-end: var(--space-3);
+}
+
+/*
  * EVERY ROW OFFERS BOTH GESTURES, exactly as the scene does. The row goes somewhere; the
  * mark beside it shows what is there. The panel and the scene are two views of one list, so
  * a reader who would rather read than fly must not lose the second gesture by choosing the
@@ -686,11 +854,11 @@
   width: 100%;
   text-align: start;
   font: inherit;
-  padding: var(--space-2);
-  border: 1px solid var(--border-subtle);
+  padding: var(--space-3) var(--space-3);
+  border: 0;
+  border-block-end: 1px solid var(--border-subtle);
   border-inline-start: 3px solid var(--status-ink, var(--border-strong));
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
+  background: transparent;
   color: var(--text-primary);
   cursor: pointer;
 }
@@ -702,9 +870,11 @@
   background: var(--surface-hover);
 }
 
+/* SELECTED IS A FILL AND A SPINE, not an outline: there is no longer an outline to tint. */
+.rankList__button[data-active="true"],
 .sectionList__button[data-active="true"],
+.roomList__button[data-active="true"],
 .deviceList__button[data-active="true"] {
-  border-color: var(--accent);
   background: var(--accent-bg);
 }
 
@@ -1572,11 +1742,23 @@ summary:focus-visible {
 /* ALL NUMERICS ARE MONOSPACE WITH TABULAR FIGURES, so digits do not jitter as values
    update. A reading that shifts its own width every ten seconds is a reading nobody can
    read at a glance. */
+/*
+ * ONE HERO READING PER CARD.
+ *
+ * The reading is the reason the card was opened, and at `--text-lg` it sat in a stack of
+ * eleven- and fourteen-pixel matter with nowhere for the eye to land. At `--text-2xl` an
+ * engineer asked "is this space unsafe and who says so" takes the figure, the severity word
+ * and the limit in one glance; everything below it is the evidence they ask for second.
+ *
+ * It is the step below the band's display figure on purpose: the estate's condition outranks
+ * one device's reading, and two things at the same size rank neither.
+ */
 .detail__reading {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: var(--text-lg);
-  line-height: var(--leading-snug);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-figure);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
@@ -1588,10 +1770,13 @@ summary:focus-visible {
   color: var(--status-stale);
 }
 
+/* Directly under the figure, at a size that reads as a caption to it rather than as another
+   line of matter. Colour is never the only signal; this is the word. */
 .detail__word {
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
 }
 
 .detail[data-status="CRITICAL"] .detail__word { color: var(--status-alarm); }

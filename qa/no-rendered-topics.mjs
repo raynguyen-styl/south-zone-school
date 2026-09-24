@@ -57,6 +57,13 @@ for (const [where, url] of SURFACES) {
 // --- and the control board, which is a drawer rather than an address -------------
 await page.goto(`${BASE}/?school=gan-eng-seng-school`, { waitUntil: 'load' });
 await page.waitForTimeout(2500);
+// The board is a menu item now, and `<details>` toggles — so the menu is opened by state
+// rather than by clicking its summary, which would close it on a second pass.
+await page.evaluate(() => {
+  const menu = document.querySelector('.menu');
+  if (menu) menu.open = true;
+});
+await page.waitForTimeout(250);
 await page.click('.boardButton');
 await page.waitForTimeout(800);
 // Fire something, so the log has a row in it to check.

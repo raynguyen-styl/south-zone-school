@@ -158,6 +158,32 @@
   --status-idle: #94a3b8;
   --status-idle-bg: #161d28;
 
+  /* --- the chassis ----------------------------------------------------------
+   *
+   * **THE FRAME IS NOT ANOTHER CARD.** The rail and the band are the thing the
+   * content is mounted in, and while they shared `--surface-card` with the panels
+   * inside them the whole screen read as one weight — every region a box, and
+   * nothing saying look here first.
+   *
+   * Darker than the page, so the chassis reads as behind rather than beside. The
+   * hairline is visible on it and deliberately invisible on a card: a divider
+   * between two regions already distinguishable by their ground is a divider doing
+   * nothing but adding noise.
+   */
+  --chrome: #06090e;
+  --chrome-line: #1a2230;
+
+  /*
+   * The thumb of a two-state switch.
+   *
+   * It needs its own value because the pair it sits between differs per theme: in
+   * the dark it is a step ABOVE the panel it floats on, and in the light it is
+   * white on a grey track. Borrowing `--surface-hover` worked in the dark and gave
+   * a light-theme thumb four per cent away from its own track, which is a control
+   * whose state nobody can see.
+   */
+  --switch-thumb: #1f2838;
+
   /* --- trades, which are deliberately NOT severity colours ------------------
    *
    * **A TRADE COLOUR IS NOT A SEVERITY.** A plumbing job tinted amber beside a
@@ -389,6 +415,15 @@
 
   /* A headline figure. */
   --text-2xl: 2rem; /* 32px */
+  /*
+   * THE DISPLAY STEP, USED ONCE PER REGION AND NOWHERE ELSE.
+   *
+   * The estate's condition should be the first thing a reader takes from the screen
+   * and the last thing they forget, and at `--text-lg` in a corner it was neither.
+   * It sits a long way above `--text-2xl` on purpose: a step that is nearly the one
+   * below it reads as a mistake rather than as emphasis.
+   */
+  --text-3xl: 2.75rem; /* 44px */
 
   --weight-regular: 400;
   --weight-medium: 500;
@@ -517,13 +552,18 @@
    * leaves a tenth of the label's width as air on each side rather than none.
    */
   /*
-   * THEN THE RAIL GREW A FOOT, so it grew again. It now carries the three controls that govern the
-   * session — the data source, the board, the theme — and the widest label among them is
-   * "Control board", which measures about 88px at the 12px step. Plus 8px of rail padding
-   * and 12px of button padding on each side, that is 128px, and 132px leaves a little air
-   * rather than none. Measured, like the 96px above it, rather than chosen.
+   * THEN THE RAIL GREW A FOOT AND THEN LOST IT AGAIN, and it is wider than either.
+   *
+   * The session controls are behind the band's menu now, so the rail carries identity and
+   * four areas. That is LESS, and it is still wider — because the constraint was never how
+   * many things the rail held. Each area is a glyph, a label and a badge on ONE LINE, and at
+   * 132px "Estate twin" had about 48px for a 70px label and wrapped, which made that one
+   * item stand taller than the other three.
+   *
+   * Measured: 20px glyph, 8px gap, 72px for the widest label, 8px gap, 24px badge, 24px of
+   * button padding and 16px of rail padding is 172px. 176px leaves air rather than none.
    */
-  --rail-w: 132px;
+  --rail-w: 176px;
   --header-h: 52px;
   /* The board grew a three-level picker and a working set, so the drawer grew with it. */
   --drawer-w: 31rem;
@@ -592,6 +632,10 @@
     /* 5.05 / 5.63 */
     --status-idle: #5d6675;
     --status-idle-bg: #e9edf3;
+
+    --chrome: #e4e9f0;
+    --chrome-line: #ccd4e0;
+    --switch-thumb: #ffffff;
 
     --trade-electrical: #4d7c0f;
     --trade-plumbing: #0e7490;
@@ -695,6 +739,10 @@
   --energy-high-bg: #e5e5fb;
   --status-idle: #5d6675;
   --status-idle-bg: #e9edf3;
+
+  --chrome: #e4e9f0;
+  --chrome-line: #ccd4e0;
+  --switch-thumb: #ffffff;
 
   --trade-electrical: #4d7c0f;
   --trade-plumbing: #0e7490;

@@ -1,0 +1,2623 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch floor — a design proposal for the operator surface</title>
+<meta name="description" content="A static design proposal for WI-037 / ENG-020. Nothing here is a reading.">
+<style>
+/* ===========================================================================
+   operator-surface.html — a DESIGN PROPOSAL, not the product.
+
+   Everything on this page is static and hand-placed. No reading here came from
+   anywhere: the figures are illustrative and chosen to put the layout under a
+   realistic load. The three-dimensional scenes are SVG stand-ins for the real
+   three.js estate and twin — they show the COMPOSITION, not the render.
+
+   It lives outside src/ on purpose, so the build gates do not scan it. The
+   colours below are copied from src/theme/tokens.css rather than invented; where
+   this proposal wants a token the product does not have yet, it is marked
+   NEW TOKEN in a comment, and adopting the design means adding it to tokens.css
+   rather than writing it into a view.
+   =========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* --- copied from tokens.css, dark ------------------------------------ */
+  --surface-page: #0b0f16;
+  --surface-card: #141a24;
+  --surface-sunken: #080c12;
+  --surface-raised: #1b2331;
+  --surface-hover: #1f2838;
+
+  --border-subtle: #232d3d;
+  --border-strong: #35435a;
+  --border-interactive: #6b7d99;
+
+  --text-primary: #e8edf5;
+  --text-secondary: #a8b5c7;
+  --text-tertiary: #8595ab;
+  --text-inverse: #0b0f16;
+
+  --status-ok: #34d399;
+  --status-ok-bg: #0e2a20;
+  --status-warn: #fbbf24;
+  --status-warn-bg: #33260a;
+  --status-alarm: #fb7185;
+  --status-alarm-bg: #3a1220;
+  --status-stale: #c4b5fd;
+  --status-stale-bg: #241b3d;
+  --status-idle: #94a3b8;
+  --status-idle-bg: #161d28;
+
+  --trade-electrical: #bef264;
+  --trade-plumbing: #22d3ee;
+  --trade-cleaning: #e879f9;
+  --trade-mechanical: #60a5fa;
+  --trade-general: #99f6e4;
+  --trade-ink: #0b0f16;
+
+  --avoidable: #f9a8d4;
+
+  --accent: #38bdf8;
+  --accent-contrast: #05121b;
+  --accent-bg: #0d2838;
+
+  --sim-fg: #7dd3fc;
+  --sim-bg: #0b2230;
+  --sim-border: #1f4c66;
+
+  --focus-ring: #fbbf24;
+
+  --map-sea: #0b0f16;
+  --map-land: #1d2736;
+  --map-estate: #16384c;
+  --crest-plate: #f7f9fc;
+  --crest-ink: #1f2937;
+
+  --scene-slab: #263243;
+  --glass-bg: rgba(20, 26, 36, 0.82);
+  --glass-border: rgba(107, 125, 153, 0.5);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 4px 12px -4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-lift: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+
+  /* --- NEW TOKENS this proposal needs ---------------------------------- */
+  /* The status band's ground. Darker than the page, so the band reads as the
+     chassis the screen is mounted in rather than as another card. */
+  --chrome: #06090e;
+  /* A hairline that is visible on the chrome but never on a card. */
+  --chrome-line: #1a2230;
+  /* The display step, for the one figure per region that must read across a
+     room. Nothing else in the product uses it. */
+  --text-3xl: 2.75rem;
+  /* The thumb of a two-state switch. It needs its own value because the pair it sits
+     between differs per theme: in the dark it is a step ABOVE the panel, and in the light
+     it is white on a grey track. Borrowing --surface-hover gave a light-theme thumb four
+     per cent away from its own track. */
+  --switch-thumb: #1f2838;
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+  --tracking-label: 0.06em;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --dock-w: 176px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --surface-page: #f4f6f9;
+  --surface-card: #ffffff;
+  --surface-sunken: #e9edf3;
+  --surface-raised: #ffffff;
+  --surface-hover: #eef1f6;
+
+  --border-subtle: #dde2ea;
+  --border-strong: #b9c2d0;
+  --border-interactive: #6b7482;
+
+  --text-primary: #14181f;
+  --text-secondary: #4f5b6b;
+  --text-tertiary: #5f6875;
+  --text-inverse: #ffffff;
+
+  --status-ok: #15703f;
+  --status-ok-bg: #e4f3ea;
+  --status-warn: #8a4f00;
+  --status-warn-bg: #fbeedb;
+  --status-alarm: #b3261e;
+  --status-alarm-bg: #fbe8e6;
+  --status-stale: #5b3a9e;
+  --status-stale-bg: #eee9f9;
+  --status-idle: #5d6675;
+  --status-idle-bg: #e9edf3;
+
+  --trade-electrical: #4d7c0f;
+  --trade-plumbing: #0e7490;
+  --trade-cleaning: #a21caf;
+  --trade-mechanical: #1d4ed8;
+  --trade-general: #115e59;
+  --trade-ink: #ffffff;
+
+  --avoidable: #be185d;
+
+  --accent: #1f5fbf;
+  --accent-contrast: #ffffff;
+  --accent-bg: #e6eefb;
+
+  --sim-fg: #6b3fa0;
+  --sim-bg: #f2ecfa;
+  --sim-border: #d4c4ea;
+
+  --focus-ring: #1f5fbf;
+
+  --map-sea: #e3e9f1;
+  --map-land: #ffffff;
+  --map-estate: #cfe0f8;
+
+  --scene-slab: #e7ecf4;
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(107, 116, 130, 0.45);
+
+  --shadow-sm: 0 1px 2px rgba(20, 24, 31, 0.07);
+  --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14), 0 1px 0 rgba(20, 24, 31, 0.04);
+  --shadow-lift: 0 18px 40px -18px rgba(20, 24, 31, 0.3);
+
+  --chrome: #e4e9f0;
+  --chrome-line: #ccd4e0;
+  --switch-thumb: #ffffff;
+}
+
+/* ------------------------------------------------------------ the page itself */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.masthead {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-end: var(--space-5);
+  border-block-end: 1px solid var(--border-subtle);
+  margin-block-end: var(--space-6);
+}
+
+.masthead h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.masthead p {
+  margin: 0;
+  max-width: 82ch;
+  color: var(--text-secondary);
+  line-height: var(--leading-snug);
+}
+
+.masthead strong { color: var(--text-primary); }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-block-start: var(--space-2);
+}
+
+.btn {
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.btn:hover { background: var(--surface-hover); }
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  font-size: var(--text-xs);
+}
+.toc a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  border-block-end: 1px solid var(--border-subtle);
+  padding-block-end: 2px;
+}
+.toc a:hover { color: var(--accent); border-color: var(--accent); }
+
+/* --------------------------------------------------------------- the boards */
+
+section.board { margin-block-end: var(--space-8); scroll-margin-top: var(--space-4); }
+
+.board__head {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+}
+
+.board__num {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  color: var(--text-tertiary);
+}
+
+.board__head h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+
+.board__why {
+  margin: 0;
+  max-width: 90ch;
+  color: var(--text-secondary);
+  line-height: var(--leading-snug);
+}
+.board__why em { color: var(--text-primary); font-style: normal; font-weight: var(--weight-medium); }
+
+/* The device frame the mock sits in, so nobody mistakes it for a live screen. */
+.frame {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--surface-page);
+  box-shadow: var(--shadow-lift);
+  position: relative;
+}
+
+/* ============================================================ THE APP MOCK */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--dock-w) 1fr;
+  height: 760px;
+  min-height: 0;
+  background: var(--surface-page);
+}
+
+/* ------------------------------------------------------------------ the dock */
+/*
+ * A1 — THE RAIL BECOMES A DOCK, AND THE SESSION BLOCK IS VISUALLY SEPARATE.
+ * Today the rail is a column of four buttons with three controls stranded at the
+ * bottom of a lot of empty space. Here the areas sit on the chrome colour and the
+ * session block sits on a raised ground, so "what am I looking at" and "what is
+ * feeding it" are two regions rather than one list with a gap.
+ */
+/*
+ * THE DOCK IS NOW ONLY "WHERE AM I".
+ *
+ * The session controls moved to the band, beside the thing they govern. What is left is
+ * identity and the four areas, and the rail got wider rather than narrower: with the foot
+ * gone there is no reason to squeeze a label, and "Estate twin" was wrapping to two lines
+ * against its own badge.
+ */
+.dock {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--chrome);
+  border-inline-end: 1px solid var(--chrome-line);
+  padding-block: var(--space-4);
+}
+
+.dock__brand {
+  padding-inline: var(--space-4);
+  padding-block-end: var(--space-4);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  font-size: var(--text-sm);
+}
+
+.dock__areas { display: grid; gap: 2px; align-content: start; padding-inline: var(--space-2); }
+
+.area {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.25rem 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: start;
+  cursor: pointer;
+}
+.area:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+/*
+ * A2 — THE ACTIVE AREA IS A FILLED BLOCK WITH AN INSET BAR, not a tinted outline.
+ * The projector rule still holds: the bar and the weight carry it when the tint
+ * flattens to nothing.
+ */
+.area[aria-current] {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+.area[aria-current]::before {
+  content: "";
+  position: absolute;
+  inset-block: 25%;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--accent);
+}
+
+.area__glyph { font-size: var(--text-base); line-height: 1; color: var(--text-tertiary); }
+.area[aria-current] .area__glyph { color: var(--accent); }
+
+/* A3 — a badge is a count, and a zero is never one. */
+.area__badge {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  padding: 0 var(--space-1);
+  min-width: 1.5em;
+  text-align: center;
+  border-radius: 9999px;
+  background: var(--status-alarm-bg);
+  color: var(--status-alarm);
+  border: 1px solid var(--status-alarm);
+}
+.area__badge[data-kind="work"] {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* -------------------------------------------------------------- the content */
+
+.content {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * A4 — THE STATUS BAND. This is the biggest change on the screen.
+ *
+ * Today the estate's condition is four 20px figures in a corner. In a room, the
+ * state of the contract should be the first thing anybody reads and the last
+ * thing they forget. The band states WHERE you are and WHAT IS WRONG, with the
+ * counts at the display step and the severity word beside every one of them.
+ *
+ * A zero is still never printed: a clean estate shows the word, not four noughts.
+ */
+/*
+ * THREE REGIONS: where you are, what is wrong, and what is feeding it.
+ *
+ * The session controls sit here rather than at the foot of the dock. Which data source is
+ * running is a statement about what you are looking at, so it belongs beside the sentence
+ * that says what you are looking at — not two metres away in another region.
+ */
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-2) var(--space-5);
+  background: var(--chrome);
+  border-block-end: 1px solid var(--chrome-line);
+}
+
+.band__session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-4);
+  border-inline-start: 1px solid var(--chrome-line);
+}
+
+/*
+ * ONE BURGER FOR THE THREE THINGS YOU SET ONCE.
+ *
+ * The data source, the control board and the theme are settings, not instruments: you
+ * choose them in the first minute and then leave them alone. Standing them permanently in
+ * the band spent the top-right corner on controls nobody touches again.
+ *
+ * It also removes the last duplicate on the screen. The Demo/Live toggle and the disclosure
+ * chip were stating the same fact in two registers at two ends of the frame — one as a
+ * highlighted segment, one as a sentence. Behind the burger, the chip is the only statement
+ * of the data source, which is the right one to keep: it is the one that survives a
+ * screenshot.
+ *
+ * `<details>` rather than script, so it works with JavaScript off and needs no focus
+ * management written by hand.
+ */
+.menu { position: relative; }
+
+.menu > summary {
+  list-style: none;
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+}
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary::marker { content: ""; }
+.menu > summary:hover { background: var(--surface-hover); color: var(--text-primary); }
+.menu[open] > summary { border-color: var(--accent); color: var(--text-primary); }
+
+.menu__panel {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-2));
+  z-index: 20;
+  width: 17rem;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lift);
+  text-align: start;
+}
+
+/*
+ * A SETTING IS A ROW: what it is on the left, what it is set to on the right.
+ *
+ * It was a shouty uppercase heading with a widget underneath, twice, which spent two lines
+ * and a lot of air on a choice you make once. The label leads because it is quieter, not
+ * because it is louder.
+ */
+.setting {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2);
+}
+
+.setting__label {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/*
+ * A TRACK AND A THUMB, which is what a two-state choice looks like everywhere else.
+ *
+ * The old one ringed the active segment in the accent TWICE — a border and an inset
+ * shadow on the same edge — so a setting you touch once in a session glowed harder than
+ * anything else on the screen.
+ *
+ * **THE ACTIVE STATE IS A LIGHTNESS AND A WEIGHT, NEVER A HUE.** A raised thumb on a sunken
+ * track, in primary text at semibold. That is exactly the signal that survives a projector
+ * washing the accent out to grey, which is the same reason severity always carries its word.
+ */
+.switch {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.switch button {
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.switch button:hover { color: var(--text-primary); }
+
+.switch button[aria-checked="true"] {
+  /* Its own token, because the pair it sits between differs per theme. At --surface-raised
+     it was the same colour as the panel and read as a hole cut in the track; at
+     --surface-hover it worked in the dark and vanished in the light. */
+  background: var(--switch-thumb);
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-sm);
+}
+
+.menu__rule {
+  height: 1px;
+  margin: var(--space-2) var(--space-1);
+  border: 0;
+  background: var(--border-subtle);
+}
+
+/*
+ * AN ACTION, NOT A SETTING, so it is a menu row rather than a third widget of the same
+ * shape as the two above it. It opens something; it does not hold a value.
+ */
+.menu__item {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: start;
+  cursor: pointer;
+}
+.menu__item:hover { background: var(--surface-hover); }
+
+.menu__glyph { color: var(--text-tertiary); font-size: var(--text-base); line-height: 1; }
+.menu__go { color: var(--text-tertiary); }
+
+.iconbtn {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 1;
+  cursor: pointer;
+}
+.iconbtn:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+/*
+ * THE CRUMBS ARE HOW YOU GOT HERE. THE TITLE IS WHERE YOU ARE.
+ *
+ * Neither says anything the screen below is already saying. The estate's title was "48
+ * campuses under contract · 2 onboarded", which is a count of the markers drawn directly
+ * beneath it and a restatement of the tally beside it — the standing scope line under
+ * another name. The section's title repeated its own last crumb and then the device counts
+ * the panel row below it was already carrying.
+ *
+ * At the estate there are no ancestors, so there are no crumbs and the title is the place.
+ */
+.band__where { display: grid; gap: 2px; min-width: 0; }
+
+.band__crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+.band__crumbs a { color: var(--text-secondary); text-decoration: none; }
+.band__crumbs a:hover { color: var(--accent); }
+
+.band__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * AN INSTRUMENT CLUSTER, NOT A ROW OF LABELS.
+ *
+ * The first cut let each cell size itself, so "1 / Critical" and "18 / Not reporting" set
+ * their own widths and the four of them read as a ragged list. Four cells of ONE width,
+ * centred and divided, is what makes it read as a gauge you can learn the position of —
+ * the third figure is always Warning, wherever your eye lands.
+ *
+ * The label block reserves two lines whether it needs them or not, so every figure sits on
+ * one line and the dividers run the full height. That is what "even" costs: a little air
+ * under the short labels, and nothing moving when a count goes from 9 to 10.
+ */
+.tally {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 6.75rem;
+  align-items: start;
+}
+
+.tally__item {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  padding-block: var(--space-1);
+  border-inline-start: 1px solid var(--chrome-line);
+}
+.tally__item:first-child { border-inline-start: 0; }
+
+.tally__n {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-semibold);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.tally__item[data-kind="critical"] .tally__n { color: var(--status-alarm); }
+.tally__item[data-kind="stale"] .tally__n { color: var(--status-stale); }
+.tally__item[data-kind="warning"] .tally__n { color: var(--status-warn); }
+.tally__item[data-kind="work"] .tally__n { color: var(--accent); }
+
+.tally__w {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  text-align: center;
+  line-height: var(--leading-tight);
+  /* Two lines, reserved. "Not reporting" wraps; "Warning" does not; both cells are the
+     same height and every figure above them stays on one line. */
+  min-height: 2.1em;
+}
+
+.band__clear {
+  font-size: var(--text-sm);
+  color: var(--status-ok);
+  font-weight: var(--weight-medium);
+}
+
+/* ------------------------------------------------------------------ the stage */
+
+.stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--map-sea);
+}
+
+.stage svg { display: block; width: 100%; height: 100%; }
+
+/*
+ * A5 — THE SCENE IS FULL-BLEED AND THE PANEL FLOATS OVER IT.
+ *
+ * Today the twin and the panel are two columns of equal weight, and the scene —
+ * the thing that actually wins the pitch — gets about half the screen. Here the
+ * scene is the whole content area and the panel is a glass column over it, which
+ * can be collapsed to nothing when the presenter wants the estate alone.
+ *
+ * OPEN QUESTION, and the main one I want an answer to: this costs the panel a
+ * hard edge and makes long lists sit on a busy ground. Board 02 shows the same
+ * layout with the panel DOCKED instead, for comparison.
+ */
+.overlay {
+  position: absolute;
+  inset-block: var(--space-3);
+  inset-inline-end: var(--space-3);
+  width: 25rem;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-lift);
+  overflow: hidden;
+}
+
+.overlay--docked {
+  position: static;
+  inset: auto;
+  width: auto;
+  border: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  border-radius: 0;
+  background: var(--surface-page);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.overlay__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.overlay__title {
+  margin: 0;
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.overlay__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+/*
+ * THE COLLAPSE LIVES ON THE PANEL, NOT IN THE SCENE BAR.
+ *
+ * It was a "Hide panel" button sitting among the scene's own controls, which is why nobody
+ * could tell what it was for: a control that acts on one region should be attached to that
+ * region. On the panel header it needs no label at all.
+ */
+.overlay__collapse {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--text-2xs);
+  cursor: pointer;
+}
+.overlay__collapse:hover { color: var(--text-primary); border-color: var(--border-interactive); }
+
+.overlay__body { overflow: auto; padding-block: var(--space-1); }
+
+/*
+ * A6 — HAIRLINES, NOT BOXES.
+ *
+ * Every list in the product today is a stack of bordered cards, which reads as a
+ * form. A row with a separator and a hover fill reads as an operations list, and
+ * it lets twice as many rows fit before the reader has to scroll.
+ */
+.rows { display: grid; }
+
+.row {
+  display: grid;
+  grid-template-columns: 3px 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border-subtle);
+  cursor: pointer;
+  background: transparent;
+  border-inline: 0;
+  border-block-start: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  width: 100%;
+}
+.row:last-child { border-block-end: 0; }
+.row:hover { background: var(--surface-hover); }
+.row[aria-selected="true"] { background: var(--accent-bg); }
+
+.row__spine { align-self: stretch; border-radius: 9999px; background: var(--status-idle); }
+.row[data-status="CRITICAL"] .row__spine { background: var(--status-alarm); }
+.row[data-status="WARNING"] .row__spine { background: var(--status-warn); }
+.row[data-status="STALE"] .row__spine { background: var(--status-stale); }
+.row[data-status="NORMAL"] .row__spine { background: var(--status-ok); }
+
+.row__main { display: grid; gap: 2px; min-width: 0; }
+
+.row__name {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row__sub { font-size: var(--text-2xs); color: var(--text-tertiary); }
+
+.row__end { display: grid; justify-items: end; gap: 2px; }
+
+/*
+ * A7 — THE SEVERITY WORD EARNS ITS SIZE.
+ *
+ * DoD 5 says the word is always beside the colour. Today it is 12px regular and
+ * easy to miss; here it is the uppercase label step at semibold, which is what
+ * makes it readable when the projector flattens the tint to grey.
+ */
+.word {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--status-idle);
+}
+.row[data-status="CRITICAL"] .word, .word[data-status="CRITICAL"] { color: var(--status-alarm); }
+.row[data-status="WARNING"] .word, .word[data-status="WARNING"] { color: var(--status-warn); }
+.row[data-status="STALE"] .word, .word[data-status="STALE"] { color: var(--status-stale); }
+.row[data-status="NORMAL"] .word, .word[data-status="NORMAL"] { color: var(--status-ok); }
+
+.row__detail {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+/* A8 — the inspect control, unchanged in behaviour, quieter in weight. */
+.inspect {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-style: italic;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.inspect:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ------------------------------------------------- the scene's own controls */
+/*
+ * A9 — THE META-CONTROLS ARE GROUPED AND SIT ON THE SCENE'S FLOOR.
+ *
+ * Reset view, Sources and the disclosure chip are all statements ABOUT the
+ * screen rather than parts of it, so they share a strip. The disclosure is still
+ * visible without interaction — rule 1 — and is still in every screenshot; it has
+ * simply stopped sitting in the middle of the top edge where the eye starts.
+ *
+ * OPEN QUESTION: is the bottom-left strip too quiet for the disclosure? Board 01
+ * shows it there; say the word and it goes back to the band.
+ */
+.scenebar {
+  position: absolute;
+  inset-block-end: var(--space-3);
+  inset-inline-start: var(--space-3);
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 28rem);
+}
+
+.chip {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  padding: var(--space-1) var(--space-3);
+  border-radius: 9999px;
+  border: 1px solid var(--sim-border);
+  background: var(--sim-bg);
+  color: var(--sim-fg);
+  cursor: pointer;
+}
+
+.ghost {
+  font: inherit;
+  font-size: var(--text-2xs);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-bg);
+  backdrop-filter: blur(10px);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ghost:hover { color: var(--text-primary); border-color: var(--border-interactive); }
+
+/* ----------------------------------------------------------- pins and blocks */
+
+.pin { cursor: pointer; }
+.pin__plate {
+  fill: var(--glass-bg);
+  stroke: var(--glass-border);
+}
+.pin__name {
+  fill: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+}
+.pin__word {
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.pin__word[data-status="CRITICAL"] { fill: var(--status-alarm); }
+.pin__word[data-status="WARNING"] { fill: var(--status-warn); }
+.pin__word[data-status="NORMAL"] { fill: var(--status-ok); }
+.pin__word[data-status="STALE"] { fill: var(--status-stale); }
+
+.dot--catalogue { fill: var(--status-idle); opacity: 0.35; }
+
+/* ------------------------------------------------------------ the detail card */
+
+.detail {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+/* The card is a grid and owns its own rhythm; a paragraph must not add to it. */
+.detail p, .detail dl, .overlay p, .work__body p, .round p { margin: 0; }
+
+.detail__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+
+.detail__title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.detail__glyph { font-size: var(--text-lg); color: var(--text-tertiary); }
+
+.detail__where { font-size: var(--text-2xs); color: var(--text-tertiary); }
+
+/*
+ * A10 — ONE HERO READING PER CARD.
+ *
+ * The reading is the reason the card was opened. It gets the display step and the
+ * severity word directly under it; everything else is supporting matter at the
+ * label step. Today all of it is 11-14px and the eye has nowhere to land.
+ */
+.reading {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xl);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.reading small { font-size: var(--text-sm); color: var(--text-tertiary); font-weight: var(--weight-regular); }
+
+.reading[data-absent="true"] {
+  font-size: var(--text-base);
+  font-style: italic;
+  color: var(--status-stale);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-2xs);
+}
+.facts dt { color: var(--text-tertiary); }
+.facts dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-block-start: var(--space-2);
+}
+
+/* A11 — the trend keeps its depth sentence, and draws a gap as a gap. */
+.spark { display: block; width: 100%; height: 64px; }
+.spark path { fill: none; stroke: var(--accent); stroke-width: 2; }
+.spark .grid { stroke: var(--border-subtle); stroke-width: 1; }
+
+.note { font-size: var(--text-2xs); color: var(--text-tertiary); line-height: var(--leading-snug); margin: 0; }
+
+.log { display: grid; gap: 2px; }
+.log__item {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr auto;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 2px solid var(--border-strong);
+  background: var(--surface-sunken);
+  font-size: var(--text-2xs);
+}
+.log__item[data-ledger="alarm"] { border-inline-start-color: var(--status-alarm); }
+.log__item[data-ledger="work"] { border-inline-start-color: var(--accent); }
+.log__ledger { color: var(--text-tertiary); text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.log__status { font-family: var(--font-mono); color: var(--text-secondary); }
+
+details.integration {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border-subtle);
+  font-size: var(--text-2xs);
+}
+details.integration summary {
+  cursor: pointer;
+  color: var(--text-tertiary);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+details.integration p {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ----------------------------------------------------------------- work areas */
+
+.work {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 0;
+  background: var(--surface-page);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-5);
+  background: var(--chrome);
+  border-block-end: 1px solid var(--chrome-line);
+}
+
+/*
+ * A12 — PANEL TABS BECOME AN UNDERLINE SET, not filled chips.
+ * They are a level below the dock and should not compete with it.
+ */
+.tab {
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-3) var(--space-3);
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.tab:hover { color: var(--text-primary); }
+.tab[aria-selected="true"] {
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  border-block-end-color: var(--accent);
+}
+
+.work__body { overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
+
+.sect { display: grid; gap: var(--space-3); }
+.sect__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.sect__head h3 {
+  margin: 0;
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.sect__note { margin: 0; font-size: var(--text-2xs); color: var(--text-tertiary); max-width: 80ch; }
+
+/* --------------------------------------------------------------------- trades */
+
+.trade { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-2xs); color: var(--text-secondary); white-space: nowrap; }
+.trade i { width: 0.6rem; height: 0.6rem; border-radius: var(--radius-sm); background: var(--trade-general); }
+.trade[data-trade="electrical"] i { background: var(--trade-electrical); }
+.trade[data-trade="plumbing"] i { background: var(--trade-plumbing); }
+.trade[data-trade="cleaning"] i { background: var(--trade-cleaning); }
+.trade[data-trade="mechanical"] i { background: var(--trade-mechanical); }
+
+/* ------------------------------------------------------------------ crew */
+
+.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-2); }
+
+.crew__item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+/*
+ * A13 — THE MONOGRAM IS A DISC OF THE TRADE COLOUR. Never a photograph and never
+ * a generated face: every person on this roster is invented and the screen is
+ * shown to a contractor who employs real ones.
+ */
+.mono {
+  width: 2.25rem;
+  height: 2.25rem;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--trade-general);
+  color: var(--trade-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+}
+.crew__item[data-trade="electrical"] .mono { background: var(--trade-electrical); }
+.crew__item[data-trade="plumbing"] .mono { background: var(--trade-plumbing); }
+.crew__item[data-trade="cleaning"] .mono { background: var(--trade-cleaning); }
+.crew__item[data-trade="mechanical"] .mono { background: var(--trade-mechanical); }
+
+.crew__who { display: grid; gap: 2px; min-width: 0; }
+.crew__name { font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.crew__meta { font-size: var(--text-2xs); color: var(--text-tertiary); }
+
+/* A14 — capacity is a bar AND the figure in words. Never the bar alone. */
+.cap { display: grid; gap: 2px; margin-block-start: var(--space-1); }
+.cap__track { height: 0.35rem; border-radius: 9999px; background: var(--surface-sunken); border: 1px solid var(--border-subtle); overflow: hidden; }
+.cap__fill { height: 100%; background: var(--accent); }
+.cap__fill[data-over="true"] { background: var(--status-warn); }
+.cap__words { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--text-secondary); }
+
+/* ------------------------------------------------------------------- rounds */
+
+.rounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-3); }
+.round {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-block-start: 3px solid var(--trade-general);
+  background: var(--surface-card);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.round[data-trade="electrical"] { border-block-start-color: var(--trade-electrical); }
+.round[data-trade="plumbing"] { border-block-start-color: var(--trade-plumbing); }
+.round[data-trade="cleaning"] { border-block-start-color: var(--trade-cleaning); }
+.round[data-trade="mechanical"] { border-block-start-color: var(--trade-mechanical); }
+.round__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.round__count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--text-secondary); }
+.round ol { margin: 0; padding-inline-start: var(--space-4); font-size: var(--text-2xs); display: grid; gap: 2px; }
+.round__parts { margin: 0; font-size: var(--text-2xs); color: var(--text-tertiary); line-height: var(--leading-snug); }
+
+/* ---------------------------------------------------------------- proposal */
+
+.propose {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-bg);
+}
+.propose__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.propose__head h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.propose__list { display: grid; gap: var(--space-1); }
+.propose__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-card);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-2xs);
+}
+.propose__item[data-assignable="false"] { border-inline-start: 2px solid var(--status-warn); }
+.propose__who { font-family: var(--font-mono); color: var(--text-secondary); }
+.propose__reason { grid-column: 1 / -1; color: var(--text-tertiary); }
+.propose__actions { display: flex; gap: var(--space-2); }
+
+/* --------------------------------------------------------------- calendar */
+
+.cal { display: grid; gap: var(--space-2); }
+.cal__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.cal__title { margin: 0; font-size: var(--text-base); font-weight: var(--weight-semibold); }
+.cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.cal__wd { padding: var(--space-1) var(--space-2); background: var(--surface-sunken); font-size: var(--text-2xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--text-tertiary); }
+.cal__day { min-height: 5rem; padding: var(--space-1); background: var(--surface-card); display: grid; align-content: start; gap: 2px; }
+.cal__day[data-pad="true"] { background: var(--surface-sunken); }
+.cal__day[data-today="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal__n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--text-tertiary); }
+.cal__day[data-today="true"] .cal__n { color: var(--accent); font-weight: var(--weight-semibold); }
+.visit {
+  border-inline-start: 3px solid var(--trade-general);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  padding: 2px var(--space-1);
+  font-size: var(--text-2xs);
+  display: grid;
+  gap: 1px;
+}
+.visit[data-trade="electrical"] { border-inline-start-color: var(--trade-electrical); }
+.visit[data-trade="plumbing"] { border-inline-start-color: var(--trade-plumbing); }
+.visit[data-trade="cleaning"] { border-inline-start-color: var(--trade-cleaning); }
+.visit[data-trade="mechanical"] { border-inline-start-color: var(--trade-mechanical); }
+.visit b { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit span { color: var(--text-tertiary); }
+
+/* ---------------------------------------------------------------- devices */
+
+.typehead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-sunken);
+  border-block-end: 1px solid var(--border-subtle);
+}
+.typehead[data-empty="true"] { opacity: 0.5; }
+.typehead__g { font-size: var(--text-xl); line-height: 1; color: var(--text-tertiary); }
+.typehead h4 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.typehead p { margin: 0; font-size: var(--text-2xs); color: var(--text-tertiary); }
+.typehead__n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--text-secondary); white-space: nowrap; }
+
+table.grid { width: 100%; border-collapse: collapse; font-size: var(--text-2xs); }
+table.grid th {
+  text-align: start;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  font-weight: var(--weight-medium);
+  border-block-end: 1px solid var(--border-subtle);
+}
+table.grid td { padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--border-subtle); }
+table.grid tr:hover td { background: var(--surface-hover); }
+table.grid td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.link { background: none; border: 0; padding: 0; font: inherit; font-size: var(--text-2xs); color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.link + .link { margin-inline-start: var(--space-3); }
+
+/* ---------------------------------------------------------------- analysis */
+
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
+.figure { display: grid; gap: var(--space-1); padding: var(--space-4); background: var(--surface-card); border-radius: var(--radius-md); }
+.figure__l { font-size: var(--text-2xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--text-tertiary); }
+.figure__v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-2xl); line-height: 1; letter-spacing: -0.02em; }
+.figure__q { font-size: var(--text-2xs); color: var(--text-tertiary); line-height: var(--leading-snug); }
+
+.bars { display: grid; gap: var(--space-1); }
+.bar { display: grid; grid-template-columns: 11rem 1fr 4rem; gap: var(--space-2); align-items: center; font-size: var(--text-2xs); }
+.bar__l { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar__t { height: 0.9rem; background: var(--surface-sunken); border-radius: var(--radius-sm); overflow: hidden; }
+.bar__f { height: 100%; background: var(--avoidable); }
+.bar__v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: end; }
+
+/* ------------------------------------------------------------- annotations */
+
+.anno {
+  position: absolute;
+  /* Above the floating panel and above an opened menu: a marker underneath the thing it
+     marks is worse than no marker. */
+  z-index: 30;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 var(--space-1);
+  display: none;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--focus-ring);
+  color: #0b0f16;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--surface-page);
+  cursor: help;
+}
+body[data-anno="on"] .anno { display: grid; }
+
+.key {
+  margin-block-start: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+.key div { display: grid; grid-template-columns: 2.25rem 1fr; gap: var(--space-2); }
+.key b { color: var(--focus-ring); font-family: var(--font-mono); }
+
+/* ------------------------------------------------------------ side by side */
+
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: var(--space-4); }
+.compare > div { display: grid; gap: var(--space-2); align-content: start; }
+.compare h4 { margin: 0; font-size: var(--text-2xs); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--text-tertiary); }
+.compare .frame { box-shadow: var(--shadow-md); }
+
+.verdict {
+  margin: 0;
+  padding: var(--space-3);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface-card);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: var(--leading-snug);
+}
+.verdict b { color: var(--text-primary); }
+
+.ask {
+  border: 1px solid var(--focus-ring);
+  border-radius: var(--radius-md);
+  background: var(--status-warn-bg);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  line-height: var(--leading-snug);
+}
+.ask b { color: var(--focus-ring); }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; height: auto; }
+  .dock { grid-template-rows: auto; }
+  .overlay { position: static; width: auto; inset: auto; }
+  .scenebar { position: static; max-width: none; margin: var(--space-3); }
+}
+</style>
+</head>
+<body data-anno="on">
+<div class="page">
+
+<header class="masthead">
+  <h1>Watch floor — a design proposal for the operator surface</h1>
+  <p>
+    WI-037 / ENG-020. <strong>Nothing on this page is a reading.</strong> Every figure is
+    hand-placed and chosen to put the layout under a realistic load, and the scenes are SVG
+    stand-ins for the real three.js estate and twin — they show the composition, not the
+    render. School names, clusters and crests are the real public ones; caretakers are the
+    invented roster.
+  </p>
+  <p>
+    This is <strong>one direction, not a menu</strong>. Where a decision is genuinely open I
+    have built both sides and said which I would pick. The numbered markers are so you can
+    say <em>“A4 no, A7 yes”</em> instead of describing where on the screen you mean.
+  </p>
+  <p>
+    <strong>Revision 2.</strong> The data source, the control board and the theme moved out of
+    the dock and into the band, and the theme is now an icon. The tally became four even
+    cells. <em>Sources</em> became <em>Credits</em>, and <em>Hide panel</em> became a chevron
+    on the panel it hides — board 09 says what both of them were for.
+  </p>
+  <p>
+    <strong>Revision 5.</strong> The settings menu was three widgets in three boxes, and the
+    active segment carried an accent border <em>and</em> an inset accent shadow — two rings
+    on one edge, which is why it glowed. It is two rows now: what the setting is on the left,
+    what it is set to on the right, with a track and a thumb. The active state is a lightness
+    and a weight rather than a hue, so it still survives a projector washing the accent out.
+    <em>Control board</em> is an action rather than a setting, so it is a menu row below a
+    rule instead of a third widget of the same shape.
+  </p>
+  <p>
+    <strong>Revision 4.</strong> Demo/Live, the control board and the theme have collapsed
+    into one burger, shown open on board 01 so you can see what is in it. They are settings
+    rather than instruments — chosen in the first minute, then left alone. It also removes
+    the last duplicate on the screen: the source was stated twice, as a highlighted segment in
+    the band and as a sentence in the chip. <strong>The chip is now the only statement of the
+    data source</strong>, which is the right one to keep, and board 09 notes what that costs.
+  </p>
+  <p>
+    <strong>Revision 3.</strong> <em>“48 campuses under contract · 2 onboarded” is gone.</em>
+    It counted the markers drawn directly beneath it and restated the tally beside it — the
+    standing scope line under another name. Taking it out showed the same fault on the other
+    two bands, so those went too: the section band was repeating its own last crumb and then
+    the device counts the panel below it already carried, and the operations band was a
+    sentence rather than a place. One rule now: <strong>the crumbs are how you got here, the
+    title is where you are</strong>, and neither says anything the screen below is already
+    saying.
+  </p>
+  <div class="controls">
+    <button class="btn" id="theme" aria-pressed="false">Light theme</button>
+    <button class="btn" id="anno" aria-pressed="true">Hide markers</button>
+  </div>
+  <nav class="toc">
+    <a href="#b01">01 Estate</a>
+    <a href="#b02">02 Floating vs docked</a>
+    <a href="#b03">03 School and section</a>
+    <a href="#b04">04 Room and device detail</a>
+    <a href="#b05">05 Dispatch</a>
+    <a href="#b06">06 Calendar</a>
+    <a href="#b07">07 Devices</a>
+    <a href="#b08">08 Analysis</a>
+    <a href="#b09">09 What I need decided</a>
+  </nav>
+</header>
+
+<!-- ==================================================================== 01 -->
+<section class="board" id="b01">
+  <div class="board__head">
+    <p class="board__num">BOARD 01</p>
+    <h2>The estate</h2>
+    <p class="board__why">
+      Three moves. <em>The scene goes full-bleed</em>, because it is the thing that wins the
+      pitch and it currently gets half the screen. <em>The estate's condition becomes the
+      largest thing on the page</em> — four even cells at 44px, each with its severity word.
+      <em>The panel becomes a glass column over the scene</em>, collapsed by the chevron in
+      its own header.
+      <br><br>
+      The band carries a place and a condition, and nothing else. The three settings — data
+      source, control board, theme — are behind the burger, shown open here so you can see
+      what is in it; they are chosen in the first minute and then left alone. The dock is left
+      with one job, <em>where am I</em>, and got wider, because with its foot gone there was
+      no reason to squeeze a label against its own badge.
+      <br><br>
+      That leaves the disclosure chip, bottom left, as the only statement of the data source
+      on screen. It is the right one to keep: it is a sentence rather than a highlighted
+      segment, and it is the one that survives a screenshot.
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="anno" style="inset-block-start:206px; inset-inline-start:158px;" title="A1 — the dock now has one job: where am I. Identity and the four areas, nothing else.">A1</div>
+    <div class="anno" style="inset-block-start:110px; inset-inline-start:158px;" title="A2 — active area is a filled block with an inset bar, not a tinted outline">A2</div>
+    <div class="anno" style="inset-block-start:154px; inset-inline-start:158px;" title="A3 — a badge is a count; a zero is never badged">A3</div>
+    <div class="anno" style="inset-block-start:86px; inset-inline-end:322px;" title="A4 — the tally: four even cells, divided, every figure with its word and none of them moving when a count gains a digit">A4</div>
+    <div class="anno" style="inset-block-start:22px; inset-inline-end:56px;" title="A18 — one burger for the three settings you choose once: data source, control board, theme">A18</div>
+    <div class="anno" style="inset-block-start:128px; inset-inline-end:446px;" title="A19 — the chevron collapses the panel; it lives on the panel because that is what it acts on">A19</div>
+    <div class="anno" style="inset-block-start:200px; inset-inline-end:446px;" title="A5 — the scene is full-bleed; the panel floats over it and can collapse">A5</div>
+    <div class="anno" style="inset-block-start:270px; inset-inline-end:446px;" title="A6 — hairline rows, not bordered cards: twice the density, reads as an operations list">A6</div>
+    <div class="anno" style="inset-block-start:302px; inset-inline-start:428px;" title="A7 — the severity word at the label step, semibold: readable when the projector flattens the tint">A7</div>
+    <div class="anno" style="inset-block-end:62px; inset-inline-start:158px;" title="A9 — Reset view, Sources and the disclosure chip grouped on the floor of the scene">A9</div>
+
+    <div class="app">
+      <!-- the dock -->
+      <nav class="dock" aria-label="Working areas">
+        <p class="dock__brand">STYL</p>
+        <div class="dock__areas">
+          <button class="area" aria-current="page"><span class="area__glyph">◎</span><span>Estate twin</span><span class="area__badge">3</span></button>
+          <button class="area"><span class="area__glyph">◈</span><span>Operations</span><span class="area__badge" data-kind="work">18</span></button>
+          <button class="area"><span class="area__glyph">▤</span><span>Devices</span><span></span></button>
+          <button class="area"><span class="area__glyph">▥</span><span>Analysis</span><span></span></button>
+        </div>
+      </nav>
+
+      <!-- the content -->
+      <div class="content">
+        <div class="band">
+          <div class="band__where">
+            <h2 class="band__title">South Zone</h2>
+          </div>
+          <div class="tally">
+            <div class="tally__item" data-kind="critical"><span class="tally__n">1</span><span class="tally__w">Critical</span></div>
+            <div class="tally__item" data-kind="stale"><span class="tally__n">2</span><span class="tally__w">Not reporting</span></div>
+            <div class="tally__item" data-kind="warning"><span class="tally__n">3</span><span class="tally__w">Warning</span></div>
+            <div class="tally__item" data-kind="work"><span class="tally__n">18</span><span class="tally__w">Work open</span></div>
+          </div>
+          <div class="band__session">
+            <details class="menu" open>
+              <summary aria-label="Session settings" title="Data source, control board and theme">&#9776;</summary>
+              <div class="menu__panel">
+                <div class="setting">
+                  <span class="setting__label">Data source</span>
+                  <div class="switch" role="radiogroup" aria-label="Data source">
+                    <button role="radio" aria-checked="true">Demo</button>
+                    <button role="radio" aria-checked="false">Live</button>
+                  </div>
+                </div>
+                <div class="setting">
+                  <span class="setting__label">Theme</span>
+                  <div class="switch" role="radiogroup" aria-label="Theme">
+                    <button role="radio" aria-checked="true" class="js-theme">Dark</button>
+                    <button role="radio" aria-checked="false" class="js-theme">Light</button>
+                  </div>
+                </div>
+                <hr class="menu__rule">
+                <button class="menu__item">
+                  <span class="menu__glyph" aria-hidden="true">&#9654;</span>
+                  <span>Control board</span>
+                  <span class="menu__go" aria-hidden="true">&rsaquo;</span>
+                </button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="stage">
+          <svg viewBox="0 0 1100 620" preserveAspectRatio="xMidYMid slice" aria-label="Stand-in for the three.js estate scene">
+            <!-- the island, stylised: this stands in for the extruded planning areas -->
+            <g>
+              <path d="M120 400 L200 300 L340 262 L470 250 L620 258 L760 244 L900 268 L980 330 L960 410 L840 452 L700 470 L540 474 L380 462 L230 448 Z"
+                    fill="var(--map-land)" stroke="var(--border-subtle)" stroke-width="1.5"/>
+              <path d="M300 372 L420 336 L560 330 L660 344 L690 396 L600 424 L460 430 L340 414 Z"
+                    fill="var(--map-estate)" stroke="var(--border-strong)" stroke-width="1"/>
+            </g>
+
+            <!-- the catalogue: 46 schools, no telemetry, no severity -->
+            <g class="dots">
+              <circle class="dot--catalogue" cx="250" cy="392" r="4"/><circle class="dot--catalogue" cx="292" cy="356" r="4"/>
+              <circle class="dot--catalogue" cx="330" cy="404" r="4"/><circle class="dot--catalogue" cx="372" cy="342" r="4"/>
+              <circle class="dot--catalogue" cx="412" cy="398" r="4"/><circle class="dot--catalogue" cx="452" cy="352" r="4"/>
+              <circle class="dot--catalogue" cx="498" cy="410" r="4"/><circle class="dot--catalogue" cx="540" cy="346" r="4"/>
+              <circle class="dot--catalogue" cx="584" cy="402" r="4"/><circle class="dot--catalogue" cx="628" cy="358" r="4"/>
+              <circle class="dot--catalogue" cx="668" cy="412" r="4"/><circle class="dot--catalogue" cx="708" cy="352" r="4"/>
+              <circle class="dot--catalogue" cx="746" cy="398" r="4"/><circle class="dot--catalogue" cx="786" cy="342" r="4"/>
+              <circle class="dot--catalogue" cx="826" cy="392" r="4"/><circle class="dot--catalogue" cx="866" cy="350" r="4"/>
+              <circle class="dot--catalogue" cx="214" cy="356" r="4"/><circle class="dot--catalogue" cx="266" cy="424" r="4"/>
+              <circle class="dot--catalogue" cx="356" cy="436" r="4"/><circle class="dot--catalogue" cx="436" cy="438" r="4"/>
+              <circle class="dot--catalogue" cx="520" cy="442" r="4"/><circle class="dot--catalogue" cx="606" cy="440" r="4"/>
+              <circle class="dot--catalogue" cx="690" cy="444" r="4"/><circle class="dot--catalogue" cx="772" cy="436" r="4"/>
+              <circle class="dot--catalogue" cx="852" cy="428" r="4"/><circle class="dot--catalogue" cx="906" cy="382" r="4"/>
+              <circle class="dot--catalogue" cx="318" cy="316" r="4"/><circle class="dot--catalogue" cx="398" cy="300" r="4"/>
+              <circle class="dot--catalogue" cx="482" cy="296" r="4"/><circle class="dot--catalogue" cx="566" cy="298" r="4"/>
+              <circle class="dot--catalogue" cx="650" cy="302" r="4"/><circle class="dot--catalogue" cx="734" cy="300" r="4"/>
+              <circle class="dot--catalogue" cx="812" cy="308" r="4"/><circle class="dot--catalogue" cx="880" cy="322" r="4"/>
+            </g>
+
+            <!-- the two onboarded schools, lifted, under their own crests -->
+            <g class="pin">
+              <line x1="372" y1="392" x2="372" y2="196" stroke="var(--border-interactive)" stroke-width="2" opacity="0.7"/>
+              <circle cx="372" cy="392" r="9" fill="var(--status-alarm)" opacity="0.35"/>
+              <circle cx="372" cy="176" r="19" fill="var(--crest-plate)" stroke="var(--status-alarm)" stroke-width="3"/>
+              <image href="../src/assets/crests/gan-eng-seng-school.png" x="357" y="161" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>
+              <rect class="pin__plate" x="264" y="202" width="216" height="38" rx="6"/>
+              <text class="pin__name" x="274" y="218">Gan Eng Seng School</text>
+              <text class="pin__word" data-status="CRITICAL" x="274" y="232">CRITICAL · 1 critical · 2 not reporting</text>
+            </g>
+
+            <g class="pin">
+              <line x1="584" y1="382" x2="584" y2="252" stroke="var(--border-interactive)" stroke-width="2" opacity="0.7"/>
+              <circle cx="584" cy="382" r="9" fill="var(--status-warn)" opacity="0.35"/>
+              <circle cx="584" cy="232" r="19" fill="var(--crest-plate)" stroke="var(--status-warn)" stroke-width="3"/>
+              <image href="../src/assets/crests/gan-eng-seng-primary.png" x="569" y="217" width="30" height="30" preserveAspectRatio="xMidYMid meet"/>
+              <rect class="pin__plate" x="506" y="258" width="234" height="38" rx="6"/>
+              <text class="pin__name" x="516" y="274">Gan Eng Seng Primary School</text>
+              <text class="pin__word" data-status="WARNING" x="516" y="288">WARNING · 3 warning</text>
+            </g>
+          </svg>
+
+          <!-- the floating panel -->
+          <aside class="overlay">
+            <header class="overlay__head">
+              <h3 class="overlay__title">Needs attention</h3>
+              <span class="overlay__count">2 onboarded · 46 not instrumented</span>
+              <button class="overlay__collapse" aria-label="Collapse the panel and show the estate alone" title="Collapse the panel and show the estate alone">&rsaquo;</button>
+            </header>
+            <div class="overlay__body">
+              <div class="rows">
+                <button class="row" data-status="CRITICAL" aria-selected="true">
+                  <span class="row__spine"></span>
+                  <span class="row__main">
+                    <span class="row__name">Gan Eng Seng School</span>
+                    <span class="row__sub">Cluster S4 · 235 devices</span>
+                  </span>
+                  <span class="row__end">
+                    <span class="word">Critical</span>
+                    <span class="row__detail">1 crit · 2 stale</span>
+                  </span>
+                </button>
+                <button class="row" data-status="WARNING">
+                  <span class="row__spine"></span>
+                  <span class="row__main">
+                    <span class="row__name">Gan Eng Seng Primary School</span>
+                    <span class="row__sub">Cluster S4 · 254 devices</span>
+                  </span>
+                  <span class="row__end">
+                    <span class="word">Warning</span>
+                    <span class="row__detail">3 warning</span>
+                  </span>
+                </button>
+              </div>
+
+              <header class="overlay__head" style="border-block-start:1px solid var(--border-subtle)">
+                <h3 class="overlay__title">Under contract, not instrumented</h3>
+                <span class="overlay__count">46</span>
+              </header>
+              <div class="rows">
+                <button class="row">
+                  <span class="row__spine"></span>
+                  <span class="row__main">
+                    <span class="row__name">Radin Mas Primary School</span>
+                    <span class="row__sub">Cluster S4 · packaged, ready to onboard</span>
+                  </span>
+                  <span class="row__end"><span class="word">Staged</span><span class="row__detail">1 click</span></span>
+                </button>
+                <button class="row">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Bukit Merah Secondary School</span><span class="row__sub">Cluster S4</span></span>
+                  <span class="row__end"><span class="word">Not instrumented</span><span class="row__detail">no device</span></span>
+                </button>
+                <button class="row">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Queenstown Primary School</span><span class="row__sub">Cluster S4</span></span>
+                  <span class="row__end"><span class="word">Not instrumented</span><span class="row__detail">no device</span></span>
+                </button>
+                <button class="row">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">New Town Primary School</span><span class="row__sub">Cluster S4</span></span>
+                  <span class="row__end"><span class="word">Not instrumented</span><span class="row__detail">no device</span></span>
+                </button>
+                <button class="row">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Crescent Girls' School</span><span class="row__sub">Cluster S4</span></span>
+                  <span class="row__end"><span class="word">Not instrumented</span><span class="row__detail">no device</span></span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div class="scenebar">
+            <button class="chip">Generated in this browser — no sensor is installed. ▾</button>
+            <button class="ghost">Credits</button>
+            <button class="ghost">Reset view</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="key">
+    <div><b>A1</b><span>The dock now has one job: <em>where am I</em>. The session controls moved to the band, so identity and the four areas are all that is left — and the rail got wider, because there was no longer a reason to squeeze a label against its own badge.</span></div>
+    <div><b>A2</b><span>Active area is a filled block with an inset accent bar. The bar and the weight survive a projector that flattens the tint.</span></div>
+    <div><b>A3</b><span>Badges are counts, and a zero is still never badged.</span></div>
+    <div><b>A4</b><span>The tally: four cells of one width, centred and divided, with two lines reserved under every figure. Learn the positions once — the third is always Warning — and nothing shifts when a count goes from 9 to 10.</span></div>
+    <div><b>A5</b><span>Full-bleed scene, panel floating over it, collapsible. Board 02 compares this with the docked alternative.</span></div>
+    <div><b>A6</b><span>Hairline rows instead of bordered cards. Roughly twice the rows before a scroll, and it reads as an operations list rather than a form.</span></div>
+    <div><b>A7</b><span>The severity word at the label step, semibold and letterspaced.</span></div>
+    <div><b>A9</b><span>Scene controls grouped on the floor: the disclosure chip, Credits and Reset view. Three statements <em>about</em> the screen rather than parts of it.</span></div>
+    <div><b>A18</b><span>One burger for the three things you set once and then leave alone. Two settings as label-and-choice rows, and the control board as a menu item below a rule — it opens something, it does not hold a value. It also removes the last duplicate: the source was being stated twice, as a highlighted segment up here and as a sentence in the chip below. The chip is the one that survives a screenshot, so the chip is the one that stays.</span></div>
+    <div><b>A19</b><span>The chevron collapses the panel to show the estate alone. It sits on the panel because that is what it acts on; as a button in the scene bar nobody could tell what it was for.</span></div>
+  </div>
+</section>
+
+<!-- ==================================================================== 02 -->
+<section class="board" id="b02">
+  <div class="board__head">
+    <p class="board__num">BOARD 02 — the one decision I most want settled</p>
+    <h2>Panel floating over the scene, or docked beside it</h2>
+    <p class="board__why">
+      Floating gives the scene the whole content area and lets the presenter clear the screen
+      to the estate alone — which is the shot that sells. It costs the panel a hard edge, puts
+      long lists on a busy ground, and the glass is the one effect here that can look cheap on
+      a bad projector. Docked is what the product does today: calmer, better for reading, and
+      the scene never gets to be the hero.
+    </p>
+  </div>
+
+  <div class="compare">
+    <div>
+      <h4>Floating — proposed</h4>
+      <div class="frame">
+        <div class="app" style="height:340px; grid-template-columns:0;">
+          <div class="content">
+            <div class="stage">
+              <svg viewBox="0 0 700 330" preserveAspectRatio="xMidYMid slice">
+                <path d="M60 240 L140 170 L280 150 L430 156 L560 172 L620 212 L590 254 L430 274 L240 272 L120 262 Z" fill="var(--map-land)" stroke="var(--border-subtle)"/>
+                <path d="M200 216 L300 192 L400 196 L440 226 L360 250 L250 246 Z" fill="var(--map-estate)" stroke="var(--border-strong)"/>
+                <circle cx="300" cy="222" r="7" fill="var(--status-alarm)" opacity="0.4"/>
+                <line x1="300" y1="222" x2="300" y2="120" stroke="var(--border-interactive)" stroke-width="2" opacity="0.7"/>
+                <circle cx="300" cy="106" r="15" fill="var(--crest-plate)" stroke="var(--status-alarm)" stroke-width="3"/>
+                <image href="../src/assets/crests/gan-eng-seng-school.png" x="288" y="94" width="24" height="24"/>
+              </svg>
+              <aside class="overlay" style="width:15rem">
+                <header class="overlay__head"><h3 class="overlay__title">Needs attention</h3></header>
+                <div class="overlay__body"><div class="rows">
+                  <button class="row" data-status="CRITICAL"><span class="row__spine"></span><span class="row__main"><span class="row__name">Gan Eng Seng School</span></span><span class="row__end"><span class="word">Critical</span></span></button>
+                  <button class="row" data-status="WARNING"><span class="row__spine"></span><span class="row__main"><span class="row__name">Gan Eng Seng Primary</span></span><span class="row__end"><span class="word">Warning</span></span></button>
+                </div></div>
+              </aside>
+              <div class="scenebar" style="max-width:none">
+                <button class="chip">Generated in this browser ▾</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="verdict"><b>My pick.</b> The estate under crests, edge to edge, is the strongest single image this product has. The panel can be dismissed for it and brought back in one press.</p>
+    </div>
+
+    <div>
+      <h4>Docked — what ships today</h4>
+      <div class="frame">
+        <div class="app" style="height:340px; grid-template-columns:0;">
+          <div class="content">
+            <div class="stage" style="display:grid; grid-template-columns:1fr 15rem;">
+              <svg viewBox="0 0 520 330" preserveAspectRatio="xMidYMid slice">
+                <path d="M40 240 L110 170 L230 150 L350 156 L440 172 L480 212 L450 254 L330 274 L180 272 L90 262 Z" fill="var(--map-land)" stroke="var(--border-subtle)"/>
+                <path d="M160 216 L240 192 L320 196 L350 226 L285 250 L200 246 Z" fill="var(--map-estate)" stroke="var(--border-strong)"/>
+                <circle cx="240" cy="222" r="7" fill="var(--status-alarm)" opacity="0.4"/>
+                <line x1="240" y1="222" x2="240" y2="120" stroke="var(--border-interactive)" stroke-width="2" opacity="0.7"/>
+                <circle cx="240" cy="106" r="15" fill="var(--crest-plate)" stroke="var(--status-alarm)" stroke-width="3"/>
+                <image href="../src/assets/crests/gan-eng-seng-school.png" x="228" y="94" width="24" height="24"/>
+              </svg>
+              <aside class="overlay overlay--docked">
+                <header class="overlay__head"><h3 class="overlay__title">Needs attention</h3></header>
+                <div class="overlay__body"><div class="rows">
+                  <button class="row" data-status="CRITICAL"><span class="row__spine"></span><span class="row__main"><span class="row__name">Gan Eng Seng School</span></span><span class="row__end"><span class="word">Critical</span></span></button>
+                  <button class="row" data-status="WARNING"><span class="row__spine"></span><span class="row__main"><span class="row__name">Gan Eng Seng Primary</span></span><span class="row__end"><span class="word">Warning</span></span></button>
+                </div></div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="verdict"><b>The safe option.</b> Nothing overlaps, nothing depends on backdrop blur, and the lists are easier to read for a long session. Weaker as a first impression.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 03 -->
+<section class="board" id="b03">
+  <div class="board__head">
+    <p class="board__num">BOARD 03</p>
+    <h2>A school, with a section open</h2>
+    <p class="board__why">
+      The band follows you down. <em>The crumbs are the ancestors and the title is where you
+      are</em>, so neither repeats the other — and neither repeats the device counts the
+      panel row below is already carrying. Sections and rooms are one continuous hairline list
+      rather than two stacks of cards, with <em>every</em> room in the open section, worst
+      first, and nothing hidden behind being fine.
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="anno" style="inset-block-start:26px; inset-inline-start:420px;" title="A15 — the band carries the school and its condition; crumbs are the way back">A15</div>
+    <div class="anno" style="inset-block-start:352px; inset-inline-end:448px;" title="A16 — every room in the open section is listed, worst first, nothing hidden behind being fine">A16</div>
+
+    <div class="app">
+      <nav class="dock" aria-label="Working areas">
+        <p class="dock__brand">STYL</p>
+        <div class="dock__areas">
+          <button class="area" aria-current="page"><span class="area__glyph">◎</span><span>Estate twin</span><span class="area__badge">3</span></button>
+          <button class="area"><span class="area__glyph">◈</span><span>Operations</span><span class="area__badge" data-kind="work">18</span></button>
+          <button class="area"><span class="area__glyph">▤</span><span>Devices</span><span></span></button>
+          <button class="area"><span class="area__glyph">▥</span><span>Analysis</span><span></span></button>
+        </div>
+      </nav>
+
+      <div class="content">
+        <div class="band">
+          <div class="band__where">
+            <p class="band__crumbs"><a href="#b01">South Zone</a> <span>›</span> <a href="#b03">Gan Eng Seng School</a></p>
+            <h2 class="band__title">Block A · Arena ring</h2>
+          </div>
+          <div class="tally">
+            <div class="tally__item" data-kind="critical"><span class="tally__n">1</span><span class="tally__w">Critical</span></div>
+            <div class="tally__item" data-kind="stale"><span class="tally__n">2</span><span class="tally__w">Not reporting</span></div>
+          </div>
+          <div class="band__session">
+            <details class="menu">
+              <summary aria-label="Session settings" title="Data source, control board and theme">&#9776;</summary>
+              <div class="menu__panel">
+                <div class="setting">
+                  <span class="setting__label">Data source</span>
+                  <div class="switch" role="radiogroup" aria-label="Data source">
+                    <button role="radio" aria-checked="true">Demo</button>
+                    <button role="radio" aria-checked="false">Live</button>
+                  </div>
+                </div>
+                <div class="setting">
+                  <span class="setting__label">Theme</span>
+                  <div class="switch" role="radiogroup" aria-label="Theme">
+                    <button role="radio" aria-checked="true" class="js-theme">Dark</button>
+                    <button role="radio" aria-checked="false" class="js-theme">Light</button>
+                  </div>
+                </div>
+                <hr class="menu__rule">
+                <button class="menu__item">
+                  <span class="menu__glyph" aria-hidden="true">&#9654;</span>
+                  <span>Control board</span>
+                  <span class="menu__go" aria-hidden="true">&rsaquo;</span>
+                </button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="stage">
+          <svg viewBox="0 0 1100 620" preserveAspectRatio="xMidYMid slice" aria-label="Stand-in for the three.js school twin">
+            <!-- stacked floor trays, standing in for the separated levels of an open block -->
+            <g>
+              <polygon points="300,470 620,400 880,470 560,548" fill="var(--scene-slab)" stroke="var(--border-subtle)"/>
+              <polygon points="300,400 620,330 880,400 560,478" fill="var(--scene-slab)" stroke="var(--border-subtle)" opacity="0.95"/>
+              <polygon points="300,330 620,260 880,330 560,408" fill="var(--scene-slab)" stroke="var(--border-subtle)" opacity="0.9"/>
+              <polygon points="300,260 620,190 880,260 560,338" fill="var(--scene-slab)" stroke="var(--border-subtle)" opacity="0.85"/>
+              <!-- one room lifted and red, one violet for stale -->
+              <polygon points="470,318 545,301 590,318 515,336" fill="var(--status-alarm)" opacity="0.85"/>
+              <polygon points="640,352 700,338 738,352 678,367" fill="var(--status-stale)" opacity="0.8"/>
+            </g>
+            <rect class="pin__plate" x="386" y="252" width="196" height="38" rx="6"/>
+            <text class="pin__name" x="396" y="268">Washroom A3-05</text>
+            <text class="pin__word" data-status="CRITICAL" x="396" y="282">CRITICAL · NH₃ 38.2 ppm</text>
+          </svg>
+
+          <aside class="overlay">
+            <header class="overlay__head">
+              <h3 class="overlay__title">Sections</h3>
+              <span class="overlay__count">4 · 121 rooms · 235 devices</span>
+              <button class="overlay__collapse" aria-label="Collapse the panel and show the school alone" title="Collapse the panel and show the school alone">&rsaquo;</button>
+            </header>
+            <div class="overlay__body">
+              <div class="rows">
+                <button class="row" data-status="CRITICAL" aria-selected="true">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Block A · Arena ring</span><span class="row__sub">4 levels · 36 rooms · 70 devices</span></span>
+                  <span class="row__end"><span class="word">Critical</span><span class="row__detail">1 crit · 2 stale</span></span>
+                </button>
+                <button class="row" data-status="NORMAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Block B · West wing</span><span class="row__sub">4 levels · 40 rooms · 72 devices</span></span>
+                  <span class="row__end"><span class="word">Normal</span><span class="row__detail">nothing open</span></span>
+                </button>
+                <button class="row" data-status="NORMAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Block C · South block</span><span class="row__sub">3 levels · 34 rooms · 61 devices</span></span>
+                  <span class="row__end"><span class="word">Normal</span><span class="row__detail">nothing open</span></span>
+                </button>
+                <button class="row" data-status="NORMAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Block D · Sports hall</span><span class="row__sub">2 levels · 11 rooms · 32 devices</span></span>
+                  <span class="row__end"><span class="word">Normal</span><span class="row__detail">nothing open</span></span>
+                </button>
+              </div>
+
+              <header class="overlay__head" style="border-block-start:1px solid var(--border-subtle)">
+                <h3 class="overlay__title">Rooms in Block A</h3>
+                <span class="overlay__count">36 · worst first</span>
+              </header>
+              <div class="rows">
+                <button class="row" data-status="CRITICAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Washroom A3-05</span><span class="row__sub">Level 3 · 6 devices</span></span>
+                  <span class="row__end"><span class="word">Critical</span><span class="row__detail">NH₃ 38.2 ppm</span></span>
+                </button>
+                <button class="row" data-status="STALE">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Plant room A1-09</span><span class="row__sub">Level 1 · 4 devices</span></span>
+                  <span class="row__end"><span class="word">Not reporting</span><span class="row__detail">5 missed</span></span>
+                </button>
+                <button class="row" data-status="STALE">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Staircase A2-02</span><span class="row__sub">Level 2 · 2 devices</span></span>
+                  <span class="row__end"><span class="word">Not reporting</span><span class="row__detail">4 missed</span></span>
+                </button>
+                <button class="row" data-status="NORMAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Corridor A1-01</span><span class="row__sub">Level 1 · 2 devices</span></span>
+                  <span class="row__end"><span class="word">Normal</span><span class="row__detail">145.2 lx</span></span>
+                </button>
+                <button class="row" data-status="NORMAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Classroom A1-03</span><span class="row__sub">Level 1 · 5 devices</span></span>
+                  <span class="row__end"><span class="word">Normal</span><span class="row__detail">612 ppm CO₂</span></span>
+                </button>
+                <button class="row" data-status="NORMAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main"><span class="row__name">Laboratory A4-08</span><span class="row__sub">Level 4 · 6 devices</span></span>
+                  <span class="row__end"><span class="word">Normal</span><span class="row__detail">539.3 lx</span></span>
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div class="scenebar">
+            <button class="chip">Generated in this browser — no sensor is installed. ▾</button>
+            <button class="ghost">Credits</button>
+            <button class="ghost">Reset view</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 04 -->
+<section class="board" id="b04">
+  <div class="board__head">
+    <p class="board__num">BOARD 04</p>
+    <h2>A device, inspected</h2>
+    <p class="board__why">
+      Same seven things the card carries today, given a hierarchy. <em>One hero reading</em> at
+      32px with the severity word under it, then the limit and its published authority, then
+      the reporting state, the measured delivery figure, the trend and the event log as
+      supporting matter. Today every one of those is 11–14px and the eye has nowhere to land.
+    </p>
+  </div>
+
+  <div class="compare">
+    <div>
+      <h4>Proposed</h4>
+      <div class="frame" style="max-width:26rem">
+        <div class="anno" style="inset-block-start:88px; inset-inline-end:8px;" title="A10 — one hero reading per card, at the display step">A10</div>
+        <div class="anno" style="inset-block-start:574px; inset-inline-end:8px;" title="A11 — the trend states its depth and draws a gap as a gap">A11</div>
+        <div class="detail" style="background:var(--surface-card)">
+          <div class="detail__head">
+            <h3 class="detail__title"><span class="detail__glyph">≋</span>Washroom air-quality sensor</h3>
+            <button class="ghost">Close</button>
+          </div>
+          <p class="detail__where">Block A · Arena ring · Washroom A3-05 · NH₃, H₂S, humidity</p>
+
+          <p class="reading">38.2 <small>ppm NH₃</small></p>
+          <p class="word" data-status="CRITICAL" style="font-size:var(--text-sm)">Critical</p>
+          <p class="note">This reading is simulated.</p>
+
+          <p class="sub">Judged against</p>
+          <dl class="facts">
+            <dt>NH₃</dt><dd>warning 25 ppm · alarm 35 ppm · clears at 20 ppm</dd>
+            <dt>Authority</dt><dd>WSH (General Provisions) Regulations, First Schedule</dd>
+            <dt>Basis</dt><dd>Short-term exposure level, 15 minutes. ACGIH values the Singapore permissible exposure levels follow.</dd>
+          </dl>
+
+          <p class="sub">Reporting</p>
+          <dl class="facts">
+            <dt>Interval</dt><dd>every 5 min</dd>
+            <dt>Missed</dt><dd>none · 4 would declare it silent</dd>
+          </dl>
+
+          <p class="sub">Delivery</p>
+          <dl class="facts">
+            <dt>Measured</dt><dd>0 ms — host release to this screen</dd>
+            <dt>Budget</dt><dd>Sensor→Gateway 8 s · Gateway→Broker 6 s · Broker→Browser 4 s</dd>
+          </dl>
+          <p class="note">Measured and budgeted are never added together. This prototype has no radio, no gateway and no broker.</p>
+
+          <p class="sub">Trend</p>
+          <svg class="spark" viewBox="0 0 320 64" aria-hidden="true">
+            <line class="grid" x1="0" y1="63" x2="320" y2="63"/>
+            <!-- a gap, drawn as a gap: two paths, not one -->
+            <path d="M4 48 L44 44 L84 40 L124 30"/>
+            <path d="M204 22 L244 16 L284 8 L316 6"/>
+          </svg>
+          <p class="note">14 reports held, from the reports held in this browser. The break is two missed reports, drawn as a gap rather than a line across it.</p>
+
+          <p class="sub">What this device has raised</p>
+          <div class="log">
+            <div class="log__item" data-ledger="alarm"><span class="log__ledger">Alarm</span><span>NH₃ 36.4 ppm against 35 ppm</span><span class="log__status">RAISED</span></div>
+            <div class="log__item" data-ledger="work"><span class="log__ledger">Work order</span><span>Ventilation check, Washroom A3-05</span><span class="log__status">ASSIGNED</span></div>
+            <div class="log__item" data-ledger="alarm"><span class="log__ledger">Alarm</span><span>NH₃ 38.2 ppm against 35 ppm</span><span class="log__status">ACKNOWLEDGED</span></div>
+          </div>
+          <p class="note">Two ledgers in one order. Acknowledging an alarm does not close a job, and closing a job does not clear an alarm.</p>
+
+          <details class="integration">
+            <summary>Integration detail</summary>
+            <p>styl/fm/henderson-road/block-a/a3-05-washroom/sensor/washroom-air</p>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h4>What the hierarchy buys</h4>
+      <p class="verdict">
+        <b>The reading, the word and the limit are one glance.</b> An engineer asked “is this
+        space unsafe and who says so” gets 38.2, CRITICAL, 35 ppm and the First Schedule
+        without reading a line of prose. Everything below the fold is the evidence they ask
+        for second.
+      </p>
+      <p class="verdict">
+        <b>Nothing was removed.</b> Same seven blocks, same sentences, same integration
+        disclosure closed by default. This is typography, not scope.
+      </p>
+      <p class="verdict">
+        <b>The gap in the trend is deliberate.</b> Two missed reports are drawn as a break, not
+        a line across them — the shape version of never printing a zero for a silent sensor.
+      </p>
+      <div class="ask">
+        <b>A10 needs your call.</b> The hero reading is 32px monospace. On a card this narrow a
+        long multi-metric reading — <span style="font-family:var(--font-mono)">lux 145.2 · watts 47.5 · expected 150.0</span> —
+        will wrap to three lines at that size. I would show only the metric that drove the
+        severity at the display step and put the rest in the facts list. Say if you would
+        rather see all of them equally.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 05 -->
+<section class="board" id="b05">
+  <div class="board__head">
+    <p class="board__num">BOARD 05</p>
+    <h2>Dispatch</h2>
+    <p class="board__why">
+      The work areas lose their filled tab chips for an underline set — they sit a level below
+      the dock and should not compete with it. Issues, rounds and the auto-assign proposal are
+      three sections on one scroll, and the proposal keeps its blue ground because it is the
+      one thing on this screen that has not happened yet.
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="anno" style="inset-block-start:120px; inset-inline-start:190px;" title="A12 — panel tabs become an underline set, a level below the dock">A12</div>
+    <div class="anno" style="inset-block-start:616px; inset-inline-start:158px;" title="A17 — the proposal keeps a tinted ground: it is the one thing here that has not happened yet">A17</div>
+
+    <div class="app">
+      <nav class="dock" aria-label="Working areas">
+        <p class="dock__brand">STYL</p>
+        <div class="dock__areas">
+          <button class="area"><span class="area__glyph">◎</span><span>Estate twin</span><span class="area__badge">3</span></button>
+          <button class="area" aria-current="page"><span class="area__glyph">◈</span><span>Operations</span><span class="area__badge" data-kind="work">18</span></button>
+          <button class="area"><span class="area__glyph">▤</span><span>Devices</span><span></span></button>
+          <button class="area"><span class="area__glyph">▥</span><span>Analysis</span><span></span></button>
+        </div>
+      </nav>
+
+      <div class="content">
+        <div class="band">
+          <div class="band__where">
+            <h2 class="band__title">Operations</h2>
+          </div>
+          <div class="tally">
+            <div class="tally__item" data-kind="critical"><span class="tally__n">1</span><span class="tally__w">Critical</span></div>
+            <div class="tally__item" data-kind="work"><span class="tally__n">18</span><span class="tally__w">Work open</span></div>
+            <div class="tally__item" data-kind="warning"><span class="tally__n">2</span><span class="tally__w">Overdue</span></div>
+          </div>
+          <div class="band__session">
+            <details class="menu">
+              <summary aria-label="Session settings" title="Data source, control board and theme">&#9776;</summary>
+              <div class="menu__panel">
+                <div class="setting">
+                  <span class="setting__label">Data source</span>
+                  <div class="switch" role="radiogroup" aria-label="Data source">
+                    <button role="radio" aria-checked="true">Demo</button>
+                    <button role="radio" aria-checked="false">Live</button>
+                  </div>
+                </div>
+                <div class="setting">
+                  <span class="setting__label">Theme</span>
+                  <div class="switch" role="radiogroup" aria-label="Theme">
+                    <button role="radio" aria-checked="true" class="js-theme">Dark</button>
+                    <button role="radio" aria-checked="false" class="js-theme">Light</button>
+                  </div>
+                </div>
+                <hr class="menu__rule">
+                <button class="menu__item">
+                  <span class="menu__glyph" aria-hidden="true">&#9654;</span>
+                  <span>Control board</span>
+                  <span class="menu__go" aria-hidden="true">&rsaquo;</span>
+                </button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="work">
+          <div class="tabs" role="tablist">
+            <button class="tab" role="tab" aria-selected="true">Attention</button>
+            <button class="tab" role="tab" aria-selected="false">Caretakers</button>
+            <button class="tab" role="tab" aria-selected="false">Calendar</button>
+          </div>
+
+          <div class="work__body">
+            <div class="sect">
+              <div class="sect__head">
+                <h3>Issues — worst first</h3>
+                <p class="sect__note">Acknowledging records that somebody has read it. It does not clear it and it does not do the work.</p>
+              </div>
+              <div class="rows" style="background:var(--surface-card); border-radius:var(--radius-md); overflow:hidden">
+                <div class="row" data-status="CRITICAL">
+                  <span class="row__spine"></span>
+                  <span class="row__main">
+                    <span class="row__name">NH₃ 38.2 ppm against a 35 ppm short-term limit</span>
+                    <span class="row__sub">Gan Eng Seng School · Washroom A3-05 · WSH (General Provisions) Regulations, First Schedule</span>
+                  </span>
+                  <span class="row__end">
+                    <span class="word">Critical</span>
+                    <span class="trade" data-trade="cleaning"><i></i>Cleaning</span>
+                  </span>
+                </div>
+                <div class="row" data-status="STALE">
+                  <span class="row__spine"></span>
+                  <span class="row__main">
+                    <span class="row__name">5 consecutive reports missed — the platform is blind in this room</span>
+                    <span class="row__sub">Gan Eng Seng School · Plant room A1-09</span>
+                  </span>
+                  <span class="row__end">
+                    <span class="word">Not reporting</span>
+                    <span class="trade" data-trade="general"><i></i>General</span>
+                  </span>
+                </div>
+                <div class="row" data-status="WARNING">
+                  <span class="row__spine"></span>
+                  <span class="row__main">
+                    <span class="row__name">Dispenser at 19 % against a 25 % refill level</span>
+                    <span class="row__sub">Gan Eng Seng Primary School · Washroom A1-04</span>
+                  </span>
+                  <span class="row__end">
+                    <span class="word">Warning</span>
+                    <span class="trade" data-trade="cleaning"><i></i>Cleaning</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="sect">
+              <div class="sect__head">
+                <h3>Rounds</h3>
+                <p class="sect__note">One stop per school, one round per trade. Stops ordered by straight line from the first — real coordinates, but not a driving route: there is no routing engine and no traffic behind this.</p>
+              </div>
+              <div class="rounds">
+                <div class="round" data-trade="cleaning">
+                  <div class="round__head"><span class="trade" data-trade="cleaning"><i></i>Cleaning</span><span class="round__count">2 stops · 12 jobs</span></div>
+                  <ol><li>Gan Eng Seng School — 6 jobs</li><li>Gan Eng Seng Primary School — 6 jobs</li></ol>
+                  <p class="round__parts">Load: 36 × Consumable refill pack</p>
+                </div>
+                <div class="round" data-trade="plumbing">
+                  <div class="round__head"><span class="trade" data-trade="plumbing"><i></i>Plumbing</span><span class="round__count">2 stops · 4 jobs</span></div>
+                  <ol><li>Gan Eng Seng School — 2 jobs</li><li>Gan Eng Seng Primary School — 2 jobs</li></ol>
+                  <p class="round__parts">Load: 8 × Floor waste trap seal 50 mm, 4 × Drain treatment 1 L</p>
+                </div>
+                <div class="round" data-trade="electrical">
+                  <div class="round__head"><span class="trade" data-trade="electrical"><i></i>Electrical</span><span class="round__count">1 stop · 1 job</span></div>
+                  <ol><li>Gan Eng Seng School — 1 job</li></ol>
+                  <p class="round__parts">Load: 6 × LED tube, T8 18 W</p>
+                </div>
+                <div class="round" data-trade="mechanical">
+                  <div class="round__head"><span class="trade" data-trade="mechanical"><i></i>Mechanical</span><span class="round__count">1 stop · 1 job</span></div>
+                  <ol><li>Gan Eng Seng School — 1 job</li></ol>
+                  <p class="round__parts">Load: 4 × Air filter, G4</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="propose">
+              <div class="propose__head">
+                <h3>Proposed — nothing has been written yet</h3>
+                <div class="propose__actions">
+                  <button class="btn">Accept 16</button>
+                  <button class="btn">Dismiss</button>
+                </div>
+              </div>
+              <div class="propose__list">
+                <div class="propose__item">
+                  <span>Consumable restock — scheduled round</span>
+                  <span class="trade" data-trade="cleaning"><i></i>Cleaning</span>
+                  <span class="propose__who">G. Wong</span>
+                  <span class="propose__reason">G. Wong — Cleaning, covers S4, on shift, 0 of 6 open</span>
+                </div>
+                <div class="propose__item">
+                  <span>Ventilation check — Washroom A3-05</span>
+                  <span class="trade" data-trade="cleaning"><i></i>Cleaning</span>
+                  <span class="propose__who">G. Wong</span>
+                  <span class="propose__reason">G. Wong — Cleaning, covers S4, on shift, 1 of 6 open</span>
+                </div>
+                <div class="propose__item" data-assignable="false">
+                  <span>Overnight drain flush — Washroom B2-04</span>
+                  <span class="trade" data-trade="plumbing"><i></i>Plumbing</span>
+                  <span class="propose__who">—</span>
+                  <span class="propose__reason">Every Plumbing caretaker covering S4 is off shift between now and when this is due. Left unassigned rather than given to somebody who is not there.</span>
+                </div>
+              </div>
+              <p class="note">Eligible caretakers only — right trade, covers the cluster, on shift before it is due — and among those, whoever has the most capacity left.</p>
+            </div>
+
+            <div class="sect">
+              <div class="sect__head">
+                <h3>Who is free</h3>
+                <p class="sect__note">Most remaining capacity first. A fact about the board, not a ranking of people. Illustrative people, not employees.</p>
+              </div>
+              <div class="crew">
+                <div class="crew__item" data-trade="general">
+                  <span class="mono">MI</span>
+                  <span class="crew__who">
+                    <span class="crew__name">M. Ibrahim</span>
+                    <span class="trade" data-trade="general"><i></i>General</span>
+                    <span class="crew__meta">S1–S7 · Day 09:00–18:00</span>
+                    <span class="cap"><span class="cap__track"><span class="cap__fill" style="width:0%"></span></span><span class="cap__words">nothing open of 8</span></span>
+                  </span>
+                </div>
+                <div class="crew__item" data-trade="cleaning">
+                  <span class="mono">GW</span>
+                  <span class="crew__who">
+                    <span class="crew__name">G. Wong</span>
+                    <span class="trade" data-trade="cleaning"><i></i>Cleaning</span>
+                    <span class="crew__meta">S2, S4 · Early 06:00–14:00</span>
+                    <span class="cap"><span class="cap__track"><span class="cap__fill" style="width:33%"></span></span><span class="cap__words">2 of 6 open</span></span>
+                  </span>
+                </div>
+                <div class="crew__item" data-trade="plumbing">
+                  <span class="mono">FS</span>
+                  <span class="crew__who">
+                    <span class="crew__name">F. Shah</span>
+                    <span class="trade" data-trade="plumbing"><i></i>Plumbing</span>
+                    <span class="crew__meta">S3, S4 · Night 22:00–06:00</span>
+                    <span class="cap"><span class="cap__track"><span class="cap__fill" data-over="true" style="width:100%"></span></span><span class="cap__words">4 open, over a capacity of 3</span></span>
+                  </span>
+                </div>
+                <div class="crew__item" data-trade="mechanical">
+                  <span class="mono">KO</span>
+                  <span class="crew__who">
+                    <span class="crew__name">K. Osman</span>
+                    <span class="trade" data-trade="mechanical"><i></i>Mechanical</span>
+                    <span class="crew__meta">S1–S4 · Day 09:00–18:00</span>
+                    <span class="cap"><span class="cap__track"><span class="cap__fill" style="width:17%"></span></span><span class="cap__words">1 of 6 open</span></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 06 -->
+<section class="board" id="b06">
+  <div class="board__head">
+    <p class="board__num">BOARD 06</p>
+    <h2>The calendar</h2>
+    <p class="board__why">
+      Unchanged in structure from what now ships — a month grid, trade-coloured and
+      trade-worded, with the empty days drawn. What changes is the weight: the day cells lose
+      their heavy separators and the visits become quieter chips, so the <em>density</em> of a
+      month is readable at a glance. That is the only question anybody brings to a maintenance
+      calendar, and a grid full of loud boxes answers it worse than an empty one does.
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="work" style="height:520px">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="false">Attention</button>
+        <button class="tab" role="tab" aria-selected="false">Caretakers</button>
+        <button class="tab" role="tab" aria-selected="true">Calendar</button>
+      </div>
+      <div class="work__body">
+        <div class="cal">
+          <div class="cal__head">
+            <button class="ghost">‹ Earlier</button>
+            <h3 class="cal__title">September 2026</h3>
+            <button class="ghost">Later ›</button>
+          </div>
+          <div class="cal__grid">
+            <div class="cal__wd">Mon</div><div class="cal__wd">Tue</div><div class="cal__wd">Wed</div>
+            <div class="cal__wd">Thu</div><div class="cal__wd">Fri</div><div class="cal__wd">Sat</div><div class="cal__wd">Sun</div>
+
+            <div class="cal__day" data-pad="true"></div>
+            <div class="cal__day"><span class="cal__n">1</span></div>
+            <div class="cal__day"><span class="cal__n">2</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">3</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">4</span></div>
+            <div class="cal__day"><span class="cal__n">5</span></div>
+            <div class="cal__day"><span class="cal__n">6</span></div>
+
+            <div class="cal__day"><span class="cal__n">7</span></div>
+            <div class="cal__day"><span class="cal__n">8</span></div>
+            <div class="cal__day"><span class="cal__n">9</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">10</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">11</span></div>
+            <div class="cal__day"><span class="cal__n">12</span><div class="visit" data-trade="plumbing"><b>Monthly drain flush</b><span>Plumbing</span></div><div class="visit" data-trade="plumbing"><b>Monthly drain flush</b><span>Plumbing</span></div></div>
+            <div class="cal__day"><span class="cal__n">13</span></div>
+
+            <div class="cal__day"><span class="cal__n">14</span></div>
+            <div class="cal__day"><span class="cal__n">15</span></div>
+            <div class="cal__day"><span class="cal__n">16</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">17</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">18</span></div>
+            <div class="cal__day"><span class="cal__n">19</span></div>
+            <div class="cal__day"><span class="cal__n">20</span><div class="visit" data-trade="electrical"><b>Termly luminaire sweep</b><span>Electrical</span></div></div>
+
+            <div class="cal__day"><span class="cal__n">21</span></div>
+            <div class="cal__day"><span class="cal__n">22</span></div>
+            <div class="cal__day" data-today="true"><span class="cal__n">23</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day"><span class="cal__n">24</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div><div class="visit" data-trade="mechanical"><b>Quarterly filter change</b><span>Mechanical</span></div><div class="visit" data-trade="electrical"><b>Termly luminaire sweep</b><span>Electrical</span></div></div>
+            <div class="cal__day"><span class="cal__n">25</span></div>
+            <div class="cal__day"><span class="cal__n">26</span></div>
+            <div class="cal__day"><span class="cal__n">27</span></div>
+
+            <div class="cal__day"><span class="cal__n">28</span></div>
+            <div class="cal__day"><span class="cal__n">29</span></div>
+            <div class="cal__day"><span class="cal__n">30</span><div class="visit" data-trade="cleaning"><b>Weekly consumable round</b><span>Cleaning</span></div></div>
+            <div class="cal__day" data-pad="true"></div><div class="cal__day" data-pad="true"></div>
+            <div class="cal__day" data-pad="true"></div><div class="cal__day" data-pad="true"></div>
+          </div>
+          <p class="note">14 planned visits in September 2026, each coloured and worded by the trade it goes to. A visit becomes a work order when it falls due, and not before.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 07 -->
+<section class="board" id="b07">
+  <div class="board__head">
+    <p class="board__num">BOARD 07</p>
+    <h2>Devices</h2>
+    <p class="board__why">
+      Grouped by sensor type, as it is today. The change is that a group heading is a
+      <em>band</em> rather than a card lid, and the rows below it are a plain table with no
+      outer border — so twelve groups read as one continuous inventory rather than twelve
+      stacked objects. The type column is gone from the rows: the heading already said it.
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="work" style="height:520px">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true">Installed</button>
+        <button class="tab" role="tab" aria-selected="false">Types</button>
+        <button class="tab" role="tab" aria-selected="false">Thresholds</button>
+        <button class="tab" role="tab" aria-selected="false">Health</button>
+      </div>
+      <div class="work__body">
+        <div class="sect__head">
+          <h3>489 devices · 2 schools · 3 need attention, listed first</h3>
+          <button class="link">Show only what needs attention</button>
+        </div>
+
+        <div>
+          <div class="typehead">
+            <span class="typehead__g">≋</span>
+            <span><h4>Washroom air-quality sensor</h4><p>NH₃, H₂S, temperature and humidity</p></span>
+            <span class="typehead__n">48 installed</span>
+          </div>
+          <table class="grid">
+            <tr><th>School</th><th>Room</th><th>Reading</th><th>State</th><th>Reporting</th><th></th></tr>
+            <tr><td>Gan Eng Seng School</td><td>Washroom A3-05</td><td class="num">nh3 38.2 · h2s 0.4 · rh 71.2</td><td><span class="word" data-status="CRITICAL">Critical</span></td><td class="num">every 5 min</td><td><button class="link">Detail</button><button class="link">Open the room</button></td></tr>
+            <tr><td>Gan Eng Seng School</td><td>Washroom B2-04</td><td class="num">nh3 12.1 · h2s 0.1 · rh 68.4</td><td><span class="word" data-status="NORMAL">Normal</span></td><td class="num">every 5 min</td><td><button class="link">Detail</button><button class="link">Open the room</button></td></tr>
+            <tr><td>Gan Eng Seng Primary School</td><td>Washroom A1-04</td><td class="num">nh3 9.8 · h2s 0.1 · rh 66.0</td><td><span class="word" data-status="NORMAL">Normal</span></td><td class="num">every 5 min</td><td><button class="link">Detail</button><button class="link">Open the room</button></td></tr>
+          </table>
+
+          <div class="typehead">
+            <span class="typehead__g">◇</span>
+            <span><h4>Water leak / flow sensor</h4><p>Rope leak detection and pulse flow</p></span>
+            <span class="typehead__n">32 installed</span>
+          </div>
+          <table class="grid">
+            <tr><th>School</th><th>Room</th><th>Reading</th><th>State</th><th>Reporting</th><th></th></tr>
+            <tr><td>Gan Eng Seng School</td><td>Plant room A1-09</td><td class="num" style="font-style:italic; color:var(--status-stale)">no reading</td><td><span class="word" data-status="STALE">Not reporting</span></td><td class="num">5 missed</td><td><button class="link">Detail</button><button class="link">Open the room</button></td></tr>
+            <tr><td>Gan Eng Seng Primary School</td><td>Plant room C1-02</td><td class="num">flow 0.0 l/min · leak dry</td><td><span class="word" data-status="NORMAL">Normal</span></td><td class="num">every 1 min</td><td><button class="link">Detail</button><button class="link">Open the room</button></td></tr>
+          </table>
+
+          <div class="typehead" data-empty="true">
+            <span class="typehead__g">⁙</span>
+            <span><h4>People-counting sensor</h4><p>Thermal or mmWave doorway count</p></span>
+            <span class="typehead__n">none installed</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 08 -->
+<section class="board" id="b08">
+  <div class="board__head">
+    <p class="board__num">BOARD 08</p>
+    <h2>Analysis</h2>
+    <p class="board__why">
+      The money figures get the display treatment and keep their qualification directly under
+      them, where it cannot be cropped out of a screenshot. The bars keep the avoidable hue
+      and the word. The tariff control moves up beside the figure it changes, so the objection
+      <em>“that is not our rate”</em> is answered by pointing rather than by scrolling.
+    </p>
+  </div>
+
+  <div class="frame">
+    <div class="work" style="height:560px">
+      <div class="work__body">
+        <div class="sect">
+          <div class="sect__head">
+            <h3>Energy and where it goes</h3>
+            <p class="sect__note">08:10 to 08:40 · 38 reports · 489 devices · All 489 readings in this window were generated, not measured.</p>
+          </div>
+
+          <div class="figures">
+            <div class="figure">
+              <span class="figure__l">Avoidable energy</span>
+              <span class="figure__v">18.4 <span style="font-size:var(--text-sm); color:var(--text-tertiary)">kWh</span></span>
+              <span class="figure__q">Over a ten-hour school day. A snapshot, not an annual figure.</span>
+            </div>
+            <div class="figure">
+              <span class="figure__l">At this tariff</span>
+              <span class="figure__v">$5.52</span>
+              <span class="figure__q">
+                $<input value="0.30" size="4" style="font:inherit; font-family:var(--font-mono); width:3.2rem; background:var(--surface-sunken); color:var(--text-primary); border:1px solid var(--border-strong); border-radius:var(--radius-sm); padding:0 4px"> per kWh — a placeholder, not your rate. Change it here.
+              </span>
+            </div>
+            <div class="figure">
+              <span class="figure__l">Morning walk avoided</span>
+              <span class="figure__v">50 <span style="font-size:var(--text-sm); color:var(--text-tertiary)">min</span></span>
+              <span class="figure__q">2 schools × 25 minutes. Stated as time only: converting it needs a labour rate we have not been given.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sect">
+          <div class="sect__head">
+            <h3>Avoidable draw at Gan Eng Seng School</h3>
+            <p class="sect__note">Bars: watts drawn in a room the timetable says is empty. Ordered largest first. The whole of each bar is avoidable.</p>
+          </div>
+          <div class="bars">
+            <div class="bar"><span class="bar__l">Corridor C3-01</span><span class="bar__t"><span class="bar__f" style="width:100%"></span></span><span class="bar__v">531</span></div>
+            <div class="bar"><span class="bar__l">Hall A1-03</span><span class="bar__t"><span class="bar__f" style="width:71%"></span></span><span class="bar__v">377</span></div>
+            <div class="bar"><span class="bar__l">Staircase A2-02</span><span class="bar__t"><span class="bar__f" style="width:44%"></span></span><span class="bar__v">234</span></div>
+            <div class="bar"><span class="bar__l">Library A2-03</span><span class="bar__t"><span class="bar__f" style="width:26%"></span></span><span class="bar__v">138</span></div>
+          </div>
+          <p class="note" style="color:var(--avoidable)">Avoidable: 1,280 W in total, and every bar above is avoidable in full.</p>
+        </div>
+
+        <div class="sect">
+          <div class="sect__head">
+            <h3>Avoidable draw at Gan Eng Seng Primary School</h3>
+            <p class="sect__note">Bars: watts drawn in a room the timetable says is empty. Ordered largest first.</p>
+          </div>
+          <div class="bars">
+            <div class="bar"><span class="bar__l">Corridor B1-01</span><span class="bar__t"><span class="bar__f" style="width:62%"></span></span><span class="bar__v">329</span></div>
+            <div class="bar"><span class="bar__l">Washroom D2-04</span><span class="bar__t"><span class="bar__f" style="width:18%"></span></span><span class="bar__v">96</span></div>
+          </div>
+          <p class="note" style="color:var(--avoidable)">Avoidable: 425 W in total.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================================================================== 09 -->
+<section class="board" id="b09">
+  <div class="board__head">
+    <p class="board__num">BOARD 09</p>
+    <h2>What I need decided</h2>
+    <p class="board__why">
+      Everything above is buildable inside the current stack — no framework, no new
+      dependency, the same tokens plus three new ones. These are the calls I cannot make for
+      you.
+    </p>
+  </div>
+
+  <div style="display:grid; gap:var(--space-3)">
+    <div class="ask">
+      <b>1 · Floating or docked panel (A5, board 02).</b> The biggest visual decision on the
+      page. I would go floating, with the chevron to collapse it. Say the word and it stays docked and
+      the rest of the proposal is unaffected.
+    </div>
+    <div class="ask">
+      <b>2 · Where the disclosure chip lives (A9).</b> Proposed: bottom-left, grouped with
+      Credits and Reset view. It is still visible without interaction and still in every
+      screenshot, which is what rule 1 requires — but it is no longer in the first place the
+      eye lands. If you want it back in the band, that is a one-line move.
+    </div>
+    <div class="ask">
+      <b>2a · What Credits and the chevron are for — answered, and renamed because you asked.</b>
+      <br><br>
+      <b>Credits</b> was called <em>Sources</em>. It opens the attribution panel: building
+      footprints from OpenStreetMap under the ODbL, planning-area boundaries from the URA
+      Master Plan 2019 via data.gov.sg, and the crests as MOE publishes them. The first two
+      are <em>licence conditions</em> — we are required to attribute them, and it is the
+      control that replaced the standing credit line you asked to have taken off the screen.
+      It was called Sources, on a screen that also has a control labelled <em>Source</em>
+      meaning Demo-or-Live. Two different meanings of one word, three centimetres apart. That
+      is almost certainly why you had to ask, and it is my mistake rather than a labelling
+      preference.
+      <br><br>
+      <b>The chevron</b> was a button reading <em>Hide panel</em>. It collapses the floating
+      panel so the estate fills the screen — the shot a presenter wants when they stop
+      talking about a school and start talking about the contract. It only exists because the
+      panel floats; choose docked on board 02 and it goes away entirely. It has moved onto the
+      panel header, because a control that acts on one region belongs attached to that region
+      rather than parked among the scene's own controls.
+    </div>
+    <div class="ask">
+      <b>2b · What the burger costs, and why I think it is affordable.</b> With Demo/Live
+      behind it, the active data source is no longer a word standing in the chrome. It is
+      still a word on screen without interaction — the chip says <em>Generated in this
+      browser</em> or <em>Read from the API, served by&hellip;</em> — so rule 1 holds and so
+      does the requirement that the source is stated as a word rather than by the position of
+      a switch. What changes is that the chip is now carrying it <em>alone</em>. If you would
+      rather the burger itself read <em>Demo&nbsp;&#9776;</em>, that keeps the word in the
+      chrome at the price of the burger no longer being a plain icon. Say which.
+    </div>
+    <div class="ask">
+      <b>3 · The hero reading on a multi-metric device (A10).</b> Show only the metric that
+      drove the severity at 32px and demote the rest, or show all of them equally and lose the
+      hierarchy. I would demote.
+    </div>
+    <div class="ask">
+      <b>4 · Four new tokens.</b> <span style="font-family:var(--font-mono)">--chrome</span>,
+      <span style="font-family:var(--font-mono)">--chrome-line</span>,
+      <span style="font-family:var(--font-mono)">--text-3xl</span> and
+      <span style="font-family:var(--font-mono)">--switch-thumb</span>. The chassis colour is what
+      separates the dock and the band from the content; the display step is used once per
+      region and nowhere else. Both themes are defined here already and both clear AA.
+    </div>
+    <div class="ask">
+      <b>5 · Anything you simply do not like.</b> Use the marker numbers — A1 through A19 — and
+      I will take them one at a time.
+    </div>
+  </div>
+
+  <p class="note" style="margin-block-start:var(--space-5)">
+    Design proposal for WI-037 / ENG-020, 24 September 2026. Nothing on this page is a
+    reading. School names, addresses, clusters and crests are real and public; building
+    footprints in the product are OpenStreetMap's under ODbL; caretakers are invented and the
+    roster says so. This file is not part of the shipped bundle and is not scanned by the
+    build gates.
+  </p>
+</section>
+
+</div>
+
+<script>
+/* The two controls this page needs, and nothing else. */
+const root = document.documentElement;
+const themeBtn = document.getElementById('theme');
+themeBtn.addEventListener('click', () => {
+  const toLight = root.getAttribute('data-theme') !== 'light';
+  root.setAttribute('data-theme', toLight ? 'light' : 'dark');
+  themeBtn.textContent = toLight ? 'Dark theme' : 'Light theme';
+  themeBtn.setAttribute('aria-pressed', String(toLight));
+  for (const button of document.querySelectorAll('.js-theme')) {
+    const isLight = button.textContent.trim() === 'Light';
+    button.setAttribute('aria-checked', String(isLight === toLight));
+  }
+});
+
+/* The theme control inside the burger drives the same toggle, so the light theme can be
+   judged from inside the design rather than from the page chrome around it. */
+for (const button of document.querySelectorAll('.js-theme')) {
+  button.addEventListener('click', () => {
+    const wantsLight = button.textContent.trim() === 'Light';
+    if ((root.getAttribute('data-theme') === 'light') !== wantsLight) themeBtn.click();
+  });
+}
+
+const annoBtn = document.getElementById('anno');
+annoBtn.addEventListener('click', () => {
+  const on = document.body.getAttribute('data-anno') === 'on';
+  document.body.setAttribute('data-anno', on ? 'off' : 'on');
+  annoBtn.textContent = on ? 'Show markers' : 'Hide markers';
+  annoBtn.setAttribute('aria-pressed', String(!on));
+});
+</script>
+</body>
+</html>

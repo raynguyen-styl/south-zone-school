@@ -88,6 +88,38 @@ export function createTheme({ doc, store, onChange }) {
     current,
     apply,
 
+    /**
+     * Both themes, as a list a control can draw itself from.
+     *
+     * **NEITHER IS A FALLBACK.** Dark is the default because this is a mission-control
+     * surface; light is one press away because the pitch room's projector is not ours. A
+     * control that offers them as two named choices says that; one that offers "the other
+     * one" implies there is a real theme and an escape hatch.
+     *
+     * @returns {Array<{id: string, label: string}>} the two
+     */
+    choices() {
+      return [
+        { id: THEME.DARK, label: 'Dark' },
+        { id: THEME.LIGHT, label: 'Light' },
+      ];
+    },
+
+    /**
+     * Switches to a named theme.
+     *
+     * A two-state switch has to say which theme IS in force, so it needs to ask for one by
+     * name rather than for "the other one". `toggle` stays for the keyboard shortcut, which
+     * genuinely does mean the other one.
+     *
+     * @param {string} id a `THEME` value
+     * @returns {string} the theme now in force
+     */
+    set(id) {
+      apply(id === THEME.LIGHT ? THEME.LIGHT : THEME.DARK);
+      return current();
+    },
+
     /** Switches to the other theme. @returns {string} the theme now in force */
     toggle() {
       const next = current() === THEME.DARK ? THEME.LIGHT : THEME.DARK;

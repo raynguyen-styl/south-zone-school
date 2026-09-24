@@ -57,11 +57,6 @@ export function mountTwin(host, {
   host.replaceChildren();
   host.classList.add('twin');
 
-  const path = doc.createElement('nav');
-  path.className = 'twin__path';
-  path.setAttribute('aria-label', 'Where you are');
-  host.appendChild(path);
-
   const stageHost = doc.createElement('div');
   stageHost.className = 'twin__stage';
   host.appendChild(stageHost);
@@ -70,6 +65,40 @@ export function mountTwin(host, {
   panel.className = 'twin__panel';
   panel.setAttribute('aria-label', 'What is here');
   host.appendChild(panel);
+
+  /**
+   * Collapses the panel so the scene has the whole area.
+   *
+   * **IT LIVES ON THE PANEL BECAUSE THAT IS WHAT IT ACTS ON.** It was a button reading
+   * "Hide panel" among the scene's own controls, where nobody could tell what it did — a
+   * control that acts on one region belongs attached to that region, and there it needs no
+   * label at all.
+   *
+   * The shot it exists for is the estate under forty-eight crests with nothing over it,
+   * which is the moment a presenter stops talking about one school and starts talking about
+   * the contract.
+   */
+  const collapse = doc.createElement('button');
+  collapse.type = 'button';
+  collapse.className = 'twin__collapse';
+  collapse.textContent = '›';
+  let collapsed = false;
+  const setCollapsed = (next) => {
+    collapsed = next;
+    host.dataset.panel = collapsed ? 'collapsed' : 'open';
+    collapse.textContent = collapsed ? '‹' : '›';
+    collapse.setAttribute(
+      'aria-label',
+      collapsed ? 'Show the panel' : 'Collapse the panel and show the scene alone',
+    );
+    collapse.title = collapse.getAttribute('aria-label');
+    if (!flat) {
+      stage.resize();
+      nudge();
+    }
+  };
+  collapse.addEventListener('click', () => setCollapsed(!collapsed));
+  panel.appendChild(collapse);
 
   // THE ATTRIBUTION IS NOT A CAPTION ANY MORE. OpenStreetMap's ODbL and the Singapore Open
   // Data Licence both require it, so it did not go — it moved to the Sources control in the
@@ -223,46 +252,12 @@ export function mountTwin(host, {
     frame = doc.defaultView.requestAnimationFrame(loop);
   }
 
-  // --- the path ---------------------------------------------------------------
-
-  /** Rebuilds the breadcrumb. */
-  function renderPath() {
-    const s = selection();
-    path.replaceChildren();
-    const crumbs = [{ label: 'South Zone', patch: { school: null, block: null, room: null, device: null } }];
-    if (s.school) {
-      crumbs.push({
-        label: campusById(s.school).name,
-        patch: { block: null, room: null, device: null },
-      });
-    }
-    if (s.room) {
-      const registry = store.registryOf(s.school);
-      const room = registry?.rooms.find((r) => r.id === s.room);
-      if (room) crumbs.push({ label: room.label, patch: {} });
-    }
-    crumbs.forEach((crumb, i) => {
-      const last = i === crumbs.length - 1;
-      const node = doc.createElement(last ? 'span' : 'button');
-      node.className = 'twin__crumb';
-      node.textContent = crumb.label;
-      if (last) node.setAttribute('aria-current', 'true');
-      else {
-        node.type = 'button';
-        node.addEventListener('click', () => select(crumb.patch));
-      }
-      path.appendChild(node);
-      if (!last) {
-        const sep = doc.createElement('span');
-        sep.className = 'twin__crumbSep';
-        sep.setAttribute('aria-hidden', 'true');
-        sep.textContent = '›';
-        path.appendChild(sep);
-      }
-    });
-  }
-
   // --- the three altitudes -----------------------------------------------------
+  //
+  // **THE PATH IS NOT DRAWN HERE ANY MORE.** The twin drew its own breadcrumb while the band
+  // above it sat half empty, which is two regions competing to answer one question. The
+  // shell asks `main.js` where the reader is and the band says so, for every tab rather than
+  // for this one.
 
   /** Draws the estate. */
   function renderEstate() {
@@ -307,7 +302,7 @@ export function mountTwin(host, {
 
     // The ranked list beside the map. Read from the store, never recomputed here.
     const ranked = store.ranked();
-    panel.replaceChildren();
+    panel.replaceChildren(collapse);
 
     // INSPECTED, NOT ENTERED. A reader comparing two schools should not have to fly into
     // each of them and back out again.
@@ -387,7 +382,8 @@ export function mountTwin(host, {
   function renderSchool(s) {
     const registry = store.registryOf(s.school);
     if (!registry) {
-      panel.replaceChildren(heading(doc, 'Nothing here yet', 'This school has not reported.'));
+      panel.replaceChildren(collapse);
+      panel.appendChild(heading(doc, 'Nothing here yet', 'This school has not reported.'));
       return;
     }
     // THE PACKAGE'S OWN PROVENANCE ALREADY OPENS WITH THE ATTRIBUTION. Printing the
@@ -426,7 +422,7 @@ export function mountTwin(host, {
       nudge();
     }
 
-    panel.replaceChildren();
+    panel.replaceChildren(collapse);
 
     if (s.inspect) {
       const block = registry.blocks.find((b) => b.id === s.inspect);
@@ -586,7 +582,7 @@ export function mountTwin(host, {
       nudge();
     }
 
-    panel.replaceChildren();
+    panel.replaceChildren(collapse);
     panel.appendChild(heading(
       doc,
       room.label,
@@ -641,7 +637,6 @@ export function mountTwin(host, {
 
   /** Redraws whichever altitude is selected. */
   function render() {
-    renderPath();
     // The stage is created before the shell has finished laying out, so its first size can
     // be zero. Re-measuring on every repaint costs a layout read and removes a whole class
     // of "the scene is there but nothing is where it should be" faults.
@@ -653,7 +648,8 @@ export function mountTwin(host, {
       else if (altitude === ALTITUDE.SCHOOL) renderSchool(s);
       else renderRoom(s);
     } catch (err) {
-      panel.replaceChildren(heading(doc, 'This altitude did not draw', String(err.message)));
+      panel.replaceChildren(collapse);
+      panel.appendChild(heading(doc, 'This altitude did not draw', String(err.message)));
     }
   }
 

@@ -56,7 +56,7 @@ for (const [where, url] of ALTITUDES) {
   await page.goto(`${BASE}${url}`, { waitUntil: 'load' });
   await page.waitForTimeout(2500);
 
-  const control = await page.$('.navbar__sourcesButton');
+  const control = await page.$('.shell__creditsButton');
   if (!control) {
     failures.push(`${where}: there is no attribution control on screen at all`);
     continue;

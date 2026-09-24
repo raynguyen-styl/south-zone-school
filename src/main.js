@@ -26,6 +26,7 @@ import './styles/components.css';
 import { API_BASE, readConfig } from './config/env.js';
 import { formatDemoClock, formatInterval } from './config/clock.js';
 import { campusById } from './data/roster.js';
+import { SOURCE_CREDITS } from './data/sources.js';
 import { createBus } from './app/bus/bus.js';
 import { command } from './app/bus/envelope.js';
 import { createStore } from './app/store.js';
@@ -34,6 +35,7 @@ import { MODE, modeChoice } from './app/transport/modes.js';
 import { createDemoTransport } from './app/transport/demoTransport.js';
 import { createLiveTransport } from './app/transport/liveTransport.js';
 import * as router from './app/router.js';
+import { DEFAULT_TAB, tabById } from './ui/tabs.js';
 import { createShell } from './ui/shell.js';
 import { createTheme } from './ui/theme.js';
 import { mountTwin } from './ui/views/twin.js';
@@ -49,6 +51,62 @@ const DEMO_START_MINUTE = 0;
 
 /** The role every action in the demonstration is recorded against. A role, never a person. */
 const ACTOR = 'Duty Engineer';
+
+/**
+ * Where the reader is, for the band.
+ *
+ * **THE CRUMBS ARE THE ANCESTORS AND THE TITLE IS THE PLACE**, and neither says anything
+ * the screen below is already saying. A title that repeats its own last crumb has said one
+ * thing twice in two sizes; a title that counts what the map beneath it is drawing is the
+ * standing scope line under another name.
+ *
+ * It lives here rather than in a view because the band belongs to the shell and every tab
+ * has a place \u2014 a working area is a place too.
+ *
+ * @param {object} selection where the reader is
+ * @param {object} store the store
+ * @param {(patch: object) => void} go changes the selection
+ * @returns {{crumbs: Array<object>, title: string}} the place
+ */
+function placeOf(selection, store, go) {
+  if (selection.tab !== DEFAULT_TAB) {
+    return { crumbs: [], title: tabById(selection.tab).label };
+  }
+
+  const crumbs = [];
+  if (selection.school) {
+    crumbs.push({
+      label: 'South Zone',
+      onOpen: () => go({
+        school: null, block: null, room: null, device: null, inspect: null,
+      }),
+    });
+  }
+
+  const registry = selection.school ? store.registryOf(selection.school) : null;
+  const room = registry?.rooms.find((r) => r.id === selection.room) ?? null;
+  const block = registry?.blocks.find((b) => b.id === selection.block) ?? null;
+
+  if (selection.school && (room || block)) {
+    crumbs.push({
+      label: campusById(selection.school).name,
+      onOpen: () => go({
+        block: null, room: null, device: null, inspect: null,
+      }),
+    });
+  }
+  if (room && block) {
+    crumbs.push({
+      label: block.label,
+      onOpen: () => go({ room: null, device: null, inspect: null }),
+    });
+  }
+
+  if (room) return { crumbs, title: room.label };
+  if (block) return { crumbs, title: block.label };
+  if (selection.school) return { crumbs, title: campusById(selection.school).name };
+  return { crumbs: [], title: 'South Zone' };
+}
 
 /** Boots the application. */
 function boot() {
@@ -104,6 +162,7 @@ function boot() {
     theme,
     onTab: (tab) => go({ tab }),
     onMode: (mode) => go({ mode }),
+    onBoard: () => openBoard(),
   });
 
   // THE ONE SUBSCRIPTION THAT DRIVES EVERY REPAINT, in both modes. Live has no timer of its
@@ -186,8 +245,8 @@ function boot() {
       await transport.start({
         onStatus: (description) => {
           source = description;
-          shell.sidebar.setMode(description.mode);
-          shell.navbar.setChip(
+          shell.navbar.setMode(description.mode);
+          shell.setChip(
             sourceChip({
               mode: description.mode,
               connected: description.connected,
@@ -310,9 +369,11 @@ function boot() {
     // WHAT THIS SCREEN DRAWS, ON TOP OF THE STANDING LICENCES. A package's provenance is
     // the statement that everything inside a real outline was generated; it belongs beside
     // the licences because a reader opening that panel is asking one question about both.
-    shell.navbar.setProvenance(
+    shell.setCredits(
+      SOURCE_CREDITS,
       selection.school ? [store.registryOf(selection.school)?.provenance] : [],
     );
+    shell.setPlace(placeOf(selection, store, go));
     // **THE CLOCK LINE MUST NOT CLAIM A MULTIPLIER IN A MODE THAT HAS NONE.** The
     // demonstration runs sixty times faster than real time and says so, which is honest. The
     // live feed runs at real time, and a footer reading "60x real time" under it would be a
@@ -329,10 +390,10 @@ function boot() {
     // application had left. A sentence that has quietly become false is worse than no
     // sentence, so it is recomposed on every repaint from the transport's own account.
     if (sourceFailure) {
-      shell.navbar.setChip('That data source did not answer', false);
+      shell.setChip('That data source did not answer', false);
       shell.setSource(sourceFailure);
     } else if (source) {
-      shell.navbar.setChip(
+      shell.setChip(
         sourceChip({
           mode: source.mode,
           connected: source.connected,
@@ -394,11 +455,10 @@ function boot() {
   // The board injects deviations into a generator that Live does not run; a board that
   // silently vanished would contradict the claim that the two modes are one system more
   // loudly than a stated absence ever could.
-  const boardButton = document.createElement('button');
-  boardButton.type = 'button';
-  boardButton.className = 'boardButton';
-  boardButton.textContent = 'Control board';
-  boardButton.addEventListener('click', () => {
+  const boardButton = shell.navbar.boardButton;
+
+  /** Opens the board over the view, or closes it if it is already there. */
+  function openBoard() {
     if (!modeChoice(selection.mode).board) return;
     if (shell.drawerOpen()) {
       shell.closeDrawer();
@@ -416,8 +476,7 @@ function boot() {
       }),
       'Control board',
     );
-  });
-  shell.sidebar.boardSlot.appendChild(boardButton);
+  }
 
   const updateBoardButton = () => {
     const allowed = modeChoice(selection.mode).board;
@@ -438,7 +497,9 @@ function boot() {
   };
 
   // --- go ------------------------------------------------------------------------
-  shell.sidebar.setMode(selection.mode);
+  shell.navbar.setMode(selection.mode);
+  shell.navbar.setTheme(theme.current());
+  theme.onChange((next) => shell.navbar.setTheme(next));
   mount();
   updateBoardButton();
   useMode(selection.mode).then(updateBoardButton);

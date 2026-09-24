@@ -39,20 +39,23 @@
 }
 
 /*
- * THE ELABORATION, AND THE CLOCK.
+ * THE STRIP: THREE STATEMENTS ABOUT THE SCREEN, AND THE CLOCK.
  *
- * The disclosure itself is the chip in the strip, always on screen and in every screenshot
- * anybody takes. This region carries the rest of the sentence — the engine's host, the depth
- * of the history — and only once a reader has asked for it.
+ * The disclosure chip, what we borrowed, and whatever the current view wants to say about
+ * itself. None of the three is part of the screen — all three are things the screen says
+ * about itself — so they share a strip instead of being spread across three corners.
+ *
+ * The design proposal put this on the floor of the SCENE. The scene only exists on the twin
+ * and the disclosure has to be on every tab without interaction, so it is the shell's own
+ * footer: the same reading position, and it does not vanish when the reader opens Operations.
  */
 .shell__source {
-  border-top: 1px solid var(--border-subtle);
-  background: var(--surface-sunken);
+  border-top: 1px solid var(--chrome-line);
+  background: var(--chrome);
   padding: var(--space-2) var(--space-4);
   display: flex;
-  gap: var(--space-4);
-  align-items: baseline;
-  justify-content: space-between;
+  gap: var(--space-3);
+  align-items: center;
   min-height: var(--status-h);
 }
 
@@ -68,7 +71,12 @@
   max-width: 150ch;
 }
 
+/* The elaboration sits after the controls and pushes the clock to the end. */
+.shell__sourceText { flex: 1 1 100%; order: 3; }
+
+
 .shell__stamp {
+  margin-inline-start: auto;
   color: var(--text-tertiary);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
@@ -93,32 +101,35 @@
 /* ---------------------------------------------------------------- navigation */
 
 /*
- * THE STRIP CARRIES ONLY WHAT CHANGES: the open counts, where the numbers came from, and
- * what this screen borrowed. Identity, the data source and the theme are in the rail,
- * because all three are properties of the session rather than of a screen.
+ * THE BAND: WHERE YOU ARE, WHAT IS WRONG, AND THE THREE THINGS YOU SET ONCE.
+ *
+ * It is mounted on the chassis rather than on a card, which is what stops the frame reading
+ * as one more panel. Three regions and nothing else: the place grows, the tally and the menu
+ * take what they need.
  */
 .navbar {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-card);
+  border-bottom: 1px solid var(--chrome-line);
+  background: var(--chrome);
   min-height: var(--header-h);
 }
 
 /*
- * THE RAIL IS EVERYTHING THAT DOES NOT CHANGE, and it is a column with a docked foot: brand,
- * then the four areas, then the session controls pushed to the bottom. `1fr` on the list is
- * what does the pushing, so the foot sits on the floor of the viewport rather than under the
- * last tab.
+ * THE DOCK HAS ONE JOB: WHERE AM I.
+ *
+ * It carried the session controls at its foot, which put them as far from the content as the
+ * frame allows and left its own middle empty. Identity and four areas, on the chassis, so it
+ * can be read without being looked at — which is the only thing a persistent rail is for.
  */
 .sidebar {
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  border-inline-end: 1px solid var(--border-subtle);
-  background: var(--surface-sunken);
+  grid-template-rows: auto 1fr;
+  border-inline-end: 1px solid var(--chrome-line);
+  background: var(--chrome);
   overflow-y: auto;
   padding-block: var(--space-3);
 }
@@ -141,28 +152,29 @@
  * machine that will not draw WebGL it is the whole view. So it holds its width rather than
  * collapsing, and the scene takes what is left.
  */
+/*
+ * THE SCENE TAKES THE WHOLE AREA AND THE PANEL SITS BESIDE IT, until the panel is collapsed
+ * and the scene takes everything. The path row is gone: the band above says where you are.
+ *
+ * The panel is WIDE because it now holds a detail card rather than only one-line rows. A
+ * published basis, a delivery figure and a trend are sentences, and a sentence in a 26rem
+ * column either wraps into a ribbon or runs off the edge.
+ */
 .twin {
   display: grid;
-  /*
-   * WIDER THAN IT WAS, because the panel now holds a detail card rather than only a list of
-   * one-line rows. A published basis, a delivery figure and a trend are all sentences, and a
-   * sentence in a 26rem column either wraps into a ribbon or runs off the edge.
-   */
   grid-template-columns: 1fr minmax(22rem, 32rem);
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: 1fr auto;
   height: 100%;
   min-height: 0;
 }
 
-.twin__path {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-card);
+.twin[data-panel="collapsed"] { grid-template-columns: 1fr auto; }
+.twin[data-panel="collapsed"] .twin__panel {
+  inline-size: 2.5rem;
+  padding: var(--space-2) 0;
+  overflow: hidden;
 }
+.twin[data-panel="collapsed"] .twin__panel > :not(.twin__collapse) { display: none; }
 
 /* The stage is the positioning context for the reset control in its corner. */
 .twin__stage {
@@ -174,6 +186,7 @@
 }
 
 .twin__panel {
+  position: relative;
   border-inline-start: 1px solid var(--border-subtle);
   overflow-y: auto;
   /* NEVER SIDEWAYS. A panel that scrolls horizontally has hidden something, and what it
