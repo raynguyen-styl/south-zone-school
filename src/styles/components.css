@@ -214,7 +214,7 @@
   position: absolute;
   inset-inline-end: 0;
   inset-block-start: calc(100% + var(--space-2));
-  z-index: var(--z-drawer);
+  z-index: var(--z-menu);
   width: 17rem;
   padding: var(--space-2);
   border: 1px solid var(--border-strong);
@@ -845,22 +845,72 @@
   align-self: center;
 }
 
+/*
+ * **A ROW IS TWO COLUMNS, NOT A STACK.**
+ *
+ * Hairlines alone did not make these read as operations rows — four lines stacked under one
+ * another is a paragraph whichever way it is bordered. What a supervisor scans is a name on
+ * the left and a severity on the right, so the row is laid out that way: the name and its
+ * context in the first column, the severity word and its figure in the second, aligned to
+ * the end.
+ *
+ * The children are placed rather than reordered, so the document order stays the order a
+ * screen reader should hear: what it is, then how it is, then by how much.
+ */
 .rankList__button,
 .sectionList__button,
 .roomList__button,
 .deviceList__button {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  align-items: baseline;
   width: 100%;
   text-align: start;
   font: inherit;
-  padding: var(--space-3) var(--space-3);
+  padding: var(--space-3);
   border: 0;
   border-block-end: 1px solid var(--border-subtle);
   border-inline-start: 3px solid var(--status-ink, var(--border-strong));
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
+}
+
+.rankList__name,
+.sectionList__name,
+.roomList__name,
+.deviceList__name { grid-column: 1; font-weight: var(--weight-medium); }
+
+.rankList__word,
+.sectionList__word,
+.roomList__word,
+.deviceList__word { grid-column: 2; justify-self: end; }
+
+.rankList__detail,
+.sectionList__detail,
+.roomList__detail,
+.deviceList__reporting { grid-column: 1; }
+
+.rankList__cluster,
+.deviceList__value { grid-column: 2; justify-self: end; }
+
+.rankList__detail,
+.sectionList__detail,
+.roomList__detail,
+.rankList__cluster,
+.deviceList__measures,
+.deviceList__reporting {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+}
+
+.deviceList__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
 }
 
 .rankList__button:hover,
@@ -925,27 +975,40 @@
   color: var(--status-stale);
 }
 
+/*
+ * **THE CATALOGUE IS ROWS.**
+ *
+ * Forty-six bordered chips in a two-column grid is the boxes fault in the one list where it
+ * is worst: the longest list in the product, and the one whose job is to say "these are real
+ * schools under contract carrying nothing". Rows say that; a wall of chips says "tags".
+ */
 .catalogue {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  gap: var(--space-1);
+  gap: 0;
   margin-block-end: var(--space-4);
 }
 
+/*
+ * A DASHED SPINE, NOT A DASHED BOX. The dash still says "under contract, carrying nothing" —
+ * that distinction is the whole point of this list — but as an edge rather than an outline,
+ * so forty-six of them read as a roster instead of a wall of tags.
+ */
 .catalogue__item {
   font: inherit;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   text-align: start;
-  padding: var(--space-1) var(--space-2);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-block-end: 1px solid var(--border-subtle);
+  border-inline-start: 3px dashed var(--border-strong);
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
 }
 
 .catalogue__item:hover {
-  border-style: solid;
+  border-inline-start-style: solid;
   color: var(--text-primary);
   background: var(--surface-hover);
 }
@@ -1912,10 +1975,18 @@ summary:focus-visible {
  * presenter's hands are on a trackpad in front of a room and a keystroke nobody can see is
  * not a feature in a pitch.
  */
+/*
+ * TOP LEFT, because the panel now floats over the top right and this was underneath it.
+ *
+ * It is the one scene control that is not a statement about the screen — it moves the
+ * camera — so it stays on the scene rather than joining the disclosure and the credits on
+ * the strip below.
+ */
 .twin__reset {
   position: absolute;
   inset-block-start: var(--space-3);
-  inset-inline-end: var(--space-3);
+  inset-inline-start: var(--space-3);
+  z-index: var(--z-drawer);
   z-index: var(--z-raised);
   font: inherit;
   font-size: var(--text-2xs);

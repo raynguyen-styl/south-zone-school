@@ -346,6 +346,15 @@
   /* The conditions drawer. It floats over the view and the band but never over the skip
      link, which must remain the first thing a keyboard reaches. */
   --z-drawer: 5;
+  /*
+   * ABOVE THE DRAWER, BELOW THE SKIP LINK.
+   *
+   * The session menu drops out of the band into the content area, where the twin's panel now
+   * floats. At the same layer the panel won on document order alone and swallowed every
+   * click meant for the menu — which is the kind of fault that only shows up when somebody
+   * tries to change the theme with a school open.
+   */
+  --z-menu: 8;
   --z-skip-link: 10;
 
   /* ---- Elevation -----------------------------------------------------------
