@@ -168,44 +168,6 @@ separation being watched.
 - **THEN** an open work order exists at that target and the count of active conditions is
   unchanged
 
-### Requirement: A scenario fires at the target the presenter already has on screen
-
-The board SHALL take as its default target the selection last made in the twin, SHALL offer
-choosing another target by school, then section, then device, SHALL offer a random device of
-a chosen sensor type as an alternative to picking one, and SHALL state the current target in
-words before any scenario is fired. The board SHALL name the target's room rather
-than its topic wherever the target is stated, including in the record of what has been fired.
-
-Firing has to be two clicks while the room is watching. A dropdown hunt through blocks,
-floors and rooms in front of a buyer reads as a presenter who does not know their own
-product, and a scenario fired at a room nobody is looking at produces a change nobody sees.
-
-The topic came off this surface because it is the integration argument printed where the
-operational one belongs. A presenter says "the science lab at Henderson Road"; the string
-that addresses it belongs on the screen an integrator opens.
-
-#### Scenario: The board inherits the selection made in the twin
-
-- **WHEN** a room is selected in the twin and the board is opened
-- **THEN** the target strip names that school, section and room, and a fired scenario affects
-  a device in that room
-
-#### Scenario: The target is named by its room, never by its topic
-
-- **WHEN** the target is stated, before or after firing
-- **THEN** it is named by school, section, room and sensor type, and no topic string appears
-
-#### Scenario: A random target of a kind is always a target that can carry the scenario
-
-- **WHEN** a random device of a chosen type is requested for a scenario
-- **THEN** the device selected is of the sensor type that scenario acts on, and the target is
-  named by school, section, room and type before the scenario is fired
-
-#### Scenario: The record of a firing names where it landed
-
-- **WHEN** a scenario has been fired
-- **THEN** the record names the room it was fired at, in words
-
 ### Requirement: The board injects deviations and never writes to the alarm ledger
 
 The board's command surface SHALL be limited to adding and removing deviations in the
@@ -266,29 +228,6 @@ that school and building precede the sensor type.
 - **WHEN** envelopes are flowing
 - **THEN** the last eight are listed with their contract topics, and each one parses back
   into a school, a building, a room and a sensor type
-
-### Requirement: The coverage meter counts what this session actually fired
-
-The board SHALL display, computed from the scenarios fired in the current session rather
-than from the catalogue, how many of the 12 sensor types and how many of the 8 domains have
-been exercised, and whether a silent sensor, a raised work order and an acknowledged alarm
-have each been shown.
-
-A presenter under time pressure cannot hold in their head which of eight domains they have
-already covered, and the meter is what turns "we can show everything" into something the
-room watches being demonstrated. A meter computed from the catalogue would read full before
-a single tile was pressed, which is exactly the claim this change exists to stop making.
-
-#### Scenario: A fresh session claims no coverage
-
-- **WHEN** the board is opened and no scenario has been fired
-- **THEN** the meter states that nothing has been fired yet rather than printing a zero
-
-#### Scenario: The meter reaches full coverage by firing alone
-
-- **WHEN** scenarios are fired until every sensor type and every domain has been exercised
-- **THEN** the meter reads 12 of 12 types and 8 of 8 domains, with silent sensor, work
-  order raised and alarm acknowledged each marked as shown
 
 ### Requirement: Nothing fires unless a person fires it
 
@@ -392,59 +331,28 @@ screen the buyer came to see.
 - **THEN** the board's controls are live again and the target the presenter had chosen is
   still chosen
 
-### Requirement: The target is chosen by school, then section, then device
-
-The board SHALL offer its target through three successive choices — a school, then a section
-within it, then a device within that section — and SHALL present the schools as a list
-carrying each school's crest and name. Each choice SHALL narrow the next, and the board SHALL
-state the chosen device in words, naming its school, its section, its room and its type.
-
-A presenter hunting through one flat list of every device in the estate, in front of a
-buyer, is the failure the target strip was meant to prevent and the flat picker reintroduced.
-Three narrow choices are faster than one long one and, more importantly, they are the same
-three levels the twin drills through — so the board's picker teaches the same model the
-product is arguing for rather than a second, flatter one.
-
-The crest is how a presenter finds the school they mean without reading. It is drawn at the
-size the estate draws it and is never used as a product mark.
-
-#### Scenario: The school list carries crests
-
-- **WHEN** the board's school choice is rendered
-- **THEN** each onboarded school is offered with its crest and its name
-
-#### Scenario: Each choice narrows the next
-
-- **WHEN** a school is chosen
-- **THEN** the section choice offers only that school's sections, and the device choice
-  offers only devices within the chosen section
-
-#### Scenario: The chosen device is stated in words
-
-- **WHEN** a device is chosen
-- **THEN** the board names its school, its section, its room and its sensor type
-
-#### Scenario: No school name is written into the board
-
-- **WHEN** the board module is searched for a school identifier or name
-- **THEN** none is found, and every name shown came from the roster
-
 ### Requirement: The board is reached from the Dashboard's side panel
 
 The control board SHALL be offered as a tab of the Dashboard's side panel, beside the list
-of what is at the current altitude, and SHALL NOT be offered from the session menu or from
-any other working area. Choosing the tab SHALL be carried in the address so that the board
-can be opened cold.
+of what is at the current altitude, SHALL carry no control of its own that closes it, and
+SHALL NOT be offered from the session menu or from any other working area. Choosing the tab
+SHALL be carried in the address so that the board can be opened cold.
 
-The board fires at what the presenter has on screen. A scenario fired at a room nobody is
-looking at produces a change nobody sees, and a board three clicks away in a settings menu is
-a board a presenter loses their place opening.
+The board fires at what the presenter has on screen. It is left the way it is reached — by
+the panel's other tab — and a close button on a panel tab is a leftover of the drawer it used
+to be.
 
 #### Scenario: The board is a panel tab
 
 - **WHEN** the Dashboard is on screen and the panel's control-board tab is chosen
 - **THEN** the board is shown in the panel, targeting the current selection, and the
   address carries the panel tab
+
+#### Scenario: The board has no close control
+
+- **WHEN** the board is open
+- **THEN** no control on the board closes it, and choosing the panel's Places tab returns to
+  the place list
 
 #### Scenario: The session menu offers no board
 
@@ -455,3 +363,73 @@ a board a presenter loses their place opening.
 
 - **WHEN** the application is opened at an address naming a school and the board's panel tab
 - **THEN** the site plan is drawn with the board open beside it
+
+### Requirement: The target is chosen by school, section, level, room and device
+
+The board SHALL offer its target through five successive choices — a school, then a section
+within it, then a level of that section, then a room on that level, then a device in that
+room — and SHALL present the schools as a list carrying each school's crest and name. Each
+choice SHALL narrow the next, SHALL disable any option holding no device, and the board SHALL
+state the chosen device in words, naming its school, its section, its level, its room and its
+type.
+
+Ray's direction of 24 September 2026: a presenter describes a target the way the buyer
+would — *level two, the girls' washroom* — and a device list per section made them read every
+room on every floor to find it. Five narrow choices are the altitudes the Dashboard drills
+through, so the board teaches the same model the product is arguing for.
+
+#### Scenario: The school list carries crests
+
+- **WHEN** the board's school choice is rendered
+- **THEN** each onboarded school is offered with its crest and its name
+
+#### Scenario: Each choice narrows the next
+
+- **WHEN** a section is chosen
+- **THEN** the level choice offers only that section's levels, the room choice only rooms on
+  the chosen level, and the device choice only devices in the chosen room
+
+#### Scenario: An empty option cannot be chosen
+
+- **WHEN** a level or a room holds no device
+- **THEN** it is offered disabled
+
+#### Scenario: The chosen device is stated in words
+
+- **WHEN** a device is chosen
+- **THEN** the board names its school, its section, its level, its room and its sensor type
+
+#### Scenario: No school name is written into the board
+
+- **WHEN** the board module is searched for a school identifier or name
+- **THEN** none is found, and every name shown came from the roster
+
+### Requirement: A scenario fires at the target already on screen
+
+The board SHALL take as its default target the device selected on the Dashboard, else a
+device in the selected room, else on the selected level, else in the selected block, else at
+the selected school, SHALL offer choosing another target by school, section, level, room and
+device, and SHALL state the current target in words before any scenario is fired. The board
+SHALL name the target's room rather than its topic wherever the target is stated, including
+in the record of what has been fired.
+
+Firing has to be two clicks while the room is watching, and a scenario fired at a room nobody
+is looking at produces a change nobody sees. The topic stays off this surface because it is
+the integration argument printed where the operational one belongs.
+
+#### Scenario: The board inherits the selection made on the Dashboard
+
+- **WHEN** a room is selected on the Dashboard and the board is opened
+- **THEN** the board's choices name that school, section, level and room, and a fired
+  scenario affects a device in that room
+
+#### Scenario: The target is named by its room, never by its topic
+
+- **WHEN** the target is stated, before or after firing
+- **THEN** it is named by school, section, level, room and sensor type, and no topic string
+  appears
+
+#### Scenario: The record of a firing names where it landed
+
+- **WHEN** a scenario has been fired
+- **THEN** the record names the room it was fired at, in words

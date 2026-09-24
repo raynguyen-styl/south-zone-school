@@ -310,14 +310,15 @@ shown to would recognise immediately.
 ### Requirement: A package states where its footprint came from and that everything inside it is generated
 
 A package SHALL record the OpenStreetMap way and relation identifiers its footprint was
-derived from, and every surface drawn from that package, including each plan sheet's
-border, SHALL state the OpenStreetMap attribution and state that the rooms, their use and
-their sensors are a representative arrangement rather than a drawing of record.
+derived from and SHALL state that the rooms, their use and their sensors are a
+representative arrangement, and each plan sheet the package exports SHALL carry the
+OpenStreetMap attribution and that statement on its border. The application's screens SHALL
+attribute the footprint on the session menu's licence row and SHALL NOT caption the
+arrangement.
 
 This build does not survey buildings, and a plan sheet is the artefact most likely to leave
-the room on its own and be read as a survey drawing. The footprint is genuinely real, which
-is exactly why the line between the real outline and the generated interior has to be
-printed on the sheet rather than explained by whoever is holding it.
+the room on its own and be read as a survey drawing, so the sheet keeps its border. On screen
+the caption came off at Ray's direction of 24 September 2026.
 
 #### Scenario: The footprint names its source
 

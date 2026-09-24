@@ -178,15 +178,9 @@ sentence SHALL be reachable in one interaction, in the session menu beside the c
 changes the source, and both the word and the sentence SHALL be projected from the one
 module that composes them.
 
-A disclosure the reader has to go looking for is a disclosure that will not be in the
-screenshot, and the artifact most likely to leave the room is a screenshot. What changed is
-the length again: the chip and the paragraph came off the frame at Ray's direction, and what
-remains without interaction is the one word that decides how a figure is read, in the clock
-line that is already in every screenshot. Every simulated figure still carries its own
-qualifier where it is drawn.
-
-Making it a tooltip instead would satisfy the letter of *the screen says so* and not its
-purpose, because a hover state does not appear in a photograph.
+The artifact most likely to leave the room is a screenshot, and the word in the clock line
+is in every screenshot. It is one word and not a disclaimer, and it is what stops a picture
+of demonstration readings from being read as a live estate.
 
 #### Scenario: The sentence is present on each tab
 
@@ -197,7 +191,7 @@ purpose, because a hover state does not appear in a photograph.
 
 - **WHEN** the workspace is in DEMO
 - **THEN** the clock line names the demonstration source, and the session menu's sentence
-  says that no sensor is installed and that the readings are generated in this browser
+  says what drives the readings and where the rule engine runs
 
 #### Scenario: The statement names the host in Live
 
@@ -431,3 +425,41 @@ Dashboard the one place in the product that cannot be left by clicking its own n
 
 - **WHEN** a room is open on the Dashboard and the Dashboard area is activated
 - **THEN** the island is shown with no school, block, level, room or device selected
+
+### Requirement: Each count in the band opens the list behind it and leads to its place
+
+Each cell of the band's tally — Critical, Not reporting, Warning, Work open and Overdue —
+SHALL be a control that opens a list of the alarms or work orders it counts, drawn from the
+same partition the count is computed from, each item naming what it is and where it is in
+words. Activating an item SHALL take the reader to that item's room on the Dashboard, with
+the item's device selected where it has one. One list SHALL be open at a time; it SHALL stay
+open while reports arrive, and SHALL close on Escape, on activating an item or on a click
+outside it. A list longer than thirty items SHALL end with a way to the Operations area.
+
+Ray's direction of 24 September 2026: *two critical* in the band is a figure a presenter can
+read but not act on. The list is the shortest path from the number the room is looking at to
+the place it describes, and building it from the count's own partition means the list and
+the figure cannot disagree.
+
+#### Scenario: The critical cell lists the critical alarms
+
+- **WHEN** the Critical cell reads 2 and is activated
+- **THEN** a list of exactly those two alarms opens, each naming its condition, its school
+  and its room
+
+#### Scenario: An item takes the reader to its room
+
+- **WHEN** an alarm in the list is activated
+- **THEN** the Dashboard opens at that alarm's room with its device selected, and the list
+  closes
+
+#### Scenario: Work open lists the open jobs
+
+- **WHEN** the Work open cell is activated
+- **THEN** a list of the open work orders opens, each naming its trade or summary and its
+  room, and activating one opens that room on the Dashboard
+
+#### Scenario: An open list survives a report
+
+- **WHEN** a list is open and a report arrives
+- **THEN** the list stays open and reflects the new partition

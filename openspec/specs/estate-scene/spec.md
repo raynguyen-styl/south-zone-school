@@ -67,57 +67,29 @@ presenter answer the question in one sentence.
 - **WHEN** the legend states the catalogue count
 - **THEN** it states that those schools are under contract and are not instrumented
 
-### Requirement: Every onboarded school states its severity as a word beside its marker
-
-The estate SHALL render each onboarded school's highest open severity as a word in document
-text alongside its marker, and SHALL NOT let the ring colour be the only carrier of that
-severity.
-
-Definition of Done criterion 5 requires severity as a word in both themes, and the pitch
-room's projector is not ours. A reviewer may be colour blind, a projector may render green
-and amber almost identically, and a word rendered as real text is also the only form a
-screen reader and the contrast gate can both reach. A severity painted only into a scene
-texture is a severity nobody can audit.
-
-#### Scenario: The severity word is auditable text
-
-- **WHEN** the estate is rendered in either theme
-- **THEN** each onboarded marker's severity word is present as document text
-- **AND** the contrast gate audits it against its background in that theme
-
-#### Scenario: The ranking survives a grayscale screenshot
-
-- **WHEN** the estate is viewed without colour
-- **THEN** each onboarded school's severity is still readable from the word beside its
-  marker
-
-#### Scenario: The word and the ring change together
-
-- **WHEN** a school's highest open severity changes
-- **THEN** the word beside its marker and the ring around it both change, from the same
-  derived value
-
 ### Requirement: A school with nothing to report says so, and is never drawn as nominal
 
-The estate SHALL mark an onboarded school whose device has stopped reporting as STALE
-rather than showing that school as nominal, and SHALL show a school that has been onboarded
-but has not yet reported the words NO REPORT YET rather than any figure.
+The estate SHALL mark an onboarded school whose device has stopped reporting with the
+not-reporting ring and a dashed badge counting its silent devices rather than showing that
+school as nominal, and SHALL draw a school that has been onboarded but has not yet reported
+with a dashed ring, no badge and a hover card reading No report yet, rather than any figure.
 
 Definition of Done criterion 3 says a dead battery must never look like all clear, and the
 estate is the altitude at which the temptation is greatest, because a quiet school and a
-silent school look the same from the island. A zero beside a school that has been live for
-thirty seconds is the reading the buyer will remember when the first genuine gap appears.
+silent school look the same from the island.
 
 #### Scenario: A silent device promotes the school to STALE
 
 - **WHEN** a device at an onboarded school has missed its type's stale-after-missed count of
   consecutive reports
-- **THEN** that school's marker reads STALE and does not read NORMAL
+- **THEN** that school's marker carries the not-reporting ring and a dashed badge, and its
+  panel row reads Not reporting rather than Normal
 
 #### Scenario: A school that has just onboarded shows no number
 
 - **WHEN** a school has been onboarded and no reporting interval has yet landed
-- **THEN** its marker reads NO REPORT YET and shows no value and no count
+- **THEN** its marker has a dashed ring and no badge, and its hover card and panel row say
+  No report yet
 
 #### Scenario: Staleness is not dressed as a threshold crossing
 
@@ -218,24 +190,24 @@ is worth more here than a disabled marker that explains nothing.
 
 ### Requirement: A school's mass is pickable, and picking it does what picking its marker does
 
-Every school on the island SHALL be one control — its marker, its crest and its plate
-together — such that activating any part of it has one effect: an onboarded school is
-selected, and a school with no package begins onboarding. That control SHALL be reachable
-from a keyboard, and no school SHALL be reachable only through the panel beside the map.
+Every school on the island SHALL be one control — its crest, its ring and its badges
+together, or its dot for a school with no package — such that activating any part of it has
+one effect: an onboarded school is selected, and a school with no package begins onboarding.
+That control SHALL be reachable from a keyboard, and no school SHALL be reachable only
+through the panel beside the map.
 
-A reader points at the thing on the map. A click that lands beside a small piece of the
-marker and does nothing reads as a map that is decorative, which is the conclusion an
-evaluator is already half expecting.
+A reader points at the thing on the map. A click that lands on a badge and does nothing reads
+as a map that is decorative.
 
 #### Scenario: Picking an onboarded school's mass opens it
 
-- **WHEN** any part of an onboarded school's marker — its crest, its ring or its plate — is
+- **WHEN** any part of an onboarded school's marker — its crest, its ring or a badge — is
   activated
 - **THEN** that school is selected and its site plan is drawn
 
 #### Scenario: Picking a school with no package begins onboarding
 
-- **WHEN** any part of the marker of a school under contract with no package is activated
+- **WHEN** the marker of a school under contract with no package is activated
 - **THEN** onboarding begins for that school
 
 #### Scenario: Nothing is reachable only by its marker
@@ -253,23 +225,55 @@ evaluator is already half expecting.
 
 The estate SHALL place every marker at its school's real coordinates on the flat map and
 SHALL NOT move a ground point to resolve an overlap. Where onboarded markers collide the
-estate SHALL separate their plates while their ground points stay fixed. A marker for a
-school without a package SHALL be drawn smaller than an onboarded one and SHALL carry no
-plate, so that forty-six of them read as a roster rather than as forty-six claims.
+estate SHALL lift the colliding markers off their ground points on short stems and separate
+them just far enough for every badge to show, while each stem ends at the fixed ground
+point. A marker for a school without a package SHALL be drawn as a small dot, a third of an
+onboarded marker, naming the school in a card on hover or focus.
 
 An FM contractor bidding on these campuses knows where they are, so a marker nudged for
-legibility is a map that is wrong in the one way this audience can check by eye. Drawing the
-catalogue small rather than grouping it is what a fixed-scale map allows: with no camera there
-is no distance at which markers collide, so there is nothing to aggregate.
+legibility is a map that is wrong in the one way this audience can check by eye. Gan Eng
+Seng School and Gan Eng Seng Primary are a kilometre apart and print on top of each other at
+the island's zoom.
 
 #### Scenario: Two nearby onboarded schools stay separately readable
 
 - **WHEN** two onboarded schools a kilometre apart are shown on the island
-- **THEN** both plates are separately readable
-- **AND** both ground points are unchanged from their roster coordinates
+- **THEN** both markers and every badge on them are separately readable
+- **AND** a stem from each lifted marker ends at its unchanged roster coordinates
 
 #### Scenario: The catalogue is small and the onboarded schools are not
 
 - **WHEN** the island is drawn
-- **THEN** every school without a package is a small marker with no plate, and every
-  onboarded school is a larger marker with its plate
+- **THEN** every school without a package is a small dot with no standing text, and every
+  onboarded school is a larger crest marker
+
+### Requirement: Every onboarded school carries its counts as badges and its name on hover
+
+The estate SHALL draw each onboarded school as its crest in a ring coloured by its worst
+status, SHALL carry the school's open counts from the roll-up as badges at fixed corners —
+critical solid at the top right, warning outlined at the bottom right, not reporting dashed
+at the bottom left — with no badge for a zero and `99+` above 99, and SHALL show the school's
+name, its cluster and its counts in words in a card on hover or keyboard focus. The marker
+SHALL carry no plate and no standing text, and its accessible name SHALL state the school,
+its status as a word and its counts.
+
+Ray's direction of 24 September 2026, from `design/estate-markers.html`: two plates side by
+side already collide on the island, and forty-eight of them would be a wall of text. The
+corner and the fill of a badge carry the state as well as its tint, so colour is never the
+only signal; the ranked panel beside the map carries every school's word.
+
+#### Scenario: Counts, not words, at rest
+
+- **WHEN** an onboarded school has two critical devices and one in warning
+- **THEN** its marker carries a solid 2 at the top right and an outlined 1 at the bottom
+  right, and no name or word is drawn beside it
+
+#### Scenario: The name comes up on hover and focus
+
+- **WHEN** an onboarded school's marker is hovered or focused from the keyboard
+- **THEN** a card shows its name, its cluster and its counts in words
+
+#### Scenario: A school with nothing open carries no badge
+
+- **WHEN** an onboarded school's worst status is NORMAL
+- **THEN** its ring is the normal colour and it carries no badge

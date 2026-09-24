@@ -54,94 +54,6 @@ is not doing.
   unchanged
 - **THEN** the sentence on screen names the new source kind
 
-### Requirement: The sentence names the producer, the rule engine's host and the depth of history
-
-The sentence SHALL state what is producing the readings, SHALL state that no sensor is
-installed wherever that is true, SHALL state where the rule engine is running, and SHALL
-state how much history sits behind the charts. In Demo it SHALL additionally state the clock
-rate, because Demo does not run at real time. Where a substitute surface is rendering in
-place of the intended one, the sentence SHALL say so.
-
-The word "simulated" on its own tells an evaluator nothing about which parts of the platform
-are ours. These are the questions a technical evaluator asks in order, and answering them in
-the same sentence is cheaper than being asked. Without the depth stated, a window of a few
-dozen reports held in a browser tab reads as a database.
-
-#### Scenario: Demo states its producer, its engine, its window and its clock
-
-- **WHEN** the application is on screen in Demo
-- **THEN** the sentence states that the readings are produced in this browser, that no
-  sensor is installed, that the rule engine runs in this browser, how many reports of
-  history are held, and the clock rate
-
-#### Scenario: Live states that its gateway is simulated
-
-- **WHEN** Live is running against the API's own gateway
-- **THEN** the sentence names the API as the source, states that the gateway is simulated
-  and that no sensor is installed, and states that the rule engine runs in the API
-
-#### Scenario: A substitute surface is named in the sentence
-
-- **WHEN** the three-dimensional scene cannot be rendered and the two-dimensional substitute
-  mounts in its place
-- **THEN** the sentence states that the substitute is what is on screen
-
-### Requirement: Every surface that shows a figure shows the source sentence without interaction
-
-Every surface showing a reading, a count or a money figure SHALL state its data source in
-its frame as a word, visible without hover, click or any other interaction: the data
-source's name, and in LIVE the host. The full composed sentence SHALL be reachable in one
-interaction, in the session menu beside the control that changes the source. Both SHALL be
-projected from the one module that composes them, and no surface SHALL word either itself.
-Every figure derived from simulated readings SHALL keep its own qualifier where it is drawn.
-
-CLAUDE.md rule 1 asks for the disclosure on the screen where the number appears, and a
-screen is photographed, projected and quoted one tab at a time. What changed, at Ray's
-direction on 24 September 2026, is that the chip and the paragraph came off the frame. The
-word that remains is in the clock line that is already in every screenshot, and the
-qualifiers beside each simulated figure — the analysis window note, the reading's quality,
-the generated-interior caption — were never in the chip and are unchanged.
-
-A hover-only statement would fail this requirement. A hover state is not in a screenshot,
-and the screenshot is the artifact most likely to leave the room.
-
-#### Scenario: Each tab states its source in its own frame
-
-- **WHEN** any tab is opened
-- **THEN** its clock line names the data source, with no interaction required to reveal it
-
-#### Scenario: The statement names the producer in Demo
-
-- **WHEN** the workspace is in DEMO
-- **THEN** the clock line names the demonstration source as a word, and the session menu's
-  sentence states that no sensor is installed and that the readings are generated in this
-  browser
-
-#### Scenario: The statement names the host in Live
-
-- **WHEN** the workspace is in LIVE
-- **THEN** the clock line names the data source and the host the readings are read from
-
-#### Scenario: The full sentence is one interaction away, on every surface
-
-- **WHEN** the session menu is opened on any surface carrying a figure
-- **THEN** the full composed sentence is shown beside the data-source control
-
-#### Scenario: The room panel qualifies the readings beside it
-
-- **WHEN** a room is opened and a device's detail is shown with its reading
-- **THEN** the detail states the reading's quality in the same frame as the reading
-
-#### Scenario: A single-tab screenshot still carries its provenance
-
-- **WHEN** an image is captured of one tab alone
-- **THEN** the data source's word is legible in that image, in the clock line
-
-#### Scenario: The statement and the sentence cannot drift
-
-- **WHEN** the wording of either changes
-- **THEN** exactly one module is edited and every surface changes
-
 ### Requirement: The disclosure is proved present in the built script, inside the image build
 
 The build SHALL fail unless every durable disclosure phrase is present in a built script
@@ -217,49 +129,6 @@ later.
 - **WHEN** a measured reading and a simulated reading appear in the same view
 - **THEN** each states its own quality rather than taking a claim made for the screen
 
-### Requirement: Quality is stated as a word wherever a reading is shown
-
-The device table SHALL carry a quality column, and the room panel SHALL state the word
-beside a reading that is simulated as well as giving it its distinct treatment. Shading,
-tint or colour SHALL NEVER be the only carrier of a reading's quality.
-
-This is the same reasoning as Definition of Done criterion 5 applied to provenance rather
-than severity: a reviewer may be colour-blind, and the pitch room's projector is not ours. A
-faint tint that means "generated" is a tint that means nothing at the back of the room.
-
-#### Scenario: Every row names its quality
-
-- **WHEN** the device table is rendered
-- **THEN** every row states measured or simulated as a word
-
-#### Scenario: Provenance survives a greyscale screenshot
-
-- **WHEN** the room panel is rendered without colour
-- **THEN** a simulated reading is still identifiable as simulated from its text
-
-### Requirement: An aggregate states the share of simulated rows in the window it aggregated
-
-Every chart, total, trend and money figure derived from stored history SHALL state, in the
-same frame, the proportion of rows in the window it aggregated whose quality is simulated,
-computed from those rows rather than from a fixed sentence.
-
-The Build Brief's third job for this platform is that the data pays for the next school, so
-the money screen is the one an estates director quotes to somebody who was not in the room.
-A simulated saving read as a metered one is the most expensive misunderstanding this
-demonstration could leave behind, and a computed share stays true when the first measured
-rows arrive.
-
-#### Scenario: A fully generated window says so
-
-- **WHEN** a savings or utilisation figure is shown over a window whose rows are all
-  simulated
-- **THEN** the frame states that every row in that window is simulated
-
-#### Scenario: A mixed window states the counted share
-
-- **WHEN** a window contains both measured and simulated rows
-- **THEN** the stated share matches the rows counted in that window
-
 ### Requirement: A figure the platform measured is distinguished from a figure it budgeted
 
 Where the platform reports a latency or a delivery time, it SHALL mark as measured only the
@@ -282,32 +151,90 @@ because the one can be reproduced on the spot.
 - **WHEN** no sensor, gateway or broker exists in the path
 - **THEN** no figure on that screen is presented as having been measured through one
 
-### Requirement: Anything borrowed from a real external source is attributed where it is drawn
+### Requirement: The sentence names the producer, the engine's host and the depth of history
+
+The sentence SHALL state what is producing the readings, SHALL state where the rule engine is
+running, and SHALL state how much history sits behind the charts. In Demo it SHALL
+additionally state the clock rate, because Demo does not run at real time.
+
+These are the questions a technical evaluator asks in order, and answering them in the same
+sentence is cheaper than being asked. Without the depth stated, a window of a few dozen
+reports held in a browser tab reads as a database.
+
+#### Scenario: Demo states its producer, its engine, its window and its clock
+
+- **WHEN** the application is on screen in Demo
+- **THEN** the sentence states that the readings are driven by the control board in this
+  browser, that the rule engine runs in this browser, how many reports of history are held,
+  and the clock rate
+
+#### Scenario: Live states its producer and its engine
+
+- **WHEN** Live is running against the API's own gateway
+- **THEN** the sentence names the API's store as the source and the platform's model as what
+  produces it, and states that the rule engine runs in the API
+
+### Requirement: Every surface that shows a figure states its data source without interaction
+
+Every surface showing a reading, a count or a money figure SHALL state its data source in
+its frame as a word, visible without hover, click or any other interaction: the data
+source's name, and in LIVE the host. The full composed sentence SHALL be reachable in one
+interaction, in the session menu beside the control that changes the source. Both SHALL be
+projected from the one module that composes them, and no surface SHALL word either itself.
+No surface SHALL carry a further caption, note or qualifier describing its figures as
+generated, simulated, illustrative or representative.
+
+Ray's direction of 24 September 2026 took every such caption off the screen. The word that
+remains is in the clock line that is already in every screenshot; it is one word, it is not a
+disclaimer, and it is what keeps a photograph of the demonstration from being read as a live
+estate.
+
+#### Scenario: Each tab states its source in its own frame
+
+- **WHEN** any tab is opened
+- **THEN** its clock line names the data source, with no interaction required to reveal it
+
+#### Scenario: The statement names the producer in Demo
+
+- **WHEN** the workspace is in DEMO
+- **THEN** the clock line names the demonstration source as a word, and the session menu's
+  sentence says the readings are driven by the control board in this browser
+
+#### Scenario: The statement names the host in Live
+
+- **WHEN** the workspace is in LIVE
+- **THEN** the clock line names the data source and the host the readings are read from
+
+#### Scenario: No figure carries a simulation qualifier
+
+- **WHEN** the analysis window, a device's detail, the caretaker roster, the dispatch board,
+  the onboarding sequence and every Dashboard altitude are rendered
+- **THEN** none of them carries a caption or note describing what it shows as generated,
+  simulated, illustrative or representative
+
+#### Scenario: A single-tab screenshot still carries its source
+
+- **WHEN** an image is captured of one tab alone
+- **THEN** the data source's word is legible in that image, in the clock line
+
+#### Scenario: The statement and the sentence cannot drift
+
+- **WHEN** the wording of either changes
+- **THEN** exactly one module is edited and every surface changes
+
+### Requirement: Anything borrowed from a real external source is attributed on the licence row
 
 A building footprint, an administrative boundary, a crest or any other artefact taken from a
 published external source SHALL carry that source, its licence and the identifiers needed to
 check it, on a row of the session menu present on every surface that draws it and reachable
 in one interaction. That row SHALL name every external source the current screen draws from,
-whatever altitude it is at. Layouts generated inside a real outline SHALL be labelled as a
-representative arrangement rather than a drawing of record, and that label SHALL be visible
-without interaction on the surface that draws them.
-
-This is the mirror image of an undisclosed simulation: a real thing borrowed without
-attribution misleads in the other direction, and the school roster on these screens is real,
-public and known by heart to any contractor bidding on these campuses. Naming the footprint
-and its identifiers is also what lets an evaluator check that the building on screen is
-their building.
+whatever altitude it is at.
 
 Two of the three attributions are licence conditions rather than courtesies —
 OpenStreetMap's ODbL for the footprints, and the Singapore Open Data Licence for the
 planning-area boundaries published through data.gov.sg — so they cannot be dropped by a
-layout decision. The standing Credits control came off the frame at Ray's direction; the
-obligation moved into the session menu, which is present on every surface, rather than
-going away. If the row itself is to go, that is a compliance decision and not a layout one.
-
-The provenance of a generated interior is a different thing and stays inline. It is not an
-attribution; it is the statement that everything inside the real outline was made up, which
-is rule 1 at the altitude where the made-up thing is drawn.
+layout decision. If the row itself is to go, that is a compliance decision and not a layout
+one.
 
 #### Scenario: Every external source is named, at every altitude
 
@@ -315,23 +242,6 @@ is rule 1 at the altitude where the made-up thing is drawn.
   block and in a room
 - **THEN** each external source the current screen draws from is named with its licence,
   including the footprint source, the boundary source and the crest source
-
-#### Scenario: A footprint names the source that supplied it
-
-- **WHEN** a school's footprint is on screen and the attribution row is activated
-- **THEN** the identifiers of the ways and relations the footprint came from are named
-
-#### Scenario: Generated rooms are labelled as representative
-
-- **WHEN** rooms cut from a real footprint are shown
-- **THEN** the surface states without interaction that the arrangement is representative and
-  is not a drawing of record
-
-#### Scenario: Real identity and generated interior are labelled apart
-
-- **WHEN** a screen shows a school's real name, address and cluster together with its
-  generated blocks, rooms and devices
-- **THEN** each of the two is labelled for what it is
 
 #### Scenario: The build fails if a licensed source stops being named
 

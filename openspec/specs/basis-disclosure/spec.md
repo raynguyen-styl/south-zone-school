@@ -5,36 +5,6 @@ Every limit this platform judges against is traceable to a published standard, a
 citation is on the screen where the judgement appears. A figure nobody can source is a
 figure that gets challenged in the room.
 ## Requirements
-### Requirement: The simulation claim is always visible and never behind a disclosure
-
-The platform SHALL state on every screen, without any interaction, which data source is on
-screen — as a word in the frame's clock line — and SHALL state beside every figure derived
-from simulated readings that it is so, and SHALL NOT place either statement inside a
-collapsed region, a tooltip or any other affordance a viewer must operate to read.
-
-CLAUDE.md Rule 1 and Definition of Done criterion 1. This is a pre-award representation to
-a buyer: a dashboard that reads as live telemetry and is not is a misrepresentation, not a
-rounding error. The standing sentence came off the frame at Ray's direction; the word in
-the clock line and the qualifier beside each figure are what discharge the rule now, and
-neither needs a click.
-
-#### Scenario: The claim is present on every rail without interaction
-
-- **WHEN** any working area is opened
-- **THEN** the data source's name is visible in the frame's clock line without expanding,
-  hovering or scrolling
-
-#### Scenario: A currency figure carries its own qualifier
-
-- **WHEN** a figure denominated in money is displayed
-- **THEN** a statement that it is computed from simulated readings is visible beside it,
-  on that screen, without interaction
-
-#### Scenario: A reading states its quality where it is shown
-
-- **WHEN** a device's detail is open on a simulated reading
-- **THEN** the detail states that the reading is simulated, without interaction
-
 ### Requirement: Methodology is reachable on the screen whose figure it explains
 
 Each figure's derivation, counting rule, regulatory basis, assumption or provenance SHALL
@@ -154,3 +124,20 @@ requirement that the simulation claim is never behind a disclosure.
 
 - **WHEN** the disclosure is collapsed
 - **THEN** the delivery figure itself is still visible on the screen
+
+### Requirement: The data source is always visible and never behind a disclosure
+
+The platform SHALL state on every screen, without any interaction, which data source is on
+screen — as a word in the frame's clock line — and SHALL NOT place that word inside a
+collapsed region, a tooltip or any other affordance a viewer must operate to read.
+
+This is a pre-award representation to a buyer. Ray's direction of 24 September 2026 took
+every caption and qualifier off the screen; the word in the clock line stays, because a
+dashboard that reads as live telemetry and is not is a misrepresentation, and one word in the
+frame is what prevents it.
+
+#### Scenario: The claim is present on every rail without interaction
+
+- **WHEN** any working area is opened
+- **THEN** the data source's name is visible in the frame's clock line without expanding,
+  hovering or scrolling

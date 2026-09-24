@@ -306,32 +306,6 @@ statement of exactly how far the claim goes.
 - **WHEN** the module that orders stops is searched for a coordinate
 - **THEN** none is found, and the coordinates came from the roster
 
-### Requirement: Each route carries a parts manifest summed by part
-
-Each route SHALL carry a manifest of the parts its jobs require, summed by part across its
-stops, and SHALL state that the parts list is a representative maintenance schedule rather
-than a priced catalogue.
-
-The claim is that the van is loaded once, in the morning, for the whole round. That claim is
-only demonstrated by a list that has been summed: four stops each needing two washers is one
-line reading eight, not four lines reading two. A per-job parts list leaves the summing to
-the caretaker, which is the work the platform is supposed to have removed.
-
-#### Scenario: The same part across stops is one line
-
-- **WHEN** three stops on one route each require the same part
-- **THEN** the manifest holds one line for that part, with the summed quantity
-
-#### Scenario: A route whose jobs need no parts says so
-
-- **WHEN** no job on a route carries a part
-- **THEN** the manifest states that no parts are required rather than showing an empty list
-
-#### Scenario: The manifest states what its catalogue is
-
-- **WHEN** a manifest is shown
-- **THEN** it states that the parts are a representative schedule and are not priced
-
 ### Requirement: Issues are ordered by severity and carry their trade colour beside its word
 
 The board SHALL present the open conditions ordered worst severity first, each carrying the
@@ -361,3 +335,23 @@ tint, and a reader may not see colour at all.
 - **WHEN** the trade palette and the severity palette are compared
 - **THEN** no trade colour is the same as, or indistinguishable from, a severity colour in
   either theme
+
+### Requirement: Each route carries a parts manifest, summed by part
+
+Each route SHALL carry a manifest of the parts its jobs require, summed by part across its
+stops.
+
+The claim is that the van is loaded once, in the morning, for the whole round. That claim is
+only demonstrated by a list that has been summed: four stops each needing two washers is one
+line reading eight, not four lines reading two. A per-job parts list leaves the summing to
+the caretaker, which is the work the platform is supposed to have removed.
+
+#### Scenario: The same part across stops is one line
+
+- **WHEN** three stops on one route each require the same part
+- **THEN** the manifest holds one line for that part, with the summed quantity
+
+#### Scenario: A route whose jobs need no parts says so
+
+- **WHEN** no job on a route carries a part
+- **THEN** the manifest states that no parts are required rather than showing an empty list

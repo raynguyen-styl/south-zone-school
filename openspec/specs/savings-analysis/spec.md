@@ -132,31 +132,6 @@ analysis is also what keeps the alarm ledger meaning one thing.
 - **WHEN** an occupancy figure is rendered
 - **THEN** it states that counting is doorway thermal or millimetre-wave and involves no camera
 
-### Requirement: A report can be taken away, and carries its own provenance
-
-The analysis tab SHALL produce a report of what is on screen as a file the reader can keep,
-and that file SHALL carry the period, the tariff, the data-source sentence and the count of
-simulated rows in the window, without the reader adding them.
-
-A screenshot leaves the room without its disclosure; an exported file that carries the
-sentence cannot. This is the one artifact of the demonstration most likely to be forwarded to
-somebody who was not in the room, which makes it the one that most needs to explain itself.
-
-#### Scenario: The export carries the disclosure
-
-- **WHEN** a report is exported
-- **THEN** the file contains the composed data-source sentence
-
-#### Scenario: The export carries the window and the tariff
-
-- **WHEN** a report is exported
-- **THEN** the file states the period aggregated and the tariff applied
-
-#### Scenario: The export states the simulated share
-
-- **WHEN** a report is exported from a window containing simulated readings
-- **THEN** the file states how many of the rows were simulated
-
 ### Requirement: The avoided walk is stated as time, with its assumption, and claims no money
 
 Where the analysis states what the platform saves against the morning walk, it SHALL state it
@@ -262,3 +237,23 @@ the wrong one.
 
 - **WHEN** a school is chosen in the Devices scope and the reader moves to Analysis
 - **THEN** Analysis is scoped to the same school without any further choice
+
+### Requirement: A report can be taken away, and names its data source
+
+The analysis tab SHALL produce a report of what is on screen as a file the reader can keep,
+and that file SHALL carry the period, the tariff, the scope and the data source's word, and
+each row's quality, without the reader adding them.
+
+This is the one artifact of the demonstration most likely to be forwarded to somebody who was
+not in the room. The data-source word travels with the figures for the same reason it stands
+in the clock line.
+
+#### Scenario: The export carries the data source
+
+- **WHEN** a report is exported
+- **THEN** the file names the data source the figures came from
+
+#### Scenario: The export carries the window and the tariff
+
+- **WHEN** a report is exported
+- **THEN** the file states the period aggregated and the tariff applied
