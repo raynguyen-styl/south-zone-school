@@ -16,7 +16,7 @@
 
 import {
   AWAITING_FIRST_REPORT, AWAITING_WORD, ENGINE_SENTENCE, hostSentence, IN_MEMORY_HISTORY,
-  NO_SENSOR_INSTALLED, PRODUCER_SENTENCE, SOURCE_WORD, storedHistorySentence,
+  PRODUCER_SENTENCE, SOURCE_WORD, storedHistorySentence,
   STREAM_STOPPED, STREAM_STOPPED_WORD,
 } from '../data/sources.js';
 
@@ -56,9 +56,9 @@ export function sourceSentence(state) {
 /**
  * The one word on every screen, for the clock line.
  *
- * **THIS IS THE PART OF RULE 1 THAT IS IN THE SCREENSHOT.** The chip and the paragraph came
- * off the frame; what is left without interaction is the name of the data source — and in
- * live the host it is served by — in the line that already carries the clock. A stream that
+ * **THIS IS THE PART OF RULE 1 THAT IS IN THE SCREENSHOT.** Every caption came off the
+ * frame; what is left without interaction is the name of the data source — and in live the
+ * host it is served by — in the line that already carries the clock. A stream that
  * has stopped, or has not yet reported, says so in the same line, because a frozen screen
  * and a quiet estate look identical and the difference is the only thing that matters.
  *
@@ -74,18 +74,3 @@ export function sourceWord(state) {
   return word;
 }
 
-/**
- * Whether a piece of text carries the durable disclosure.
- *
- * Used by the smoke walk rather than by the application. It exists so that the check and
- * the constant cannot drift: the gate asks this module what the sentence is rather than
- * carrying its own copy of it.
- *
- * @param {string} text the text
- * @returns {boolean} true if the disclosure is present
- */
-export function carriesDisclosure(text) {
-  return text.includes(NO_SENSOR_INSTALLED);
-}
-
-export { NO_SENSOR_INSTALLED };

@@ -444,31 +444,47 @@ const DELIVERY_TEXT_PAIRS = [
 ];
 
 /**
- * The plans, added when the scenes became drawings.
+ * The plans' markers, cards and the band's lists.
  *
- * **EVERY SEVERITY WORD ON A PLAN IS TEXT ON A SURFACE THE STYLESHEET CHOSE**, and two of
- * those surfaces are new to this list: the slab a room or a block is drawn in, and the map
- * land a corridor and the island are drawn in. A NORMAL room's word is the ok hue on the
- * slab; a room with no report is the idle hue on it; a room's kind is secondary text on it.
- * The tinted rooms reuse the status-on-tint pairs already measured above.
+ * **NOTHING ON A PLAN IS STANDING TEXT NOW; THE FIGURES ARE IN BADGES.** A critical badge's
+ * figure is the inverse ink on the alarm hue; a warning badge's is the warn hue on its wash;
+ * a not-reporting badge's is the stale hue on its wash. The card that names a thing on hover
+ * sits on the raised surface, and carries the status word in its own hue — Normal in the ok
+ * hue, No report yet in the idle hue. The band's lists sit on the same raised surface.
  */
 const PLAN_TEXT_PAIRS = [
-  ['--text-primary', '--scene-slab'],
-  ['--text-secondary', '--scene-slab'],
-  ['--status-ok', '--scene-slab'],
-  ['--status-idle', '--scene-slab'],
-  ['--status-warn', '--scene-slab'],
-  ['--status-alarm', '--scene-slab'],
-  ['--status-stale', '--scene-slab'],
-  ['--text-primary', '--map-land'],
-  ['--text-secondary', '--map-land'],
-  ['--status-ok', '--map-land'],
-  ['--status-idle', '--map-land'],
-  // The word under a device icon, on the room's floor; the missed count in the stale hue.
-  ['--status-stale', '--scene-slab'],
+  // The three badge figures, on the badge itself.
+  ['--text-inverse', '--status-alarm'],
+  ['--status-warn', '--status-warn-bg'],
+  ['--status-stale', '--status-stale-bg'],
+  // The hover card: name, meta, reading line, and the status word when nothing is open.
+  ['--text-primary', '--surface-raised'],
+  ['--text-secondary', '--surface-raised'],
+  ['--text-tertiary', '--surface-raised'],
+  ['--status-ok', '--surface-raised'],
+  ['--status-idle', '--surface-raised'],
+  ['--status-alarm', '--surface-raised'],
+  ['--status-warn', '--surface-raised'],
+  ['--status-stale', '--surface-raised'],
+  // The band's list: what, where, and the way to Operations.
+  ['--accent', '--surface-raised'],
   // The board's inert notice: the warning hue on its own tint.
   ['--status-warn', '--status-warn-bg'],
 ];
+
+/**
+ * A badge and a ring are non-text indicators: each must stand apart from the surface it is
+ * drawn on — the island's estate tint and land, and the slab a block or a room is drawn in.
+ */
+NON_TEXT_PAIRS.push(
+  ['--status-alarm', '--map-estate'],
+  ['--status-warn', '--map-estate'],
+  ['--status-stale', '--map-estate'],
+  ['--status-ok', '--map-estate'],
+  ['--status-alarm', '--scene-slab'],
+  ['--status-warn', '--scene-slab'],
+  ['--status-stale', '--scene-slab'],
+);
 
 TEXT_PAIRS.push(
   ...PLAN_TEXT_PAIRS,

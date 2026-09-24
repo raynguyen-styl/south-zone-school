@@ -16,9 +16,7 @@ import { createDemoTransport } from '../src/app/transport/demoTransport.js';
 import { createLiveTransport } from '../src/app/transport/liveTransport.js';
 import { missingOperations, TRANSPORT_OPERATIONS } from '../src/app/transport/Transport.js';
 import { MODE, MODE_CHOICES, isMode, modeChoice } from '../src/app/transport/modes.js';
-import {
-  sourceSentence, sourceWord, carriesDisclosure, NO_SENSOR_INSTALLED,
-} from '../src/app/source.js';
+import { sourceSentence, sourceWord } from '../src/app/source.js';
 import { STATUS } from '../src/platform/rollup.js';
 import { TABS, isTab, DEFAULT_TAB } from '../src/ui/tabs.js';
 import * as router from '../src/app/router.js';
@@ -83,8 +81,8 @@ test('the source sentence is composed once and says what it is', () => {
   const demoLine = sourceSentence({
     mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null,
   });
-  assert.ok(carriesDisclosure(demoLine), 'the demonstration sentence lost its disclosure');
-  assert.match(demoLine, /generated in this browser/);
+  assert.match(demoLine, /driven by the control board/, 'the demonstration sentence lost its producer');
+  assert.doesNotMatch(demoLine, /simulat|generated|no sensor/i, 'the sentence captions the product as simulated');
   assert.match(demoLine, /reports held in this tab/);
 
   const liveLine = sourceSentence({
@@ -111,10 +109,9 @@ test('a stopped stream says so before it says anything else', () => {
 /**
  * The word in the clock line is what rule 1 leaves on screen without interaction.
  *
- * The chip and the paragraph came off the frame at Ray's direction; what remains in every
- * screenshot is the name of the data source — and in live the host it is served by — in the
- * line that already carries the clock. The full sentence is under the control in the session
- * menu, and it still carries the phrase the build gate greps for.
+ * Every caption came off the frame at Ray's direction; what remains in every screenshot is
+ * the name of the data source — and in live the host it is served by — in the line that
+ * already carries the clock. The full sentence is under the control in the session menu.
  */
 test('the clock line names the data source, and the host in live', () => {
   for (const choice of MODE_CHOICES) {
@@ -126,15 +123,6 @@ test('the clock line names the data source, and the host in live', () => {
       `the ${choice.id} word does not lead with the source's name: "${word}"`,
     );
   }
-  // In the demonstration the browser composes the whole sentence and it carries the phrase
-  // the build gate greps for. In live the sentence is the API's own account of itself and
-  // arrives verbatim, so what is asserted here is the half the browser owns.
-  assert.ok(
-    carriesDisclosure(sourceSentence({
-      mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null,
-    })),
-    'the demonstration sentence does not say that no sensor is installed',
-  );
   assert.match(
     sourceWord({
       mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: null,

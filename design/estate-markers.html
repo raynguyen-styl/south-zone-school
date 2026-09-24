@@ -1,0 +1,1058 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estate markers</title>
+<meta name="description" content="A static design proposal for the Dashboard's Singapore level: each onboarded school counts what is open with badges and no words, and names itself on hover. Nothing here is a reading.">
+<style>
+/* ===========================================================================
+   estate-markers.html — a DESIGN PROPOSAL, not the product.
+
+   The Singapore level of the Dashboard, with the plate beside each onboarded
+   school taken away. What is open at a school is counted by badges on its
+   marker, with no words; the school's name comes up on hover or focus.
+
+   Geography and school positions are real: URA Master Plan 2019 planning areas
+   and the roster's coordinates, projected exactly as src/ui/plan/estatePlan.js
+   projects them. Every count is illustrative and set by the presets below.
+
+   It lives outside src/ on purpose, so the build gates do not scan it. Colours
+   are copied from src/theme/tokens.css; anything this proposal needs that the
+   product does not have is marked NEW TOKEN.
+   =========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* --- copied from tokens.css, dark ------------------------------------ */
+  --surface-page: #0b0f16;
+  --surface-card: #141a24;
+  --surface-sunken: #080c12;
+  --surface-raised: #1b2331;
+  --surface-hover: #1f2838;
+  --border-subtle: #232d3d;
+  --border-strong: #35435a;
+  --border-interactive: #6b7d99;
+  --text-primary: #e8edf5;
+  --text-secondary: #a8b5c7;
+  --text-tertiary: #8595ab;
+  --text-inverse: #0b0f16;
+  --status-ok: #34d399;
+  --status-ok-bg: #0e2a20;
+  --status-warn: #fbbf24;
+  --status-warn-bg: #33260a;
+  --status-alarm: #fb7185;
+  --status-alarm-bg: #3a1220;
+  --status-stale: #c4b5fd;
+  --status-stale-bg: #241b3d;
+  --status-idle: #94a3b8;
+  --status-idle-bg: #161d28;
+  --accent: #38bdf8;
+  --accent-bg: #0d2838;
+  --focus-ring: #fbbf24;
+  --map-sea: #0b0f16;
+  --map-land: #1d2736;
+  --map-estate: #16384c;
+  --crest-plate: #f7f9fc;
+  --crest-ink: #1f2937;
+  --crest-ring: #6b7d99;
+  --pin-stem: #8595ab;
+  --glass-bg: rgba(20, 26, 36, 0.92);
+  --glass-border: rgba(107, 125, 153, 0.5);
+  --shadow-md: 0 4px 12px -4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-lift: 0 18px 40px -18px rgba(0, 0, 0, 0.85);
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+  --tracking-label: 0.06em;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* --- NEW TOKENS this proposal needs ---------------------------------- */
+  /* The onboarded marker's head: the crest disc and its status ring. Fixed in
+     pixels, not map units, so it reads the same at island and close zoom. */
+  --marker-head: 38px;
+  --marker-ring: 3px;
+  /* A count badge. Tall enough for a projector, small enough that three of them
+     sit on one head without becoming a plate again. */
+  --marker-badge: 19px;
+  /* A catalogue school: a dot, deliberately a third of the head. */
+  --marker-dot: 9px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --surface-page: #f4f6f9;
+  --surface-card: #ffffff;
+  --surface-sunken: #e9edf3;
+  --surface-raised: #ffffff;
+  --surface-hover: #eef1f6;
+  --border-subtle: #dde2ea;
+  --border-strong: #b9c2d0;
+  --border-interactive: #6b7482;
+  --text-primary: #14181f;
+  --text-secondary: #4f5b6b;
+  --text-tertiary: #5f6875;
+  --text-inverse: #ffffff;
+  --status-ok: #15703f;
+  --status-ok-bg: #e4f3ea;
+  --status-warn: #8a4f00;
+  --status-warn-bg: #fbeedb;
+  --status-alarm: #b3261e;
+  --status-alarm-bg: #fbe8e6;
+  --status-stale: #5b3a9e;
+  --status-stale-bg: #eee9f9;
+  --status-idle: #5d6675;
+  --status-idle-bg: #e9edf3;
+  --accent: #1f5fbf;
+  --accent-bg: #e6eefb;
+  --focus-ring: #1f5fbf;
+  --map-sea: #e3e9f1;
+  --map-land: #ffffff;
+  --map-estate: #cfe0f8;
+  --crest-plate: #ffffff;
+  --crest-ink: #1f2937;
+  --crest-ring: #6b7482;
+  --pin-stem: #5f6875;
+  --glass-bg: rgba(255, 255, 255, 0.95);
+  --glass-border: rgba(107, 116, 130, 0.45);
+  --shadow-md: 0 4px 12px -4px rgba(20, 24, 31, 0.14), 0 1px 0 rgba(20, 24, 31, 0.04);
+  --shadow-lift: 0 18px 40px -18px rgba(20, 24, 31, 0.3);
+}
+
+/* ------------------------------------------------------------ the page */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.masthead {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-end: var(--space-5);
+  border-block-end: 1px solid var(--border-subtle);
+  margin-block-end: var(--space-6);
+}
+.masthead h1 {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+.masthead p { margin: 0; max-width: 84ch; color: var(--text-secondary); line-height: var(--leading-snug); }
+.masthead strong { color: var(--text-primary); }
+
+.controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.controls__label {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-inline-end: var(--space-1);
+}
+
+.btn {
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.btn:hover { background: var(--surface-hover); }
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  font-weight: var(--weight-semibold);
+}
+.btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+section.board { margin-block-end: var(--space-8); }
+.board__head { display: grid; gap: var(--space-2); margin-block-end: var(--space-4); }
+.board__num {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  color: var(--text-tertiary);
+}
+.board__head h2 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-semibold); }
+.board__why { margin: 0; max-width: 90ch; color: var(--text-secondary); line-height: var(--leading-snug); }
+.board__why em { color: var(--text-primary); font-style: normal; font-weight: var(--weight-medium); }
+.board__foot { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--text-tertiary); max-width: 90ch; }
+
+.frame {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--map-sea);
+  box-shadow: var(--shadow-lift);
+}
+
+/* ------------------------------------------------------------ the legend */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.legend__item { display: inline-flex; align-items: center; gap: var(--space-2); }
+.legend__item .badge { position: static; transform: none; box-shadow: none; }
+
+/* ------------------------------------------------------------ the dashboard mock */
+
+.dash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+
+.map {
+  position: relative;
+  width: 100%;
+  background: var(--map-sea);
+  overflow: hidden;
+}
+.map > svg, .map__marks { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map__marks { pointer-events: none; }
+.map__marks > * { pointer-events: auto; }
+
+.land { fill: var(--map-land); stroke: var(--map-sea); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.land[data-estate="true"] { fill: var(--map-estate); }
+
+.stem { stroke: var(--pin-stem); stroke-width: 1.25; }
+.ground { fill: var(--pin-stem); stroke: var(--map-sea); stroke-width: 1.5; }
+
+.scale {
+  position: absolute;
+  left: var(--space-3);
+  bottom: var(--space-3);
+  display: grid;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  pointer-events: none;
+}
+.scale__bar { height: 4px; border: 1px solid var(--text-tertiary); border-top: 0; }
+
+/* --- a catalogue school ------------------------------------------------ */
+
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 1;
+}
+.dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--marker-dot);
+  height: var(--marker-dot);
+  border-radius: 50%;
+  background: var(--status-idle);
+  box-shadow: 0 0 0 1.5px var(--map-sea);
+  transition: transform 120ms ease;
+}
+.dot:hover::before, .dot:focus-visible::before, .dot[data-hot]::before { transform: scale(1.4); background: var(--text-primary); }
+.dot:hover, .dot:focus-visible, .dot[data-hot] { z-index: 6; }
+.dot:focus-visible { outline: none; }
+.dot:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  outline: 2px solid var(--focus-ring);
+}
+
+/* --- an onboarded school: crest, status ring, count badges ------------- */
+
+.mk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--marker-head);
+  height: var(--marker-head);
+  margin: calc(var(--marker-head) / -2) 0 0 calc(var(--marker-head) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+  --ring: var(--crest-ring);
+}
+.mk:hover, .mk:focus-visible, .mk[data-hot] { z-index: 5; }
+.mk[data-status="CRITICAL"] { --ring: var(--status-alarm); }
+.mk[data-status="STALE"]    { --ring: var(--status-stale); }
+.mk[data-status="WARNING"]  { --ring: var(--status-warn); }
+.mk[data-status="NORMAL"]   { --ring: var(--status-ok); }
+.mk[data-status="NO_DATA"]  { --ring: var(--status-idle); }
+
+.mk__disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--crest-plate);
+  border: var(--marker-ring) solid var(--ring);
+  box-shadow: 0 0 0 2px var(--map-sea), var(--shadow-md);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.mk[data-status="NO_DATA"] .mk__disc { border-style: dashed; }
+/* A critical school carries a halo in its own tint: a second, larger shape, so it
+   separates from its neighbours on a projector that flattens the red. */
+.mk[data-status="CRITICAL"] .mk__disc { box-shadow: 0 0 0 2px var(--map-sea), 0 0 0 7px var(--status-alarm-bg), var(--shadow-md); }
+.mk[data-selected] .mk__disc { box-shadow: 0 0 0 2px var(--map-sea), 0 0 0 4.5px var(--accent), var(--shadow-md); }
+
+.mk__crest { width: 100%; height: 100%; object-fit: contain; padding: 3px; display: block; }
+.mk__mono { color: var(--crest-ink); font-weight: var(--weight-semibold); font-size: var(--text-2xs); }
+
+.mk:focus-visible { outline: none; }
+.mk:focus-visible .mk__disc { outline: 2px solid var(--focus-ring); outline-offset: 5px; }
+
+/* The count badges. Position is part of the code: critical at top right,
+   warning at bottom right, not-reporting at bottom left, always, so a badge
+   is read by where it sits as well as by its tint. Fill is the other half:
+   solid for critical, outlined for warning, dashed for not reporting. */
+.badge {
+  position: absolute;
+  min-width: var(--marker-badge);
+  height: var(--marker-badge);
+  padding: 0 5px;
+  border-radius: calc(var(--marker-badge) / 2);
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--map-sea);
+  white-space: nowrap;
+}
+.badge--critical {
+  background: var(--status-alarm);
+  color: var(--text-inverse);
+  top: 0;
+  right: 0;
+  transform: translate(45%, -35%);
+}
+.badge--warning {
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+  border: 2px solid var(--status-warn);
+  bottom: 0;
+  right: 0;
+  transform: translate(45%, 35%);
+}
+.badge--stale {
+  background: var(--status-stale-bg);
+  color: var(--status-stale);
+  border: 1.5px dashed var(--status-stale);
+  bottom: 0;
+  left: 0;
+  transform: translate(-45%, 35%);
+}
+
+/* --- the hover card: the name, and the counts in words ------------------ */
+
+.tip {
+  position: absolute;
+  z-index: 10;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  transform: translate(-50%, 4px);
+  width: max-content;
+  max-width: 260px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--glass-bg);
+  box-shadow: var(--shadow-lift);
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease, visibility 0s linear 120ms;
+}
+.tip[data-side="below"] { bottom: auto; top: calc(100% + 14px); transform: translate(-50%, -4px); }
+.tip[data-align="start"] { left: -6px; transform: translate(0, 4px); }
+.tip[data-align="end"] { left: auto; right: -6px; transform: translate(0, 4px); }
+.tip[data-side="below"][data-align="start"], .tip[data-side="below"][data-align="end"] { transform: translate(0, -4px); }
+
+.mk:hover .tip, .mk:focus-visible .tip, .mk[data-hot] .tip,
+.dot:hover .tip, .dot:focus-visible .tip, .dot[data-hot] .tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.mk:hover .tip[data-align], .mk:focus-visible .tip[data-align], .mk[data-hot] .tip[data-align],
+.dot:hover .tip[data-align], .dot:focus-visible .tip[data-align], .dot[data-hot] .tip[data-align] { transform: translate(0, 0); }
+
+.tip__name { display: block; font-size: var(--text-sm); font-weight: var(--weight-semibold); line-height: var(--leading-snug); }
+.tip__meta { display: block; font-size: var(--text-2xs); color: var(--text-tertiary); letter-spacing: 0.02em; margin-block-start: 1px; }
+.tip__counts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-block-start: var(--space-2); font-size: var(--text-xs); color: var(--text-secondary); }
+.tip__count { display: inline-flex; align-items: center; gap: 6px; }
+.tip__count .badge { position: static; transform: none; box-shadow: none; }
+.tip__word { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.tip__word[data-status="NORMAL"] { color: var(--status-ok); }
+.tip__word[data-status="NO_DATA"] { color: var(--status-idle); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tip, .dot::before { transition: none; }
+}
+
+/* --- the side panel, as the Dashboard has it --------------------------- */
+
+.panel {
+  border-inline-start: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.panel__tabs { display: flex; border-block-end: 1px solid var(--border-subtle); }
+.panel__tab {
+  flex: 1;
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-tertiary);
+  text-align: center;
+  border-block-end: 2px solid transparent;
+}
+.panel__tab[aria-selected="true"] { color: var(--text-primary); border-color: var(--accent); }
+.panel__body { padding: var(--space-4); overflow: auto; display: grid; align-content: start; gap: var(--space-2); }
+.panel__heading {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  font-weight: var(--weight-medium);
+}
+.panel__heading span { font-family: var(--font-mono); }
+.panel__note { margin: var(--space-3) 0 0; font-size: var(--text-xs); color: var(--text-tertiary); line-height: var(--leading-snug); }
+
+.row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  padding: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.row:hover, .row[data-hot] { background: var(--surface-hover); border-color: var(--border-interactive); }
+.row__crest { width: 28px; height: 28px; border-radius: 50%; background: var(--crest-plate); object-fit: contain; padding: 2px; }
+.row__name { font-size: var(--text-xs); font-weight: var(--weight-semibold); line-height: var(--leading-snug); }
+.row__word { display: block; font-size: var(--text-2xs); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-label); }
+.row__counts { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-2xs); color: var(--text-secondary); text-align: right; }
+
+[data-word="CRITICAL"] { color: var(--status-alarm); }
+[data-word="STALE"] { color: var(--status-stale); }
+[data-word="WARNING"] { color: var(--status-warn); }
+[data-word="NORMAL"] { color: var(--status-ok); }
+[data-word="NO_DATA"] { color: var(--status-idle); }
+
+/* ------------------------------------------------------------ the states grid */
+
+.states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--space-4);
+}
+.state {
+  margin: 0;
+  display: grid;
+  grid-template-rows: 214px auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  overflow: visible;
+  background: var(--surface-card);
+}
+.state__stage {
+  position: relative;
+  background: var(--map-estate);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.state__stage .mk, .state__stage .dot { left: 50%; top: 58%; }
+.state[data-pinned] .state__stage .mk, .state[data-pinned] .state__stage .dot { top: 20%; }
+.state .tip { max-width: 176px; }
+.state figcaption { padding: var(--space-3); display: grid; gap: 2px; border-block-start: 1px solid var(--border-subtle); }
+.state__title { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.state__desc { font-size: var(--text-2xs); color: var(--text-tertiary); line-height: var(--leading-snug); }
+
+/* ------------------------------------------------------------ notes */
+
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-4); }
+.note {
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.note h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.note p, .note li { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: var(--leading-snug); }
+.note ul { margin: 0; padding-inline-start: var(--space-4); display: grid; gap: var(--space-1); }
+.note code { font-family: var(--font-mono); font-size: 0.95em; color: var(--text-primary); }
+.note[data-kind="decide"] { border-color: var(--status-warn); }
+.note[data-kind="decide"] h3 { color: var(--status-warn); }
+
+@media (max-width: 900px) {
+  .dash { grid-template-columns: 1fr; }
+  .panel { border-inline-start: 0; border-block-start: 1px solid var(--border-subtle); }
+}
+@media (max-width: 560px) {
+  .page { padding: var(--space-5) var(--space-4) var(--space-6); }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="masthead">
+  <div class="board__num">PROPOSAL · DASHBOARD · SINGAPORE LEVEL</div>
+  <h1>Estate markers: counts without words</h1>
+  <p>The plate beside each onboarded school is gone. <strong>What is open at a school is counted by
+  badges on its marker</strong>: a solid badge for critical, an outlined one for warning, a dashed one
+  for sensors that have stopped reporting. Each badge always sits at the same corner. A school with
+  nothing open carries no badge at all, and its ring says Normal. <strong>The name comes up on hover
+  or keyboard focus</strong>, together with the counts written out.</p>
+  <p>The map and the school positions are real. Every count is illustrative; change them with the
+  presets. Hover a marker, a grey dot or a row in the panel.</p>
+  <div class="controls" role="group" aria-label="Theme">
+    <span class="controls__label">Theme</span>
+    <button class="btn" type="button" data-theme-set="dark" aria-pressed="true">Dark</button>
+    <button class="btn" type="button" data-theme-set="light" aria-pressed="false">Light</button>
+  </div>
+  <div class="legend" aria-label="Legend">
+    <span class="legend__item"><span class="badge badge--critical">2</span> critical, solid, top right</span>
+    <span class="legend__item"><span class="badge badge--warning">5</span> warning, outlined, bottom right</span>
+    <span class="legend__item"><span class="badge badge--stale">1</span> not reporting, dashed, bottom left</span>
+    <span class="legend__item">No badge: nothing open. Ring colour: the worst status.</span>
+  </div>
+</header>
+
+<section class="board" id="b01" aria-labelledby="b01-title">
+  <div class="board__head">
+    <div class="board__num">01</div>
+    <h2 id="b01-title">In place, at the zoom in your screenshot</h2>
+    <p class="board__why">The three S4 schools in Bukit Merah, with the Places panel beside them as the
+    Dashboard has it. <em>The map carries no words; the panel still does</em>, so the severity word is
+    on the screen one glance away, and the panel row and the marker light each other up on hover.</p>
+  </div>
+  <div class="controls" role="group" aria-label="Scenario" style="margin-block-end: var(--space-3)">
+    <span class="controls__label">Preset</span>
+    <button class="btn" type="button" data-preset="screenshot" aria-pressed="true">As in the screenshot</button>
+    <button class="btn" type="button" data-preset="washroom" aria-pressed="false">Washroom scenario fired</button>
+    <button class="btn" type="button" data-preset="silent" aria-pressed="false">A sensor goes silent</button>
+    <button class="btn" type="button" data-preset="worst" aria-pressed="false">Worst case</button>
+  </div>
+  <div class="frame">
+    <div class="dash">
+      <div class="map" id="map-close"></div>
+      <aside class="panel" aria-label="Side panel">
+        <div class="panel__tabs" role="tablist">
+          <div class="panel__tab" role="tab" aria-selected="true">Places</div>
+          <div class="panel__tab" role="tab" aria-selected="false">Control board</div>
+        </div>
+        <div class="panel__body">
+          <h3 class="panel__heading">Onboarded · <span id="onboarded-count">2</span></h3>
+          <div id="rows" style="display: grid; gap: var(--space-2)"></div>
+          <p class="panel__note">Under contract · <span id="catalogue-count">46</span>. Every grey dot on the map is one of them;
+          hover it for its name.</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+  <p class="board__foot">Clicking a marker opens its site plan, as it does today. The plate's
+  <em>i</em> (inspect) control leaves with the plate; inspecting a school moves to its row in the panel.</p>
+</section>
+
+<section class="board" id="b02" aria-labelledby="b02-title">
+  <div class="board__head">
+    <div class="board__num">02</div>
+    <h2 id="b02-title">The whole island, where two schools a kilometre apart collide</h2>
+    <p class="board__why">At the Dashboard's default zoom, Gan Eng Seng School and Gan Eng Seng Primary
+    are about 20&nbsp;px apart, and their markers print on top of each other, as in your screenshot.
+    <em>Ground points never move.</em> The markers lift off their ground point on a short stem and
+    fan apart just far enough for every badge to show.</p>
+  </div>
+  <div class="controls" role="group" aria-label="Collision handling" style="margin-block-end: var(--space-3)">
+    <span class="controls__label">Overlap</span>
+    <button class="btn" type="button" data-fan="on" aria-pressed="true">Lift and fan apart</button>
+    <button class="btn" type="button" data-fan="off" aria-pressed="false">Leave in place</button>
+  </div>
+  <div class="frame">
+    <div class="map" id="map-island"></div>
+  </div>
+  <p class="board__foot">Same preset as board 01. A marker can cover a grey catalogue dot at this zoom;
+  the dot is still in the Places panel's count and comes back as soon as the map is zoomed.</p>
+</section>
+
+<section class="board" id="b03" aria-labelledby="b03-title">
+  <div class="board__head">
+    <div class="board__num">03</div>
+    <h2 id="b03-title">Every state a marker can be in</h2>
+    <p class="board__why">Hover or tab through them. <em>Colour is never the only signal</em>: each badge
+    is also told apart by its fill and its corner, the ring for a school with no report yet is dashed,
+    and every marker's accessible name says the counts in words.</p>
+  </div>
+  <div class="states" id="states"></div>
+</section>
+
+<section class="board" id="b04" aria-labelledby="b04-title">
+  <div class="board__head">
+    <div class="board__num">04</div>
+    <h2 id="b04-title">What this changes</h2>
+  </div>
+  <div class="notes">
+    <div class="note" data-kind="decide">
+      <h3>Needs a decision: the severity word leaves the map</h3>
+      <p>The project's rules ask for the severity word on the map itself, not only in a panel
+      (<code>CLAUDE.md</code> stack rules; <code>brief.md</code>, Running It, <em>Measured at the pilot
+      school</em>: "severity stated as a word"; the basis-disclosure spec). Here the word stays on screen
+      in the Places panel, the hover card and the accessible name, and the map shows only badges. Adopting
+      this means amending that rule for the Singapore level only; blocks, floors, rooms and devices keep
+      their words.</p>
+    </div>
+    <div class="note">
+      <h3>Not reporting gets its own badge</h3>
+      <p>You asked for warning and critical. A third, dashed badge counts sensors that have stopped
+      reporting, because the platform ranks silence above a warning. Without it, a school whose only
+      trouble is a dead battery would show a ring and no badge, and look calm. A silent sensor is never
+      a zero.</p>
+    </div>
+    <div class="note">
+      <h3>How the counts read</h3>
+      <ul>
+        <li>Zero is never printed: no badge means none.</li>
+        <li>Above 99 the badge reads <code>99+</code>; the exact figure is in the hover card and the panel.</li>
+        <li>Digits are monospace with tabular figures, so a badge does not change width as it updates.</li>
+        <li>The ring is still the worst status, taken from the store's roll-up, not derived here.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>What the build would touch</h3>
+      <ul>
+        <li><code>src/ui/plan/estatePlan.js</code>: the plate and leader go; badges and the hover card come in; heads lift and fan instead of plates.</li>
+        <li><code>src/theme/tokens.css</code>: four NEW TOKENs, the marker and badge sizes.</li>
+        <li><code>qa/smoke.mjs</code> and <code>qa/wcag-contrast.mjs</code>: the marker checks and the badge ink pairs.</li>
+        <li>An OpenSpec change, for the word rule above.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+/* The island and the roster, projected as src/ui/plan/estatePlan.js projects them. */
+const MAP = {"extent":{"minX":-500,"minY":-315.5,"maxX":500,"maxY":315.5},"unitsPerKm":18.6,"areas":[{"name":"Bedok","estate":false,"d":"M176.5 27.2L179.6 28.4L195.3 20.9L214.8 16.2L225.4 15.3L235.8 10L241.8 8.7L235.1 -5.8L222.3 -16.6L211.5 -32.5L189.9 -37.1L171.7 -55.1L161.8 -62.2L149.7 -56.2L142.9 -49.1L136.9 -53.7L127.6 -46.6L125.7 -42.7L114.3 -41.7L105.6 -45.2L102.1 -39.8L121.8 -19.5L120.5 2.1L130.7 27.2L147.9 23L151 34.8L158.2 31.9L168.2 30.9L176.5 27.2Z"},{"name":"Boon Lay","estate":false,"d":"M-262.3 -19.9L-260.8 -27.2L-290.7 -19.1L-311.8 -19.1L-313.1 7L-325.3 7.9L-343.7 16.6L-342.7 19.5L-340.8 20.1L-338.3 40.4L-323.2 38.8L-317.4 36.7L-318 28L-314.7 22.2L-313.7 24.9L-316.2 28.4L-313.7 37.5L-312.4 39.4L-305.8 39.6L-305.8 31.5L-314.3 22L-311 22.4L-306 28.2L-299.8 30.3L-299.6 34.8L-288.4 34.2L-289.4 32.5L-286.9 27.4L-287.2 22.8L-284.2 22.4L-284.2 9.3L-264.1 8.9L-262.5 -1.9L-264.8 -14.9L-262.3 -19.9Z"},{"name":"Bukit Batok","estate":false,"d":"M-171.7 -106.6L-177.7 -126.7L-192 -120.2L-198.2 -110.1L-212.7 -97L-226.8 -80.6L-228.9 -74.4L-225.2 -62.6L-227.3 -56.8L-213.4 -53.3L-168.6 -28.8L-168.6 -35.7L-170.9 -37.3L-171.7 -43.1L-169.6 -48.7L-165.5 -50.2L-173.6 -58.3L-165.7 -59.3L-158.7 -63L-160.3 -71.9L-164.7 -81.5L-164.7 -95.2L-171.7 -106.6Z"},{"name":"Bukit Merah","estate":true,"d":"M-48.4 121.1L-47.6 125.2L-47.4 121.1L-43.6 125.4L-37.8 127.3L-39.7 127.9L-34.1 128.3L-32.8 126.9L-31.2 127.3L-32.4 128.9L-21.9 132.3L-9.2 125.8L-22.3 113.6L-34.3 114L-46.7 121.1L-47.4 115.1L-30.8 106.1L-15.9 105.7L-2.2 118.4L-0.5 116.5L-5.5 110.1L-2.6 107.4L9 120L10.7 118.4L7.8 115.3L10.1 114L9.6 102.2L-2.6 95.4L-9.8 95.4L-16.1 78.4L-24.1 71.5L-24.8 60.9L-28.1 54.3L-38 53.7L-46.7 55.4L-52.5 51.8L-62.1 50.2L-64.1 50.8L-65.4 56.2L-78.9 54.3L-91.1 66.3L-94.6 72.8L-90.9 82.7L-93.2 89.8L-92.7 95.2L-99 104.5L-86.7 116.7L-86.1 113.8L-82.4 109.3L-76.2 111.1L-74.1 108.2L-71.6 108.2L-66.4 112.2L-70.4 113.8L-70.6 112.4L-73.1 111.3L-76 113.8L-75.3 115.3L-69.5 115.3L-70.2 114.2L-66 112.4L-56.7 114.8L-56.7 116.9L-59.8 117.3L-56.1 117.5L-56.1 115.1L-49 115.1L-48.6 124.6L-48.4 115.1L-48.4 121.1Z"},{"name":"Bukit Panjang","estate":false,"d":"M-150.2 -148.6L-169.8 -149.7L-190.4 -145.7L-176.3 -124L-173.4 -109.9L-164.9 -95.8L-164.7 -81.5L-160.3 -71.9L-158.9 -63.2L-155.1 -57.4L-147.5 -52.9L-143.3 -48.3L-134.8 -49.5L-123.8 -53.9L-121.6 -56.2L-125.9 -62.2L-122.8 -63.9L-119.5 -63.2L-119.3 -60.7L-114.5 -63.6L-119.3 -69.9L-131.1 -78.6L-137.5 -88.1L-147 -126.9L-150.2 -148.6Z"},{"name":"Bukit Timah","estate":true,"d":"M-102.1 -61.2L-111 -64.1L-117.2 -62.8L-119.3 -60.7L-119.3 -63.2L-122.8 -63.9L-125.9 -62.2L-121.6 -56.2L-123.4 -54.1L-134.8 -49.5L-143.3 -48.3L-147.5 -52.9L-155.1 -57.4L-158.7 -63L-165.7 -59.3L-173.6 -58.3L-165.5 -50.2L-169.6 -48.7L-171.7 -43.1L-170.9 -37.3L-168.6 -35.7L-168.6 -28.8L-170.3 -28.6L-163.4 -26.1L-161.3 -23.6L-147.9 -16.2L-153.7 -12L-157.2 -6.8L-157 -0.2L-141.5 11.4L-129 15.8L-127.8 15.5L-126.7 10.4L-128.8 7.5L-124.9 5.8L-118.9 11L-115.5 17.2L-115.5 15.1L-111.6 10.8L-105.4 13.5L-106.6 18L-103.9 18.7L-102.5 20.3L-103.9 22L-100.6 24.3L-97.7 18.5L-92.5 23.6L-87.2 7.7L-70.6 -6.2L-68.1 -20.7L-58.8 -35.7L-71.6 -42.3L-73.1 -45.4L-76.8 -46.2L-76.8 -47.9L-82 -46.4L-88.6 -47.3L-102.1 -61.2Z"},{"name":"Central Water Catchment","estate":false,"d":"M-82.8 -192.2L-85.3 -198.6L-92.3 -202.3L-132.1 -191.3L-156 -189.5L-152 -171.4L-148.3 -133.7L-138.1 -90.4L-132.1 -79.6L-119.3 -69.9L-114.5 -63.6L-107.5 -63.6L-102.1 -61.2L-88.6 -47.3L-82 -46.4L-76.8 -47.9L-76.8 -46.2L-73.1 -45.4L-71.6 -42.3L-58.8 -35.7L-55.6 -42.7L-49.2 -45.8L-42.6 -46.9L-28.9 -45.2L-24.1 -47.1L-20.4 -51.6L-21 -57.6L-23.1 -57.4L-27.3 -64.3L-30.2 -64.7L-35.5 -71.5L-42 -73.8L-48.6 -69.9L-59 -75.3L-54.4 -88.3L-46.5 -89.4L-44.7 -92.7L-41.1 -91.4L-38.7 -101.4L-40.7 -105.1L-39.5 -110.7L-42.8 -113.6L-42.8 -119.4L-39.7 -121.9L-39.9 -124L-43.8 -126.7L-47.8 -124.6L-54.8 -128.3L-60.4 -127.9L-57.3 -134.3L-56.9 -138.3L-58.5 -141.4L-62.7 -141.6L-59.2 -145.1L-60 -147.8L-58.3 -156.9L-67.3 -161.9L-82.8 -192.2Z"},{"name":"Changi","estate":false,"d":"M280.7 -155.5L268.5 -153L263.7 -149.7L261.5 -145.9L261 -143L264.6 -139.7L273.1 -124.8L265.2 -114.8L274.3 -111.3L275.5 -108L267 -100.1L263.7 -91.8L255.6 -86.2L251.5 -73.6L243.2 -70.7L244.7 -66.3L257.5 -46.4L283 -34L272.8 -7.9L285.7 -0.8L283.6 3.9L286.5 11.2L283.8 13.7L299.2 9.1L318.4 16.8L328.8 14.7L339.4 18.7L343.5 18.5L348.1 14.3L348.5 4.4L381.7 -74.8L381.9 -80.4L386.4 -86.9L345.4 -106.8L338.1 -103.7L329.4 -106.6L331.3 -111.7L335.2 -111.9L335.6 -114L333 -113.8L330.1 -115.9L315.3 -145.7L306 -151.1L292.3 -154.4L280.7 -155.5Z"},{"name":"Choa Chu Kang","estate":false,"d":"M-208 -179.9L-213.6 -174.3L-216.1 -160.7L-221 -151.1L-221 -147L-218.3 -141L-236.8 -125L-225.8 -114.8L-210.5 -110.3L-204 -104.7L-197.4 -111.1L-193.1 -119.6L-177.7 -126.7L-190.4 -145.7L-194.1 -145.9L-196.8 -165.4L-195.8 -176.6L-198.9 -178.9L-208 -179.9Z"},{"name":"Clementi","estate":false,"d":"M-165.5 -26.1L-202.2 -47.1L-203.4 -44.6L-200.7 -16.6L-196.4 -8.9L-205.9 10.2L-205.5 18.9L-200.5 19.5L-195.1 22.8L-185.8 41.9L-175.4 35.9L-164.9 56L-160.5 49.3L-159.7 37.7L-157 31.3L-154.9 14.9L-157.8 -5.6L-153.9 -11.8L-147.9 -16.2L-161.3 -23.6L-163.4 -26.1L-165.5 -26.1Z"},{"name":"Hougang","estate":false,"d":"M71.6 -143.3L64.6 -145.3L54.2 -142.4L61.7 -135.4L62.3 -118.2L60.4 -104.1L54.6 -90.4L56.5 -83.1L64.6 -73.2L61.2 -70.1L66.8 -67.2L69.7 -58.7L82.2 -42.1L86.9 -31.1L99 -36.7L106.8 -46.9L108.3 -52.4L106.6 -59.7L102.1 -58.5L97.1 -60.5L96.5 -62.6L101 -73.4L103.7 -72.4L106.8 -77.9L114.1 -80L122.8 -96.2L130.7 -118.8L126.3 -124.6L120.5 -128.1L103.9 -126L91.1 -127.9L71.6 -143.3Z"},{"name":"Jurong East","estate":false,"d":"M-279.9 39.4L-257.5 39.4L-262.3 39L-261.2 36.1L-272.6 26.3L-279.1 24L-279.3 21.1L-271.8 21.1L-257.9 32.8L-247.4 37.9L-243 35.2L-219.8 41L-214.6 35.9L-211.7 36.7L-213 42.5L-202.8 45.8L-189.7 44.6L-185.8 41.9L-195.1 22.8L-205.7 18L-205.9 10.2L-196.4 -8.9L-200.9 -17.6L-203.8 -43.3L-202.2 -47.1L-214.4 -53.7L-227.3 -56.8L-238 -67.4L-246.3 -72.6L-246.1 -53.5L-259.2 -54.5L-260.2 -50.2L-252.7 -38.1L-253.2 -20.9L-250.7 -13.3L-263.9 -10.4L-262.5 -1.9L-264.1 8.9L-284.2 9.3L-284.2 22.4L-282.2 21.1L-280.9 24L-281.1 43.9L-279.9 43.9L-279.9 39.4Z"},{"name":"Jurong West","estate":false,"d":"M-246.3 -62.8L-246.3 -72.6L-254.8 -76.1L-266.2 -76.9L-273.7 -79.6L-291.7 -94.7L-323.8 -57.2L-340.4 -44.4L-350.4 -41L-356.6 -25.7L-347 -24L-347.5 -19.1L-290.7 -19.1L-260.8 -27.2L-261.2 -22L-264.8 -14.9L-263.9 -10.4L-250.7 -13.3L-253.2 -20.9L-252.7 -38.1L-260.2 -50.2L-259.2 -54.5L-246.1 -53.5L-246.3 -62.8Z"},{"name":"Pasir Ris","estate":false,"d":"M182.1 -170.8L172.3 -168.1L172.5 -170L158.4 -163.4L145.6 -150.7L139.6 -139.5L152.6 -126.7L182.1 -115.7L194.3 -109L204.5 -101.4L228.1 -94.3L236.8 -86.2L243.2 -70.7L251.1 -73.2L255.6 -86.2L263.7 -91.8L267 -100.1L275.5 -108L274.3 -111.3L265.2 -114.8L273.1 -124.8L264.6 -139.7L261 -143L249.6 -133.9L249.8 -129.6L247.2 -128.5L244.2 -131.6L230.4 -130L211.9 -133.5L198.9 -143.3L199.5 -153.4L194.3 -158.8L185.4 -154.2L185.6 -157.8L190.2 -162.5L182.1 -170.8Z"},{"name":"Pioneer","estate":false,"d":"M-333.4 -19.1L-347.5 -19.1L-347 -24L-356.6 -25.7L-371.9 -19.3L-396 8.5L-391.2 13.1L-393.5 15.5L-392.6 17.6L-408.6 35L-404.5 39.8L-400.3 36.5L-394.1 43.7L-396 45.4L-394.5 47.1L-392.2 45.2L-389.5 47.5L-390.4 49.1L-377.7 55.4L-373.8 62L-357.8 48.1L-367.8 37.5L-369.2 25.5L-361.1 24.5L-360.5 33.2L-349.3 45.6L-342.1 42.7L-344.6 21.1L-342.7 19.5L-343.7 16.6L-325.3 7.9L-313.1 7L-312.8 5L-311.8 -19.1L-333.4 -19.1Z"},{"name":"Punggol","estate":false,"d":"M132.3 -213.3L126.3 -212.3L124.5 -210.2L118 -210.6L109.7 -205.2L106 -199.2L104.8 -199.8L97.1 -187L84.2 -177.2L82.6 -171.2L101.7 -168.7L112.6 -165L125.3 -156.1L139.6 -139.5L144.1 -148.6L149.9 -155.7L159.7 -164.2L172.5 -170L171.7 -172.1L174.6 -175.4L158.7 -192L149.5 -196.9L148.7 -199.8L143.7 -204.4L139.2 -202.3L136.1 -212.5L132.3 -213.3Z"},{"name":"Queenstown","estate":true,"d":"M-129.2 15.5L-141.5 11.4L-157 -0.2L-154.7 13.5L-161.3 51.2L-164.9 56L-166.3 54.7L-175.4 35.9L-182.9 40.2L-173.8 50L-178.8 58L-154.7 72.6L-161.3 83.5L-187.5 67.8L-194.7 69L-200.5 78.8L-158 104.5L-145.2 82.7L-125.1 94.9L-141.7 123.1L-127.4 131.8L-109.7 102.4L-100.8 107.8L-92.7 95.2L-93.2 89.8L-90.9 82.3L-94.6 73.4L-91.1 66.3L-78.7 54.1L-65.4 56.2L-62.9 45.2L-75.5 45.2L-79.5 41.9L-79.9 37.9L-81.3 39.2L-87.4 37.5L-90.7 24.7L-97.7 18.5L-100.6 24.3L-102.1 23.4L-103.9 22L-102.5 20.3L-103.9 18.7L-106.6 18L-105.4 13.5L-111.6 10.8L-115.5 15.1L-115.5 17.2L-118.9 11L-124.9 5.8L-128.8 7.5L-126.7 10.4L-127.8 15.5L-129.2 15.5Z"},{"name":"Seletar","estate":false,"d":"M103.9 -199.8L102.7 -200.5L105.4 -207.5L103.5 -211.5L86.5 -221.4L83.6 -216.8L82 -217.7L85.3 -222.2L67.7 -233.8L58.1 -234.5L48.2 -228.9L46.1 -224.3L35.3 -214.1L30.6 -205.4L29.7 -190.5L17.7 -180.4L16.5 -174.3L17.9 -171.2L22.1 -169.8L82.6 -171.2L84.5 -177.5L92.1 -182L100 -190.5L103.9 -199.8Z"},{"name":"Sembawang","estate":false,"d":"M-61.5 -315.5L-77.2 -313.5L-79.5 -315.1L-91.1 -311.8L-114.3 -297.3L-107.7 -288.2L-102.3 -283.8L-96.3 -286.3L-91.3 -273L-87.8 -268.5L-82.4 -264.5L-62.9 -255.6L-49.6 -242.6L-45.9 -241.5L-38.9 -245.2L-34.5 -255L-21.2 -263.3L-28.7 -275.3L1.8 -294.2L-20.2 -303.1L-24.1 -301.6L-29.1 -293.1L-31.2 -294.2L-26.2 -302.9L-40.3 -311L-50.5 -295.2L-46.9 -305L-51.3 -298.1L-52.3 -298.7L-48.8 -305.2L-50.7 -305.6L-50.1 -308.1L-54.8 -305.8L-57.1 -302.5L-58.8 -303.5L-51.3 -311L-61.5 -315.5Z"},{"name":"Sengkang","estate":false,"d":"M86.1 -171L64.8 -171.7L22.5 -169.8L17.9 -171.2L17.1 -167.1L11.3 -162.7L17.1 -164L21.2 -161.5L23.1 -150.3L53.6 -142.6L64.1 -145.3L68.7 -144.7L91.1 -127.9L103.9 -126L120.5 -128.1L126.3 -124.6L130.7 -118.8L142.1 -127.1L146.2 -132.3L125.3 -156.1L117.4 -162.3L102.9 -168.3L86.1 -171Z"},{"name":"Serangoon","estate":true,"d":"M73.5 -53.7L69.5 -58.9L66.8 -67.2L61.2 -70.1L64.6 -73.2L56.5 -83.1L54.6 -90.4L61.7 -109.5L61.5 -136L54.2 -142.4L23.1 -150.3L23.7 -122.5L28.9 -104.3L20.6 -74.6L27.9 -51.4L37.6 -53.3L47.2 -50L62.3 -53.3L79.1 -46.2L73.5 -53.7Z"},{"name":"Kallang","estate":true,"d":"M32.8 -24.3L29.5 -16.6L18.1 -5.2L-0.5 5.6L-5.5 16.6L3.8 24.9L7.8 19.7L8.6 20.5L15.4 10.4L17.5 14.1L15.6 16.6L26.2 26.5L31.8 35.2L39.9 29.4L41.6 31.7L44.7 29.6L45.1 34.6L38.2 42.7L38 50.6L53.6 48.1L79.5 47.3L79.9 36.1L77.4 30.3L70.6 24.3L60.2 20.3L57.5 4.6L60 -3.1L47.4 -17.6L32.8 -24.3Z"},{"name":"Lim Chu Kang","estate":false,"d":"M-257.9 -274.9L-278 -271.2L-288.6 -263.3L-290.9 -263.9L-291.1 -261.6L-304.4 -250.8L-312.6 -241.3L-319.1 -238.6L-314.9 -234.1L-313.3 -226.2L-310.6 -222.9L-310.8 -219.1L-304.4 -216.8L-307.3 -207.5L-301.2 -206.3L-302.5 -203.6L-293.6 -194.2L-277.8 -195.5L-272.2 -198.8L-266 -191.8L-246.3 -192L-214.8 -223.5L-215 -234.7L-220 -248.1L-227.9 -246.9L-228.7 -252.5L-226 -257.5L-234.5 -262.5L-235.1 -264.5L-238 -264.5L-236.6 -265.8L-239.9 -264.3L-237 -266.4L-241.1 -268.1L-240.1 -270.3L-239.1 -268.5L-239.5 -270.1L-244.2 -273.9L-257.9 -274.9Z"},{"name":"North-Eastern Islands","estate":false,"d":"M207.4 -184.5L201.1 -185.5L210.1 -175.6L222.1 -165.8L222.9 -167.7L221 -175L212.7 -177.5L207.4 -184.5ZM168 -209.6L173.6 -204.4L179.8 -204.4L181.2 -201.3L211.3 -189.3L210.9 -187.4L214.6 -180.4L220.8 -180.8L223.7 -178.9L225.2 -174.6L231 -167.7L251.3 -171L261 -176L264.8 -173.9L272 -177.5L290.3 -177.2L292.5 -174.3L293.8 -177.2L309.7 -177.2L320.3 -174.6L323.6 -176.6L315.5 -201.1L311 -206.1L304.6 -208.8L287.6 -208.3L283.2 -205.9L273.3 -205.2L263.7 -206.5L255.9 -209.6L237.2 -205.4L226 -205.4L224.8 -208.3L220.4 -207.5L212.5 -211L209.6 -215.6L204.9 -218.3L179.8 -227L177.1 -224.1L173.2 -222.9L170.5 -219.1L164.7 -217.9L164.7 -215.2L166.9 -213.9L168 -209.6ZM429.3 -235.7L429.7 -237.6L428.3 -238.8L414.2 -241.3L407.6 -251.1L400.9 -252.9L392.6 -252.7L368 -245.7L361.3 -242.1L339.6 -222.4L336.1 -215.4L336.5 -207.5L342.5 -191.1L347 -187.4L363.6 -186.6L368.2 -188.4L373.2 -193.6L379.8 -192.4L375.9 -185.5L378.5 -178.5L376.3 -175.2L368.8 -172.5L351.4 -172.9L349.3 -171.2L354.1 -156.9L362 -145.3L484 -40.2L488.4 -39.4L491.3 -41.9L491.5 -45.4L473.7 -75L471.8 -92.3L475.1 -109.9L482 -129.6L499 -160.9L500 -176.8L496.7 -181.8L490.7 -183.7L493.6 -189.7L484 -208.1L461.9 -224.9L438 -234.3L430.8 -233.6L429.3 -235.7Z"},{"name":"Novena","estate":true,"d":"M-22.7 -47.9L-28.9 -45.2L-45.9 -46.9L-55 -43.3L-68.1 -20.7L-69.5 -9.7L-55.6 -7.9L-24.6 2.3L-15.4 12.2L-5.5 16.6L-1.3 6.4L18.1 -5.2L29.5 -16.6L32 -24.5L20 -21.8L1.8 -23.2L-13.2 -21.1L-20.2 -33.4L-20.2 -43.3L-22.7 -47.9Z"},{"name":"Simpang","estate":false,"d":"M52.7 -251.7L30.2 -277.6L27.9 -278L22.1 -275.3L26.4 -263.9L26.8 -257.9L30.6 -255L38.7 -243.4L42.6 -241.9L46.7 -243L52.3 -247.3L52.7 -251.7ZM34.3 -239.9L32.8 -243.4L34.1 -244.2L24.6 -256.6L16.7 -277.6L22.3 -279.9L23.5 -282.1L15 -288L1.8 -294.2L-28.7 -275.3L-20.8 -262.9L-5.9 -251.1L-0.3 -240.7L14.8 -227L31.2 -219.5L22.5 -223.7L36.8 -235.1L38 -239.9L34.3 -239.9Z"},{"name":"Southern Islands","estate":false,"d":"M-30.8 210.6L-31.4 213.5L-29.9 215.2L-27.5 212.1L-30.8 210.6ZM-24.8 213.5L-28.1 217.9L-26.2 220.4L-23.7 219.7L-22.7 216.2L-21.5 216.8L-24.8 213.5ZM28.3 195.5L25.2 193.2L22.9 194L25.2 197.2L27.9 196.7L26.4 197.8L28.3 200.3L27.5 199.2L32 201.5L29.9 202.3L31.2 202.7L32.2 198.6L29.7 194.7L28.3 195.5ZM-13.2 186.4L-15.9 179.1L-19.2 175L-22.7 173.7L-24.1 177.7L-20.2 185.7L-14.8 188.9L-13.2 186.4ZM17.5 161.1L15 154.4L10.7 151.5L-3.6 163.4L-4.7 166.3L-2 167.7L6.7 161.9L14.8 165.2L17.1 164L17.5 161.1ZM25.4 203L19.4 196.9L18.5 192.2L14.8 192.8L13 188.9L14.8 185.5L16.7 185.7L16.5 186.8L21.7 184.9L23.5 179.1L9 180.6L8.4 181.8L9.8 182.4L5.3 184.3L3.6 180.4L-2.8 178.7L0.9 183.3L2.6 181.8L5.1 184.7L4.2 187.6L0.1 189.3L-0.3 190.9L2.4 190.5L6.3 185.5L6.7 188.2L10.7 188L10.9 191.3L8.6 190.9L6.7 192.4L11.3 195.7L8.8 202.3L5.9 201.1L7.6 202.3L6.7 203.4L2.8 201.3L3.4 200.1L-3 197.2L-7.8 199.8L4.9 215L9.2 218.1L10.9 216.8L8.6 214.1L9.6 209L8.6 209.6L8 205.4L9.6 205L9.6 206.3L9 202.5L11.5 198.8L20.8 209.4L23.7 208.1L22.7 206.3L24.4 204.2L25.8 205.2L25.4 203ZM-49.2 126.7L-49.2 124.4L-49.6 126.5L-53.2 124.8L-53.4 126.3L-55.6 123.1L-60 121.5L-66.8 124L-83.4 121.9L-75.5 132.3L-75.8 129.2L-64.6 137.4L-60.6 142.2L-56.1 144.7L-54.8 143.9L-55.9 143L-53.8 142.8L-48.4 146.8L-47.4 149.1L-49 149.5L-48.6 150.9L-40.9 159L-40.5 157.1L-38 157.8L-34.3 161.7L-35.5 163.8L-29.7 167.3L-21.2 164.2L-21.9 165.8L-20.2 165.6L-15 162.1L-6.1 153L2.6 139.7L3 137.9L-0.9 135.6L-9.6 137.7L-11.3 134.5L-17.7 133.7L-20.2 135.6L-24.4 135.6L-30.8 132.5L-41.1 132.5L-47.6 129.2L-47.6 125.2L-48.4 128.3L-49.2 126.7Z"},{"name":"Sungei Kadut","estate":false,"d":"M-183.9 -258.7L-213.4 -264.7L-215.6 -263.1L-215.4 -249L-216.1 -250.2L-224.4 -249.4L-225.4 -254L-226.8 -252.1L-227.5 -246.3L-224.8 -248.1L-220 -248.1L-214.6 -231.6L-214.8 -223.5L-223.1 -215L-217.3 -197.8L-217.9 -186.4L-213.2 -181.4L-198.9 -178.9L-195.8 -176.6L-196.8 -165.4L-194.1 -145.9L-184.1 -145.9L-169.8 -149.7L-150.2 -148.6L-152 -171.4L-156.4 -192.6L-157.2 -218.5L-162 -234.9L-162.8 -252.7L-166.1 -253.1L-169.4 -257.9L-175.9 -260.6L-183.9 -258.7Z"},{"name":"Toa Payoh","estate":true,"d":"M-4.5 -52.4L-12.3 -54.7L-22.7 -47.9L-20.2 -43.3L-20.2 -33.4L-13.2 -21.1L1.8 -23.2L20 -21.8L30.6 -24.7L45.1 -19.1L68.1 -26.7L86.9 -31.1L79.1 -46.2L62.7 -53.3L46.7 -50L37.6 -53.3L15.2 -51L-4.5 -52.4Z"},{"name":"Tuas","estate":false,"d":"M-430.6 -70.7L-431.4 -71.5L-432.6 -66.1L-434.9 -68.6L-440.1 -64.9L-442.8 -66.8L-440.5 -64.3L-440.1 -57.4L-438.2 -55.6L-436.2 -56.4L-440.3 -49.1L-439.7 -46L-442 -39.8L-444.9 -38.4L-467.5 -2.3L-468.7 7.9L-464.8 9.3L-460.8 -0.8L-456.9 0.6L-473.1 44.6L-474.9 45.4L-475.5 52.2L-474.1 52.4L-469.9 63.9L-470.6 71.7L-475.1 78.6L-485.7 83.8L-488.8 87.7L-497.7 111.7L-491.3 111.7L-491.3 119.2L-500 119.2L-500 121.1L-491.7 121.1L-491.7 130.4L-486.9 130.4L-486.9 136.2L-493.6 136.2L-493.6 149.7L-486.1 149.7L-486.1 155.3L-500 155.3L-500 198.2L-498.1 203.4L-493.6 206.7L-423.9 224.7L-412.1 218.3L-390.4 210.2L-393.9 201.1L-476 201.1L-476 185.3L-408.6 185.3L-408.6 166.7L-476 166.7L-476 152.6L-433.5 152.6L-419.8 146.4L-419.8 133.9L-476 133.9L-476 119.6L-421.9 119.6L-422.1 101.2L-429.5 101L-428.1 81.9L-413.6 81.1L-409.2 77.5L-407.8 72.8L-408.6 68.2L-415.4 55.6L-419.2 36.5L-409.8 27.4L-406.3 26.3L-395.3 14.7L-394.1 16L-391.2 13.1L-396 8.5L-371.5 -19.5L-376.3 -23.8L-393.5 -31.1L-404 -41.9L-404.7 -51.6L-408.4 -54.5L-414.4 -55.6L-430.6 -70.7Z"},{"name":"Western Islands","estate":false,"d":"M-195.1 192.4L-202.6 188.4L-197.6 191.8L-196.4 196.3L-198.2 197.4L-192.8 196.1L-194.9 196.5L-194.1 193.4L-192.6 194.9L-195.1 192.4ZM-184.1 251.7L-189.9 251.7L-189.9 253.5L-182.5 253.5L-182.5 251.7L-184.1 251.7ZM-205.9 187.2L-207.6 187.8L-207.8 194L-206.3 193L-205.1 195.1L-207.4 195.5L-203.8 198.2L-200.1 197.2L-202.2 195.7L-200.5 192.4L-206.5 190.7L-206.9 187.4L-204.2 187.8L-205.9 187.2ZM-111.8 223.9L-114.3 223.9L-114.1 229.5L-110.8 236.5L-100.6 243L-94.4 244.4L-94.6 242.1L-100.6 235.9L-104.4 229.5L-111.8 223.9ZM-236 295L-243.4 297.1L-245.9 301.8L-240.1 303.5L-238.2 309.3L-234.1 314.1L-231.6 313L-225.8 315.5L-222.5 313.7L-223.3 308.3L-222.1 304.1L-224.6 303.5L-223.3 302.5L-220.6 303.7L-218.5 298.9L-221.7 299.1L-226.4 296L-228.1 296.5L-228.7 299.8L-228.5 296.5L-232.2 298.1L-236 295ZM-247.8 261.8L-255.2 264.3L-258.8 270.3L-258.3 273.2L-260.4 271.6L-268.7 272.8L-265.2 281.1L-265 287.1L-261.7 283.8L-258.8 284.2L-254 280.7L-251.9 281.9L-245.7 280.3L-245.1 274.5L-245.9 273L-249.2 273L-245.9 272.8L-244.7 275.1L-245.9 270.1L-243.8 274.9L-241.3 273L-239.3 273.4L-238.9 271L-240.5 271L-238.9 269.5L-241.8 264.7L-244.5 264.1L-246.9 265.8L-243.2 263.7L-247.8 261.8ZM-176.5 162.1L-180 163.4L-181 165.4L-178.8 178.5L-174 181.4L-165.5 182.2L-157.8 185.1L-154.3 188.4L-152.6 194.2L-140.8 195.9L-143.5 189.5L-145.4 188.7L-144.8 186.4L-150.4 179.7L-156 174.8L-156.8 176L-158.4 175L-160.7 171.2L-169.4 163.8L-176.5 162.1ZM-199.5 171.9L-202.4 169.2L-208.6 168.5L-215.2 170L-222.3 175.2L-220.4 178.7L-216.1 181L-196.6 183.9L-179.4 192.2L-161.8 194L-157.8 189.1L-165.1 183.7L-172.7 184.1L-180.4 181.2L-185.6 169.8L-190.6 172.5L-191.6 174.8L-199.5 171.9ZM-255.9 218.7L-259.2 217.9L-275.8 222.6L-289.8 236.1L-269.5 240.7L-256.5 239L-249.4 240.7L-240.5 239L-243 239.4L-242.8 235.7L-238.9 236.7L-238.7 239L-234.7 238.6L-238.2 233.4L-237.4 234.7L-239.1 235.1L-247.8 229.5L-244 226L-241.1 229.5L-243.6 223.3L-246.3 221.6L-245.5 222.9L-248.6 224.7L-252.1 225.1L-256.3 220.8L-255.6 218.7L-253 219.7L-255.9 218.7ZM-180.2 218.9L-182.5 209.8L-181.9 220.8L-185.2 233.2L-183.5 239.4L-181 243.8L-178.3 239.6L-176.9 241.9L-174.8 239.9L-174.8 238.2L-176.9 237.4L-174.4 239.4L-173.4 237.8L-172.3 242.8L-173.8 246.9L-179.2 253.5L-179 256.2L-166.7 268.7L-162.2 270.1L-157.4 269.3L-148.5 261.8L-146.6 253.1L-138.8 248.8L-135.9 245.5L-135.6 233.8L-137.9 224.3L-148.5 224.5L-159.5 230.1L-167.8 229.1L-172.7 231.1L-173.6 233.2L-173.2 230.5L-175 230.7L-173.6 229.5L-176.9 230.7L-179 229.7L-176.9 230.5L-174 228.9L-175.2 228L-174.2 225.3L-175 224.3L-178.5 225.3L-177.1 224.9L-178.1 221.4L-177.1 219.1L-180.2 218.9ZM-278.7 56L-280.1 52.9L-279.9 43.9L-281.1 43.9L-280.1 56L-286.9 53.7L-291.3 54.1L-296.3 57.4L-313.5 77.1L-312.2 78.2L-313.7 81.7L-311.6 85.2L-314.1 85L-313.5 86.4L-318.2 88.3L-320.9 86L-329.2 94.9L-337.3 87.3L-323.2 74.6L-322 70.1L-311.2 58.5L-311.6 56.8L-328.2 57.6L-337.3 60.1L-353.5 69.9L-385.8 92.5L-389.9 86.4L-400.5 94.7L-400.5 104.9L-381.2 152.6L-377.1 157.6L-369.2 173.5L-360.7 174.3L-352.8 186.2L-362.2 196.9L-367.4 187L-362.4 198.6L-357.6 197.8L-340 180.2L-340.8 177.2L-331.5 167.9L-329.2 169.4L-324.5 162.9L-333.8 126.3L-345.8 115.1L-335.6 104.1L-324.5 114.4L-316.8 141.6L-291.9 132.9L-275.3 123.6L-276 121.1L-294.6 109.9L-291.9 104.1L-286.5 107L-283.4 102.2L-282.2 107.6L-256.3 121.7L-244 116.1L-234.7 108.4L-238.2 102.4L-250.3 97.2L-239.1 99.9L-236.4 102.4L-227.5 99.5L-221.5 94.5L-230.2 84.2L-238.2 82.7L-241.6 78.2L-244 77.9L-249.6 71.3L-250.9 65.1L-253.8 60.1L-261 56.6L-265.4 59.3L-263.5 56.2L-266.8 55.1L-268.5 57.8L-278.7 56Z"},{"name":"Western Water Catchment","estate":false,"d":"M-319.1 -238.6L-326.1 -238L-329.8 -234.5L-333 -234.9L-334 -230.9L-339.2 -233.4L-343.1 -229.1L-348.1 -227.8L-349.9 -229.1L-353.1 -224.5L-352.4 -222.9L-357.8 -221L-359.5 -214.4L-358.2 -211.2L-356.6 -211.7L-357.6 -210.2L-356.8 -208.8L-358.7 -210.4L-362 -208.6L-360.5 -205.7L-362.2 -206.1L-363.6 -201.7L-361.1 -197.4L-365.5 -196.3L-365.5 -193L-370.7 -186.8L-373.2 -188L-376.9 -187.2L-378.5 -181.8L-382.3 -180.2L-379.4 -172.9L-381.2 -171.9L-380.6 -169.4L-383.1 -166.1L-381.5 -163.2L-381.9 -153.2L-384.1 -145.7L-387.9 -141.8L-387 -138.3L-389.3 -139.1L-392.6 -136L-391.6 -134.1L-393.7 -134.5L-393.3 -132.1L-400.7 -116.5L-402.6 -116.1L-402.6 -112.8L-405.3 -116.3L-405.9 -113.2L-409.6 -111.9L-421 -87.3L-427.5 -81.1L-428.1 -81.9L-431.4 -71.5L-414.4 -55.6L-408.4 -54.5L-404.7 -51.6L-404 -41.9L-393.5 -31.1L-376.3 -23.8L-371.5 -19.5L-356.6 -25.7L-350.4 -41L-340.4 -44.4L-323.8 -57.2L-289.6 -96.4L-283.2 -100.1L-254.8 -109.5L-218.3 -141L-221 -147L-221 -151.1L-216.1 -160.7L-214.2 -173.1L-209.2 -180.2L-214.8 -182.2L-217.7 -186L-217.3 -197.8L-223.1 -215L-246.7 -192L-266 -191.8L-272.2 -198.8L-277.8 -195.5L-293 -194L-302.5 -203.6L-301.2 -206.3L-307.3 -207.5L-304.4 -216.8L-310.8 -219.1L-310.6 -222.9L-313.3 -226.2L-314.9 -234.1L-319.1 -238.6Z"},{"name":"Woodlands","estate":false,"d":"M-112.2 -294.2L-114.3 -297.3L-131.5 -284L-157.6 -269.3L-161.3 -277.6L-160.3 -269.7L-164.9 -264.9L-165.5 -260.4L-171.1 -258.7L-166.1 -253.1L-162.8 -252.7L-162 -234.9L-157.6 -221.4L-156.8 -213.3L-146.6 -220.6L-134.4 -223.7L-121.3 -222.2L-107.7 -215.6L-74.7 -254L-73.1 -260.6L-82.4 -264.5L-89 -269.5L-96.3 -286.3L-102.3 -283.8L-112.2 -294.2Z"},{"name":"River Valley","estate":true,"d":"M-33.9 30.3L-40.1 29.2L-44.5 32.3L-48.8 33L-49 36.1L-43 40L-35.3 40.2L-34.5 47.7L-29.1 46.2L-29.7 48.5L-26.6 54.1L-23.7 54.1L-23.1 55.6L-22.1 53.7L-16.9 57.2L-13 54.9L-7.6 45.4L-9.8 41.3L-15 40.2L-16.9 42.3L-19 41.7L-19.8 39.2L-25.2 37.7L-33.9 30.3Z"},{"name":"Rochor","estate":true,"d":"M19.2 19.7L15.6 16.6L17.5 14.1L15.4 10.4L8.6 20.5L7.8 19.7L3.8 24.9L0.1 21.8L-0.7 24.3L3.6 27.4L2.6 31.3L-2 28.6L-3.2 30.3L-3.2 35.7L-1.1 38.4L4 38.6L11.1 46L18.5 37.3L15 32.3L19.2 33.4L25.8 39L31.8 35.2L26.2 26.5L19.2 19.7Z"},{"name":"Singapore River","estate":false,"d":"M-26.6 54.1L-29.7 48.5L-29.1 46.2L-34.5 47.7L-31.4 54.7L-28.1 54.3L-25 60.1L-24.4 65.5L-23.1 64.7L-21.9 65.7L-20.8 63.6L-14.2 60.9L0.5 68.8L1.8 66.8L5.3 68.4L8 67L2.8 59.1L-10.1 50.8L-13 54.9L-16.9 57.2L-22.1 53.7L-23.1 55.6L-23.7 54.1L-26.6 54.1Z"},{"name":"Straits View","estate":false,"d":"M32.6 101.2L40.3 94.9L23.7 84.2L11.5 103.4L9.6 102.2L9.6 104.7L11.7 104.7L18.5 109.9L25.2 106.6L28.9 111.7L30.6 110.5L27 105.3L32.6 101.2Z"},{"name":"Changi Bay","estate":false,"d":"M389.5 -85L386.4 -86.9L383.3 -82.5L389.1 -82.5L402.2 -74.4L405.5 -68.6L403.8 -63.2L406.7 -62.4L407.4 -66.1L404.7 -73L389.5 -85ZM382.3 -80.4L381.7 -74.8L347.9 6L364.5 5.6L364.2 -3.3L377.3 -3.7L377.5 5.2L385 5L386.8 2.5L385 1.2L384.6 -12.4L361.6 -11.8L360.3 -14.7L364.5 -30.1L384.8 -77.3L382.3 -80.4Z"},{"name":"Marine Parade","estate":false,"d":"M126.7 18.2L123.8 11L113.1 18.9L98.8 18.7L88.6 20.7L88.6 25.5L78.9 27.2L76.4 29.2L79.9 36.1L79.5 47.3L63.7 47.9L60 51.6L59.2 56.6L70.8 70.1L76.6 63.6L79.7 63.9L86.5 57.6L89.4 58.5L96.1 52L99.4 52.7L107.5 48.1L150.4 34.4L147.9 23L130.7 27.2L126.7 18.2Z"},{"name":"Downtown Core","estate":false,"d":"M40.7 30.5L39.9 29.4L25.8 39L19.2 33.4L14.8 32.3L18.5 37.3L7.8 49.8L2.4 59.7L5.1 61.4L8 67L5.3 68.4L1.8 66.8L0.5 68.8L5.7 72.1L3.2 75.5L4.7 76.3L1.3 81.1L-2.2 78.6L-3.2 79.6L-4.5 77.3L-5.9 78.8L-3.6 81.7L-5.1 89.4L-7.6 88.9L-8 91.2L-11.3 91.6L-9.8 95.4L-2.6 95.4L11.5 103.4L28.5 76.5L30.4 62.2L36 62.4L37.4 60.7L36.4 51L38 50.6L38.2 42.7L45.9 32.3L44.7 29.6L41.6 31.7L40.7 30.5Z"},{"name":"Marina East","estate":false,"d":"M68.9 71.9L70.8 70.1L59 56.2L60 51.6L63.7 47.9L36.4 51L36.8 61.8L53 77.3L55.6 75.5L62.9 79L63.1 77.9L60 78.4L68.9 71.9Z"},{"name":"Marina South","estate":false,"d":"M36.8 61.8L30.4 62.2L29.7 72.8L23.7 84.2L40.3 94.9L51.3 86.4L52.1 83.1L50.7 79L53 77.3L36.8 61.8Z"},{"name":"Museum","estate":true,"d":"M-2.6 36.7L-3.8 35L-5.5 39.4L-11.1 39L-11.5 40.4L-7.6 45.4L-10.5 50.2L2.8 59.1L11.1 46L4 38.6L-1.1 38.4L-2.6 36.7Z"},{"name":"Newton","estate":true,"d":"M-2.4 18.2L-15.4 12.2L-24.1 2.5L-39.3 13.5L-42 19.7L-39.7 23L-38.9 21.6L-32.4 23.8L-31.6 22L-28.5 22L-26.4 18.2L-25 18.9L-22.9 24.5L-27.5 26.1L-26.8 28L-24.1 29.9L-21 28.8L-19.2 30.7L-19.2 33.8L-16.1 35.2L-14.8 31.7L-11.9 32.8L-7.8 36.5L-8.2 38.6L-5.5 39.4L-2.2 34.4L-2.2 28.8L2.6 31.3L3.6 27.4L-0.7 24.3L0.1 21.8L-2.4 18.2Z"},{"name":"Orchard","estate":false,"d":"M-24.1 21.8L-23.7 19.7L-26.4 18.2L-28.5 22L-31.6 22L-32.4 23.8L-38.9 21.6L-45.3 27L-50.3 28L-48.8 33L-36.6 29L-25.2 37.7L-19.8 39.2L-19 41.7L-11.5 40.4L-11.1 39L-8.6 39.8L-7.8 36.5L-11.9 32.8L-14.8 31.7L-16.1 35.2L-19.2 33.8L-19.2 30.7L-21 28.8L-24.1 29.9L-27 27.8L-27.5 26.1L-22.9 24.5L-24.1 21.8Z"},{"name":"Outram","estate":false,"d":"M-8 63.9L-14.8 60.9L-20.8 63.6L-21.9 65.7L-24.8 64.9L-25.2 67.2L-23.7 72.1L-16.1 78.4L-11.5 92L-10.5 90.8L-8 91.2L-7.6 88.9L-5.1 89.4L-3.6 81.7L-5.9 78.8L-4.5 77.3L-3.2 79.6L-2.2 78.6L1.3 81.1L5.7 72.1L-8 63.9Z"},{"name":"Tampines","estate":false,"d":"M256.5 -47.5L245.3 -64.5L238.4 -83.5L232.4 -91.2L223.7 -96.2L202.4 -102.4L194.3 -109L176.1 -118.6L173 -110.5L173.8 -84.6L161.8 -62.2L171.7 -55.1L189.9 -37.1L211.5 -32.5L222.3 -16.6L235.1 -5.8L243 9.3L256.1 5.6L267.5 5L268.9 6.6L274.3 4.1L281.8 4.8L283.6 3.9L285.7 -0.8L272.8 -7.9L283 -34L256.5 -47.5Z"},{"name":"Tanglin","estate":false,"d":"M-40.1 23.4L-42 19.7L-39.5 13.7L-24.1 2.5L-55.6 -7.9L-69.5 -9.7L-73.3 -3.1L-87.2 7.7L-92.5 23.6L-90.5 25.1L-87.4 37.5L-81.3 39.2L-79.9 37.9L-79.5 41.9L-76 45L-62.9 45.2L-64.1 50.8L-52.5 51.8L-46.7 55.4L-38 53.7L-31.4 54.7L-34.7 47.1L-35.3 40.2L-43 40L-49 36.1L-48.6 30.7L-50.3 28L-40.1 23.4Z"},{"name":"Tengah","estate":false,"d":"M-226.6 -57.8L-225.2 -62.6L-228.7 -73.6L-227.9 -78.8L-212.7 -97L-204 -104.7L-210.5 -110.3L-225 -114.4L-236.8 -125L-256.9 -108.2L-283.2 -100.1L-291.7 -94.7L-274.5 -80L-267.5 -77.1L-256.3 -76.3L-249.2 -74L-239.7 -68.6L-228.7 -57.6L-226.6 -57.8Z"},{"name":"Mandai","estate":false,"d":"M-46.7 -241.5L-49.8 -242.8L-61 -254.4L-73.1 -260.6L-75.5 -252.5L-107.7 -215.6L-121.3 -222.2L-134.4 -223.7L-146.6 -220.6L-156.8 -213.3L-156 -189.5L-132.1 -191.3L-92.3 -202.3L-84.7 -198.4L-75.8 -200.7L-65.6 -196.9L-54.2 -198.4L-49.4 -196.5L-41.8 -227.4L-43.6 -242.1L-46.7 -241.5Z"},{"name":"Bishan","estate":true,"d":"M-8.2 -94.7L-28.7 -101.2L-38.7 -102.4L-41.1 -91.4L-44.7 -92.7L-46.5 -89.4L-54.4 -88.3L-59 -75.3L-48.6 -69.9L-42 -73.8L-35.5 -71.5L-30.2 -64.7L-27.3 -64.3L-23.1 -57.4L-21 -57.6L-20.4 -51.6L-22.9 -50L-21.7 -48.5L-11.5 -54.9L-5.1 -52.7L27.9 -51.4L21.2 -70.7L20.6 -76.5L17.1 -78.2L13 -84.8L5.1 -91.4L-0.9 -93.9L-8.2 -94.7Z"},{"name":"Ang Mo Kio","estate":true,"d":"M21.2 -161.5L15.6 -164L6.5 -161.5L-8.8 -161.3L-41.1 -154L-58.3 -156.9L-60 -147.8L-59.2 -145.1L-62.7 -141.6L-58.5 -141.4L-56.9 -138.3L-57.3 -134.3L-60.4 -127.9L-54.8 -128.3L-47.8 -124.6L-44 -126.9L-40.7 -125.4L-39.7 -121.9L-42.8 -119.6L-42.8 -113.8L-39.7 -111.3L-40.7 -104.9L-38.7 -101.4L-38.7 -102.4L-31.2 -101.8L-12.3 -95.4L1.3 -93.3L10.3 -87.3L16.5 -79L20.6 -76.5L28.9 -104.9L23.7 -122.5L22.9 -154.7L21.2 -161.5Z"},{"name":"Geylang","estate":false,"d":"M113.7 18.5L123.8 11L120.1 -1.5L122 -18.7L119.9 -22.6L102.1 -39.8L90.5 -32.1L68.1 -26.7L45.1 -19.1L60 -3.1L57.5 4.6L60.2 20.3L70.6 24.3L76.4 29.2L78.9 27.2L88.6 25.5L88.6 20.7L98.8 18.7L113.7 18.5Z"},{"name":"Paya Lebar","estate":false,"d":"M148.3 -130L146.2 -132.3L141.9 -126.9L132.3 -120.7L122.8 -96.2L114.1 -80L106.8 -77.9L103.7 -72.4L101 -73.4L96.5 -62.6L97.1 -60.5L102.1 -58.5L106.6 -59.7L108.3 -51.6L105.6 -45.2L108.5 -43.5L114.3 -41.7L125.7 -42.7L127.6 -46.6L136.9 -53.7L142.9 -49.1L149.7 -56.2L162.4 -62.8L173 -82.3L174 -98.5L173 -110.5L176.1 -118.6L156 -125.2L148.3 -130Z"},{"name":"Yishun","estate":false,"d":"M26 -221.6L10.9 -229.9L-0.3 -240.7L-5.9 -251.1L-21.2 -263.3L-34.5 -255L-37 -247.5L-43.8 -242.8L-41.8 -227.4L-49.4 -196.5L-54.2 -198.4L-65.6 -196.9L-75.8 -200.7L-85.3 -198.6L-79.1 -183.3L-72.8 -174.3L-67.3 -161.9L-63.3 -158.6L-41.6 -154L-8.8 -161.3L8.4 -161.7L17.5 -167.5L16.9 -178.9L28.9 -189.1L30.8 -193.8L29.9 -202.1L31.4 -207.3L35.8 -214.6L42.4 -220.6L36 -223.9L31.2 -219.5L26 -221.6Z"}],"schools":[{"id":"ang-mo-kio-primary","name":"Ang Mo Kio Primary School","cluster":"S1","x":-15.2,"y":-105.1},{"id":"ang-mo-kio-secondary","name":"Ang Mo Kio Secondary School","cluster":"S1","x":-9.9,"y":-101},{"id":"mayflower-secondary","name":"Mayflower Secondary School","cluster":"S1","x":-24,"y":-103},{"id":"presbyterian-high","name":"Presbyterian High School","cluster":"S1","x":-7.9,"y":-131.5},{"id":"serangoon-garden-secondary","name":"Serangoon Garden Secondary School","cluster":"S1","x":46.3,"y":-105.2},{"id":"alexandra-primary","name":"Alexandra Primary School","cluster":"S2","x":-46.7,"y":56.5},{"id":"blangah-rise-primary","name":"Blangah Rise Primary School","cluster":"S2","x":-79.4,"y":88.1},{"id":"fairfield-methodist-primary","name":"Fairfield Methodist School (Primary)","cluster":"S2","x":-127.5,"y":37.4},{"id":"new-town-primary","name":"New Town Primary School","cluster":"S2","x":-97.1,"y":39.3},{"id":"queenstown-primary","name":"Queenstown Primary School","cluster":"S2","x":-81.7,"y":47.7},{"id":"bukit-merah-secondary","name":"Bukit Merah Secondary School","cluster":"S2","x":-69.5,"y":68.2},{"id":"crescent-girls","name":"Crescent Girls' School","cluster":"S2","x":-61,"y":52.4},{"id":"fairfield-methodist-secondary","name":"Fairfield Methodist School (Secondary)","cluster":"S2","x":-130.3,"y":35.2},{"id":"queenstown-secondary","name":"Queenstown Secondary School","cluster":"S2","x":-70,"y":52},{"id":"queensway-secondary","name":"Queensway Secondary School","cluster":"S2","x":-92.7,"y":38.1},{"id":"acs-independent","name":"Anglo-Chinese School (Independent)","cluster":"S2","x":-138,"y":30.9},{"id":"acs-primary","name":"Anglo-Chinese School (Primary)","cluster":"S3","x":-23.5,"y":0.5},{"id":"acs-barker-road","name":"Anglo-Chinese School (Barker Road)","cluster":"S3","x":-23.2,"y":-2.1},{"id":"national-jc","name":"National Junior College","cluster":"S3","x":-88.8,"y":-24.2},{"id":"beatty-secondary","name":"Beatty Secondary School","cluster":"S3","x":11,"y":-48.1},{"id":"cantonment-primary","name":"Cantonment Primary School","cluster":"S4","x":-14.5,"y":89.4},{"id":"chij-kellock","name":"CHIJ (Kellock)","cluster":"S4","x":-38.9,"y":90.3},{"id":"gan-eng-seng-primary","name":"Gan Eng Seng Primary School","cluster":"S4","x":-65.1,"y":68.4},{"id":"radin-mas-primary","name":"Radin Mas Primary School","cluster":"S4","x":-47.2,"y":90.5},{"id":"river-valley-primary","name":"River Valley Primary School","cluster":"S4","x":-23.1,"y":50.5},{"id":"st-margarets-primary","name":"St. Margaret's School (Primary)","cluster":"S4","x":-2.1,"y":30.5},{"id":"zhangde-primary","name":"Zhangde Primary School","cluster":"S4","x":-43.5,"y":71.3},{"id":"chij-st-theresas-convent","name":"CHIJ St. Theresa's Convent","cluster":"S4","x":-50.8,"y":89.7},{"id":"gan-eng-seng-school","name":"Gan Eng Seng School","cluster":"S4","x":-48.1,"y":61.2},{"id":"school-of-the-arts","name":"School of the Arts, Singapore","cluster":"S4","x":3.6,"y":39.9},{"id":"acs-junior","name":"Anglo-Chinese School (Junior)","cluster":"S5","x":-12.4,"y":19.2},{"id":"farrer-park-primary","name":"Farrer Park Primary School","cluster":"S5","x":7.9,"y":12.9},{"id":"scgs-primary","name":"Singapore Chinese Girls' School (Primary)","cluster":"S5","x":-39.8,"y":-4.6},{"id":"scgs-secondary","name":"Singapore Chinese Girls' School","cluster":"S5","x":-38.9,"y":-4.2},{"id":"st-josephs-institution","name":"St. Joseph's Institution","cluster":"S5","x":-38.2,"y":-10.5},{"id":"bendemeer-secondary","name":"Bendemeer Secondary School","cluster":"S5","x":29.1,"y":-12.5},{"id":"catholic-jc","name":"Catholic Junior College","cluster":"S5","x":-24.7,"y":-12.4},{"id":"st-andrews-jc","name":"St. Andrew's Junior College","cluster":"S5","x":34.5,"y":-30},{"id":"cedar-girls-secondary","name":"Cedar Girls' Secondary School","cluster":"S6","x":55.9,"y":-31.4},{"id":"bartley-secondary","name":"Bartley Secondary School","cluster":"S6","x":74.3,"y":-44.3},{"id":"zhonghua-secondary","name":"Zhonghua Secondary School","cluster":"S6","x":46.6,"y":-61.8},{"id":"st-gabriels-secondary","name":"St. Gabriel's Secondary School","cluster":"S6","x":60.4,"y":-57.8},{"id":"nanyang-jc","name":"Nanyang Junior College","cluster":"S6","x":40.5,"y":-65.7},{"id":"raffles-girls-school","name":"Raffles Girls' School (Secondary)","cluster":"S7","x":-7.9,"y":-48.9},{"id":"raffles-institution","name":"Raffles Institution","cluster":"S7","x":-2.2,"y":-57.2},{"id":"ai-tong-school","name":"Ai Tong School","cluster":"S7","x":-28.9,"y":-87},{"id":"whitley-secondary","name":"Whitley Secondary School","cluster":"S7","x":-9.1,"y":-75.6},{"id":"deyi-secondary","name":"Deyi Secondary School","cluster":"S7","x":11.6,"y":-98.3}]};
+
+const CREST_DIR = '../src/assets/crests/';
+const ONBOARDED = ['gan-eng-seng-school', 'gan-eng-seng-primary', 'radin-mas-primary'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/* Illustrative counts. `null` leaves a school in the catalogue; `wait` is onboarded with no report yet. */
+const PRESETS = {
+  screenshot: {
+    'gan-eng-seng-school': { critical: 0, warning: 0, stale: 0 },
+    'gan-eng-seng-primary': { critical: 0, warning: 1, stale: 0 },
+    'radin-mas-primary': null,
+  },
+  washroom: {
+    'gan-eng-seng-school': { critical: 2, warning: 3, stale: 0 },
+    'gan-eng-seng-primary': { critical: 0, warning: 1, stale: 0 },
+    'radin-mas-primary': { critical: 0, warning: 0, stale: 0 },
+  },
+  silent: {
+    'gan-eng-seng-school': { critical: 0, warning: 1, stale: 0 },
+    'gan-eng-seng-primary': { critical: 0, warning: 0, stale: 0 },
+    'radin-mas-primary': { critical: 0, warning: 0, stale: 4 },
+  },
+  worst: {
+    'gan-eng-seng-school': { critical: 128, warning: 41, stale: 3 },
+    'gan-eng-seng-primary': { critical: 7, warning: 12, stale: 0 },
+    'radin-mas-primary': { wait: true },
+  },
+};
+
+/* The roll-up's own ordering and words, copied from src/platform/rollup.js. */
+const WORDS = { CRITICAL: 'Critical', STALE: 'Not reporting', WARNING: 'Warning', NORMAL: 'Normal', NO_DATA: 'No report yet' };
+
+let preset = 'screenshot';
+let fan = true;
+const boards = [];
+
+const byId = new Map(MAP.schools.map((s) => [s.id, s]));
+
+function statusOf(c) {
+  if (!c || c.wait) return 'NO_DATA';
+  if (c.critical) return 'CRITICAL';
+  if (c.stale) return 'STALE';
+  if (c.warning) return 'WARNING';
+  return 'NORMAL';
+}
+
+const cap = (n) => (n > 99 ? '99+' : String(n));
+
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') el.className = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined) el.append(c);
+  return el;
+}
+
+function badge(kind, n) {
+  return n ? h('span', { class: `badge badge--${kind}`, 'aria-hidden': 'true' }, cap(n)) : null;
+}
+
+function countWords(c) {
+  return [
+    c.critical ? `${c.critical} critical` : null,
+    c.stale ? `${c.stale} not reporting` : null,
+    c.warning ? `${c.warning} warning` : null,
+  ].filter(Boolean);
+}
+
+function crest(school, cls) {
+  const img = h('img', { class: cls, src: `${CREST_DIR}${school.id}.png`, alt: '' });
+  img.addEventListener('error', () => {
+    const mono = h('span', { class: 'mk__mono' }, school.name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 3).map((w) => w[0]).join(''));
+    img.replaceWith(mono);
+  }, { once: true });
+  return img;
+}
+
+/* The hover card. It repeats the name, then the counts in words, in the roll-up's order. */
+function tip(school, c, status) {
+  const counts = c && !c.wait ? countWords(c) : [];
+  const body = counts.length
+    ? h('span', { class: 'tip__counts' },
+      c.critical ? h('span', { class: 'tip__count' }, badge('critical', c.critical), `${c.critical} critical`) : null,
+      c.stale ? h('span', { class: 'tip__count' }, badge('stale', c.stale), `${c.stale} not reporting`) : null,
+      c.warning ? h('span', { class: 'tip__count' }, badge('warning', c.warning), `${c.warning} warning`) : null)
+    : h('span', { class: 'tip__counts' }, h('span', { class: 'tip__word', 'data-status': status },
+      status === 'NO_DATA' ? 'No report yet' : 'Normal, nothing open'));
+  return h('span', { class: 'tip', 'aria-hidden': 'true' },
+    h('span', { class: 'tip__name' }, school.name),
+    h('span', { class: 'tip__meta' }, `Cluster ${school.cluster} · onboarded`),
+    body);
+}
+
+function marker(school, c, opts = {}) {
+  const status = statusOf(c);
+  const words = c && !c.wait ? countWords(c) : [];
+  const label = `${school.name}, cluster ${school.cluster}. ${WORDS[status]}${words.length ? `: ${words.join(', ')}` : ''}. Open its site plan.`;
+  const el = h('button', {
+    class: 'mk', type: 'button', 'data-school': school.id, 'data-status': status,
+    'data-selected': opts.selected || null, 'aria-label': label,
+  },
+  h('span', { class: 'mk__disc' }, crest(school, 'mk__crest')),
+  c && !c.wait ? [badge('critical', c.critical), badge('warning', c.warning), badge('stale', c.stale)] : null,
+  tip(school, c, status));
+  return el;
+}
+
+function dot(school) {
+  return h('button', {
+    class: 'dot', type: 'button', 'data-school': school.id,
+    'aria-label': `${school.name}, cluster ${school.cluster}. Under contract, not instrumented. Start onboarding.`,
+  }, h('span', { class: 'tip', 'aria-hidden': 'true' },
+    h('span', { class: 'tip__name' }, school.name),
+    h('span', { class: 'tip__meta' }, `Cluster ${school.cluster} · under contract, not instrumented`)));
+}
+
+/* ---------------------------------------------------------------- a map board */
+
+function mapBoard(host, viewBox, { fanApart }) {
+  const [vx, vy, vw, vh] = viewBox;
+  host.style.aspectRatio = `${vw} / ${vh}`;
+
+  const land = document.createElementNS(SVG_NS, 'svg');
+  land.setAttribute('viewBox', viewBox.join(' '));
+  land.setAttribute('aria-hidden', 'true');
+  for (const a of MAP.areas) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', a.d);
+    p.setAttribute('class', 'land');
+    p.setAttribute('data-estate', String(a.estate));
+    land.append(p);
+  }
+  const stems = document.createElementNS(SVG_NS, 'svg');
+  stems.setAttribute('aria-hidden', 'true');
+  const marks = h('div', { class: 'map__marks' });
+
+  // A scale bar in real kilometres, so nobody reads the spacing as schematic.
+  const km = viewBox[2] > 400 ? 5 : 1;
+  const scaleBar = h('div', { class: 'scale' }, h('span', {}, `${km} km`), h('span', { class: 'scale__bar' }));
+  host.replaceChildren(land, stems, marks, scaleBar);
+
+  const board = { host, viewBox, fanApart, marks, stems, scaleBar, km, items: [] };
+  boards.push(board);
+  return board;
+}
+
+function renderBoard(board) {
+  const counts = PRESETS[preset];
+  const [vx, vy, vw, vh] = board.viewBox;
+  const inView = (s) => s.x >= vx - 5 && s.x <= vx + vw + 5 && s.y >= vy - 5 && s.y <= vy + vh + 5;
+  board.marks.replaceChildren();
+  board.items = [];
+  for (const s of MAP.schools) {
+    if (!inView(s)) continue;
+    const onboarded = ONBOARDED.includes(s.id) && counts[s.id] !== null;
+    if (onboarded) continue;
+    const el = dot(s);
+    board.marks.append(el);
+    board.items.push({ s, el, head: false });
+  }
+  for (const id of ONBOARDED) {
+    const s = byId.get(id);
+    if (!inView(s) || counts[id] === null) continue;
+    const el = marker(s, counts[id]);
+    board.marks.append(el);
+    board.items.push({ s, el, head: true });
+  }
+  layout(board);
+}
+
+/* Places every element in pixels, so a marker is the same size at every zoom, and
+   lifts colliding heads off their ground points just far enough to separate. */
+function layout(board) {
+  const [vx, vy, vw] = board.viewBox;
+  const w = board.host.clientWidth;
+  const hgt = board.host.clientHeight;
+  if (!w) return;
+  const k = w / vw;
+  board.stems.setAttribute('viewBox', `0 0 ${w} ${hgt}`);
+  board.scaleBar.querySelector('.scale__bar').style.width = `${MAP.unitsPerKm * board.km * k}px`;
+
+  const heads = [];
+  for (const it of board.items) {
+    it.gx = (it.s.x - vx) * k;
+    it.gy = (it.s.y - board.viewBox[1]) * k;
+    it.hx = it.gx;
+    it.hy = it.gy;
+    if (it.head) heads.push(it);
+  }
+
+  if (board.fanApart && fan && heads.length > 1) {
+    // Head plus its badges, with a little air: a badge reaches about half its width past the
+    // disc on each side, so two facing badges need a badge's width between the discs.
+    const min = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--marker-head')) + 36;
+    for (let iter = 0; iter < 120; iter += 1) {
+      for (let i = 0; i < heads.length; i += 1) {
+        for (let j = i + 1; j < heads.length; j += 1) {
+          const a = heads[i]; const b = heads[j];
+          let dx = b.hx - a.hx; let dy = b.hy - a.hy;
+          let d = Math.hypot(dx, dy);
+          if (d >= min) continue;
+          if (d < 0.01) { dx = Math.cos(i + j); dy = Math.sin(i + j); d = 1; }
+          const push = (min - d) / 2;
+          a.hx -= (dx / d) * push; a.hy -= (dy / d) * push;
+          b.hx += (dx / d) * push; b.hy += (dy / d) * push;
+        }
+      }
+      if (iter < 90) for (const it of heads) { it.hx += (it.gx - it.hx) * 0.04; it.hy += (it.gy - it.hy) * 0.04; }
+    }
+  }
+
+  board.stems.replaceChildren();
+  for (const it of board.items) {
+    it.el.style.transform = `translate(${it.hx}px, ${it.hy}px)`;
+    if (it.head && Math.hypot(it.hx - it.gx, it.hy - it.gy) > 3) {
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('class', 'stem');
+      line.setAttribute('x1', it.gx); line.setAttribute('y1', it.gy);
+      line.setAttribute('x2', it.hx); line.setAttribute('y2', it.hy);
+      const g = document.createElementNS(SVG_NS, 'circle');
+      g.setAttribute('class', 'ground');
+      g.setAttribute('cx', it.gx); g.setAttribute('cy', it.gy); g.setAttribute('r', 3.5);
+      board.stems.append(line, g);
+    }
+    // The hover card opens away from the nearest edge.
+    const t = it.el.querySelector('.tip');
+    if (t) {
+      t.dataset.side = it.hy < 120 ? 'below' : 'above';
+      if (it.hx < 140) t.dataset.align = 'start';
+      else if (it.hx > w - 140) t.dataset.align = 'end';
+      else delete t.dataset.align;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- the panel */
+
+function renderPanel() {
+  const counts = PRESETS[preset];
+  const rows = document.getElementById('rows');
+  const rank = { CRITICAL: 5, STALE: 4, WARNING: 3, NORMAL: 2, NO_DATA: 1 };
+  const onboarded = ONBOARDED.filter((id) => counts[id] !== null)
+    .map((id) => ({ s: byId.get(id), c: counts[id], status: statusOf(counts[id]) }))
+    .sort((a, b) => rank[b.status] - rank[a.status]);
+  rows.replaceChildren(...onboarded.map(({ s, c, status }) => {
+    const words = c.wait ? [] : [c.critical ? `${c.critical} crit` : null, c.stale ? `${c.stale} silent` : null, c.warning ? `${c.warning} warn` : null].filter(Boolean);
+    const row = h('div', { class: 'row', 'data-school': s.id },
+      crest(s, 'row__crest'),
+      h('span', {}, h('span', { class: 'row__name' }, s.name), h('span', { class: 'row__word', 'data-word': status }, WORDS[status].toUpperCase())),
+      h('span', { class: 'row__counts' }, words.join(' · ')));
+    row.addEventListener('mouseenter', () => hot(s.id, true));
+    row.addEventListener('mouseleave', () => hot(s.id, false));
+    return row;
+  }));
+  document.getElementById('onboarded-count').textContent = onboarded.length;
+  document.getElementById('catalogue-count').textContent = MAP.schools.length - onboarded.length;
+}
+
+/* A panel row and its marker light each other up. */
+function hot(id, on) {
+  for (const el of document.querySelectorAll(`#b01 [data-school="${id}"]`)) {
+    if (on) el.dataset.hot = ''; else delete el.dataset.hot;
+  }
+}
+
+document.getElementById('b01').addEventListener('mouseover', (e) => {
+  const mk = e.target.closest('.mk');
+  if (mk) hot(mk.dataset.school, true);
+});
+document.getElementById('b01').addEventListener('mouseout', (e) => {
+  const mk = e.target.closest('.mk');
+  if (mk && !mk.contains(e.relatedTarget)) hot(mk.dataset.school, false);
+});
+
+/* ---------------------------------------------------------------- the states grid */
+
+function renderStates() {
+  const ges = byId.get('gan-eng-seng-school');
+  const cat = byId.get('bukit-merah-secondary') ?? MAP.schools.find((s) => !ONBOARDED.includes(s.id));
+  const tiles = [
+    ['Normal', 'Nothing open. No badge; the ring says Normal.', marker(ges, { critical: 0, warning: 0, stale: 0 })],
+    ['Warning', 'One warning. An outlined badge at bottom right.', marker(ges, { critical: 0, warning: 1, stale: 0 })],
+    ['Critical and warning', 'Solid badge at top right, outlined at bottom right; the ring takes the worst.', marker(ges, { critical: 2, warning: 5, stale: 0 })],
+    ['Not reporting', 'Sensors gone silent. A dashed badge at bottom left.', marker(ges, { critical: 0, warning: 0, stale: 3 })],
+    ['All three', 'Every corner in use; the head is still smaller than the old plate.', marker(ges, { critical: 3, warning: 12, stale: 1 })],
+    ['Over 99', 'The badge caps at 99+; the exact figure is in the hover card.', marker(ges, { critical: 128, warning: 41, stale: 0 })],
+    ['No report yet', 'Onboarded, waiting for its first report. Dashed ring, no badges.', marker(ges, { wait: true })],
+    ['Open in the panel', 'The school the side panel is showing carries an accent ring.', marker(ges, { critical: 0, warning: 1, stale: 0 }, { selected: true })],
+    ['Hover or focus', 'The name, the cluster and the counts in words.', marker(ges, { critical: 2, warning: 5, stale: 1 })],
+    ['Catalogue school', 'Under contract, not instrumented. A dot; its name on hover.', dot(cat)],
+  ];
+  const host = document.getElementById('states');
+  host.replaceChildren(...tiles.map(([title, desc, el], i) => {
+    // The last two tiles hold their hover card open, below the marker, inside the tile.
+    const pinned = i >= tiles.length - 2;
+    if (pinned) el.dataset.hot = '';
+    const t = el.querySelector('.tip');
+    if (t) t.dataset.side = pinned ? 'below' : 'above';
+    return h('figure', { class: 'state', 'data-pinned': pinned || null },
+      h('div', { class: 'state__stage' }, el),
+      h('figcaption', {}, h('span', { class: 'state__title' }, title), h('span', { class: 'state__desc' }, desc)));
+  }));
+}
+
+/* ---------------------------------------------------------------- wiring */
+
+function renderAll() {
+  for (const b of boards) renderBoard(b);
+  renderPanel();
+}
+
+function pressed(selector, match) {
+  for (const b of document.querySelectorAll(selector)) b.setAttribute('aria-pressed', String(match(b)));
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.themeSet) {
+    document.documentElement.dataset.theme = t.dataset.themeSet;
+    pressed('[data-theme-set]', (b) => b.dataset.themeSet === t.dataset.themeSet);
+  } else if (t.dataset.preset) {
+    preset = t.dataset.preset;
+    pressed('[data-preset]', (b) => b.dataset.preset === preset);
+    renderAll();
+  } else if (t.dataset.fan) {
+    fan = t.dataset.fan === 'on';
+    pressed('[data-fan]', (b) => b.dataset.fan === t.dataset.fan);
+    for (const b of boards) layout(b);
+  }
+});
+
+// Board 01: the three S4 schools in Bukit Merah, about 6.5 km across.
+mapBoard(document.getElementById('map-close'), [-112, 36, 124, 70], { fanApart: true });
+// Board 02: the island, as the Dashboard frames it.
+const ex = MAP.extent;
+const pad = 24;
+mapBoard(document.getElementById('map-island'), [ex.minX - pad, ex.minY - pad, ex.maxX - ex.minX + 2 * pad, ex.maxY - ex.minY + 2 * pad], { fanApart: true });
+
+renderAll();
+renderStates();
+
+const ro = new ResizeObserver(() => { for (const b of boards) layout(b); });
+for (const b of boards) ro.observe(b.host);
+</script>
+</body>
+</html>

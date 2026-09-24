@@ -93,22 +93,6 @@ for (const [where, url] of ALTITUDES) {
   }
 }
 
-// **AND THE GENERATED INTERIOR IS STILL LABELLED WITHOUT INTERACTION**, at every altitude
-// that draws one. That one is not an attribution: it is the statement that the rooms inside
-// a real outline were made up, which is rule 1 at the altitude where the made-up thing is
-// drawn. It must not need a click.
-for (const [where, url] of ALTITUDES.slice(1)) {
-  await page.goto(`${BASE}${url}`, { waitUntil: 'load' });
-  await page.waitForTimeout(2500);
-  const inline = await page.evaluate(() => document.body.innerText);
-  if (!/representative arrangement/i.test(inline)) {
-    failures.push(
-      `${where}: the generated interior is not labelled as a representative arrangement `
-      + 'without interaction',
-    );
-  }
-}
-
 await browser.close();
 
 if (failures.length > 0) {
@@ -123,5 +107,5 @@ if (failures.length > 0) {
 
 console.log(
   `attribution OK — ${REQUIRED.length} sources named at ${ALTITUDES.length} altitudes from the `
-  + 'session menu, and the generated interior still says so without interaction.',
+  + 'session menu.',
 );

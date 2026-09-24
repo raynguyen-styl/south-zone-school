@@ -2,14 +2,12 @@
  * roomPlan.js — one room, furnished, with every device drawn where it is fitted.
  *
  * **THE PLAN AN ENGINEER CAN POINT AT.** Walls from the cutter's polygon, a door on the
- * corridor side, furniture by the room's kind, and one icon per registered device at the
+ * corridor side, furniture by the room's kind, and one marker per registered device at the
  * place a device of that type is installed — the door contact on the door, the cubicle
- * sensor on the cubicle, the ammonia sensor on the wall. Each icon carries its severity as a
- * ring and as a word, and a device that has stopped reporting carries STALE and its missed
- * count and no number at all.
- *
- * **THE LAYOUT IS GENERATED AND THE SURFACE SAYS SO** — the caption is the dashboard's, on
- * the stage above this drawing.
+ * sensor on the cubicle, the ammonia sensor on the wall. Each marker is its type's icon in a
+ * ring of its status, with a dot at its state's corner; its reading, its word and — for a
+ * device that has stopped reporting — its missed count are in its card, one hover away. A
+ * silent device shows no number anywhere.
  *
  * @module ui/plan/roomPlan
  */
@@ -20,10 +18,9 @@ import { placeDevices } from '../../platform/plan/devicePlacement.js';
 import { sensorTypeById } from '../../data/taxonomy.js';
 import { iconId } from '../../data/deviceIcons.js';
 import {
-  control, el, extent, inspect, ringPath, root, round, text, viewBoxFor,
+  el, extent, ringPath, root, round, viewBoxFor,
 } from './svg.js';
-
-const PIN_R = 0.55;
+import { createOverlay, pointMarker } from './markers.js';
 
 /**
  * Builds one room.
@@ -36,17 +33,17 @@ const PIN_R = 0.55;
  * @param {(topic: string) => object|null} spec.readingOf what the store holds for a device
  * @param {(topic: string, type: string) => string} spec.statusOf a device's status
  * @param {string|null} spec.selectedDevice which device is selected, if any
- * @param {string|null} spec.inspected which device's detail is open, if any
  * @param {(deviceId: string) => void} spec.onOpen a device was activated
- * @param {(deviceId: string) => void} spec.onInspect a device's inspect control was activated
- * @returns {{element: SVGSVGElement, update: (ctx: {readingOf: Function, statusOf: Function}) => void}} the plan
+ * @returns {object} the plan
  */
 export function buildRoomPlan({
-  doc, room, corridor, devices, readingOf, statusOf, selectedDevice, inspected, onOpen, onInspect,
+  doc, room, corridor, devices, readingOf, statusOf, selectedDevice, onOpen,
 }) {
   const furnished = furnish(room, { corridor });
   const points = placeDevices(devices, furnished);
-  const svg = root(doc, viewBoxFor(extent(room.polygon), 1.4), `${room.label}, room plan`);
+  const viewBox = viewBoxFor(extent(room.polygon), 1.4);
+  const svg = root(doc, viewBox, `${room.label}, room plan`);
+  const overlay = createOverlay(doc, { viewBox });
 
   const d = ringPath(room.polygon, room.hole ?? null);
   svg.appendChild(el(doc, 'path', { class: 'plan__floor', d, 'fill-rule': 'evenodd' }));
@@ -82,64 +79,100 @@ export function buildRoomPlan({
   }));
 
   // --- the devices ------------------------------------------------------------------
-  /** @type {Map<string, {g: SVGElement, ring: SVGElement, word: SVGElement, reading: SVGElement, title: SVGElement, device: object}>} */
+  /** @type {Map<string, {marker: object, device: object, type: object}>} */
   const pins = new Map();
   const ordered = [...devices].sort((a, b) => a.id.localeCompare(b.id));
   for (const device of ordered) {
     const type = sensorTypeById(device.type);
-    const [x, y] = points.get(device.id);
-    const g = el(doc, 'g', {
-      class: 'devicePin', 'data-device': device.id, 'data-type': device.type,
-      transform: `translate(${round(x)} ${round(y)})`,
-      'aria-selected': String(device.id === selectedDevice || device.id === inspected),
+    const face = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    face.setAttribute('class', 'marker__icon');
+    face.setAttribute('viewBox', '0 0 24 24');
+    face.setAttribute('aria-hidden', 'true');
+    const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `#${iconId(device.type)}`);
+    face.appendChild(use);
+    const marker = pointMarker(doc, {
+      kind: 'device',
+      data: { device: device.id, type: device.type },
+      face,
+      onOpen: () => onOpen(device.id),
     });
-    const ring = el(doc, 'circle', { class: 'devicePin__ring', r: PIN_R });
-    g.appendChild(ring);
-    g.appendChild(el(doc, 'use', {
-      href: `#${iconId(device.type)}`, class: 'devicePin__icon',
-      x: -PIN_R * 0.62, y: -PIN_R * 0.62, width: PIN_R * 1.24, height: PIN_R * 1.24,
-    }));
-    const word = text(doc, 0, PIN_R + 0.4, '', { cls: 'plan__word devicePin__word', size: 0.28 });
-    g.appendChild(word);
-    const reading = text(doc, 0, PIN_R + 0.72, '', { cls: 'devicePin__reading', size: 0.27 });
-    g.appendChild(reading);
-    const title = el(doc, 'title');
-    g.appendChild(title);
-    control(g, '', () => onOpen(device.id));
-    g.appendChild(inspect(doc, PIN_R + 0.2, -PIN_R - 0.05, 0.26, `${type.label} — what it reads and what it is judged against`, () => onInspect(device.id)));
-    svg.appendChild(g);
-    pins.set(device.id, {
-      g, ring, word, reading, title, device, type,
-    });
+    overlay.add(marker.element, points.get(device.id), { card: marker.card });
+    pins.set(device.id, { marker, device, type });
   }
 
+  const element = doc.createElement('div');
+  element.className = 'planView';
+  element.append(svg, overlay.element);
+
   /**
-   * Writes every device's reading and status onto its icon.
-   * @param {{readingOf: (topic: string) => object|null, statusOf: (topic: string, type: string) => string}} ctx the store
+   * Writes every device's reading and status onto its marker.
+   * @param {object} ctx the store
+   * @param {(topic: string) => object|null} ctx.readingOf what the store holds
+   * @param {(topic: string, type: string) => string} ctx.statusOf a device's status
+   * @param {string|null} [ctx.selectedDevice] which device is selected
    * @returns {void}
    */
   function update(ctx) {
+    const selected = ctx.selectedDevice === undefined ? selectedDevice : ctx.selectedDevice;
     for (const pin of pins.values()) {
       const status = ctx.statusOf(pin.device.topic, pin.device.type);
       const held = ctx.readingOf(pin.device.topic);
-      pin.g.dataset.status = status;
-      pin.ring.dataset.status = status;
-      pin.word.dataset.status = status;
-      pin.word.textContent = STATUS_WORDS[status].toUpperCase();
       const shown = readingText(pin.type, status, held);
-      pin.reading.textContent = shown;
-      pin.reading.dataset.absent = String(status === STATUS.STALE || !held || held.values === null);
-      pin.title.textContent = `${pin.type.label} · ${shown} · ${STATUS_WORDS[status]}`;
-      pin.g.setAttribute('aria-label', `${pin.type.label}. ${shown}. ${STATUS_WORDS[status]}. Select it.`);
+      const reading = status === STATUS.NO_DATA ? null : readingLine(status, held, shown, pin.type);
+      pin.marker.update({
+        status,
+        dots: true,
+        counts: {
+          critical: status === STATUS.CRITICAL ? 1 : 0,
+          warning: status === STATUS.WARNING ? 1 : 0,
+          stale: status === STATUS.STALE ? 1 : 0,
+        },
+        selected: pin.device.id === selected,
+        card: {
+          name: pin.type.label,
+          meta: room.label,
+          lines: [reading],
+        },
+        label: `${pin.type.label}. ${shown}. ${STATUS_WORDS[status]}. Select it.`,
+      });
     }
   }
-  update({ readingOf, statusOf });
+  update({ readingOf, statusOf, selectedDevice });
 
-  return { element: svg, update };
+  return {
+    element,
+    update,
+    mount: () => overlay.mount(),
+    destroy: () => overlay.destroy(),
+    targetOf: () => null,
+  };
 }
 
 /**
- * A reading, as the plan prints it under the icon.
+ * What a device's card says about its reading.
+ * @param {string} status the device's status
+ * @param {object|null} held what the store holds
+ * @param {string} shown the reading as text
+ * @param {object} type the sensor type
+ * @returns {string} the line
+ */
+function readingLine(status, held, shown, type) {
+  if (status === STATUS.STALE) {
+    const missed = held?.missedReports ?? 0;
+    return `${missed} report${missed === 1 ? '' : 's'} missed — no reading`;
+  }
+  // EVERY VALUE A DEVICE REPORTS, as the panel lists them: a door contact is open and held
+  // open, and a bare "0" says neither.
+  const entries = Object.entries(held?.values ?? {});
+  if (entries.length < 2) return shown;
+  return entries
+    .map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'number' ? v.toFixed(type.dp) : v}`)
+    .join(' · ');
+}
+
+/**
+ * A reading, as text.
  *
  * **NEVER A NUMBER FOR A SILENT DEVICE.** Not the last one in grey, not a zero, not a dash
  * that could be read as one: the count of missed reports, which is what the platform

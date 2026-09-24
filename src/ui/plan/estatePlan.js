@@ -3,12 +3,13 @@
  *
  * **THE ESTABLISHING SHOT.** Fifty-five planning areas from URA's Master Plan, the ones that
  * hold a school under contract tinted, and forty-eight markers at their real coordinates.
- * The two onboarded schools carry a crest, a status ring, a plate with the school's name
- * and its severity as a word; the catalogue is drawn small, without a plate, because
- * forty-six plates over one island is a wall of text with the two that matter buried in it.
+ * An onboarded school is its crest in a status ring with its open counts as badges; the
+ * catalogue is a small dot. Every name is one hover away, and none is printed: forty-eight
+ * plates over one island is a wall of text with the two that matter buried in it.
  *
  * **GROUND POINTS NEVER MOVE.** An FM contractor knows where these campuses are. Where two
- * onboarded plates would overlap, the plate moves and a leader runs back to the marker.
+ * onboarded markers would overlap, they lift onto a stem and separate; the stem ends where
+ * the school actually is.
  *
  * Built once per set of onboarded schools and updated in place on every report, so the
  * markers do not flicker and a focused one keeps its focus.
@@ -19,14 +20,14 @@
 import { STATUS, STATUS_WORDS } from '../../platform/rollup.js';
 import { PLANNING_AREAS, islandBounds, ringContains } from '../../data/singapore.js';
 import {
-  control, el, extent, inspect, ringPath, root, round, text, viewBoxFor,
+  el, extent, ringPath, root, viewBoxFor,
 } from './svg.js';
+import {
+  countsInWords, createOverlay, dotMarker, pointMarker, quietLine,
+} from './markers.js';
 
 /** The island's width in drawing units. About a unit a pixel on a wide stage. */
 const ISLAND_WIDTH = 1000;
-const CATALOGUE_R = 4;
-const ONBOARDED_R = 15;
-const PLATE_H = 34;
 
 /**
  * Projects longitude and latitude into drawing units.
@@ -61,18 +62,18 @@ export function projector(bounds) {
  * @param {(id: string) => string|null} spec.crestUrl a school's crest, or null
  * @param {(name: string) => string} spec.monogram the letters for a school with no crest
  * @param {(id: string) => void} spec.onOpen a school was activated
- * @param {(id: string) => void} spec.onInspect a school's inspect control was activated
- * @returns {{element: SVGSVGElement, update: (ctx: {rollUpOf: (id: string) => object|null}) => void}} the plan
+ * @returns {object} the plan
  */
 export function buildEstatePlan({
-  doc, schools, isOnboarded, rollUpOf, crestUrl, monogram, onOpen, onInspect,
+  doc, schools, isOnboarded, rollUpOf, crestUrl, monogram, onOpen,
 }) {
   const project = projector(islandBounds());
   const all = [];
   for (const pa of PLANNING_AREAS) {
     for (const ring of pa.rings) for (const [lng, lat] of ring) all.push(project(lng, lat));
   }
-  const svg = root(doc, viewBoxFor(extent(all), 24), 'The South Zone estate on the island');
+  const viewBox = viewBoxFor(extent(all), 24);
+  const svg = root(doc, viewBox, 'The South Zone estate on the island');
 
   // Which planning areas hold a school under contract, so the land is tinted under them.
   const estateAreas = new Set();
@@ -100,99 +101,50 @@ export function buildEstatePlan({
   }
   svg.appendChild(land);
 
-  // --- the catalogue: small, plateless, and still a control -----------------------------
-  const catalogue = el(doc, 'g', { class: 'estate__catalogue' });
-  const onboarded = el(doc, 'g', { class: 'estate__onboarded' });
-  svg.append(catalogue, onboarded);
+  const overlay = createOverlay(doc, { viewBox, fan: true });
 
-  /** @type {Map<string, {ring: SVGElement, word: SVGElement, counts: SVGElement}>} */
-  const pins = new Map();
-
+  // --- the catalogue: a dot each, its name on hover, and something to do about it -----
   for (const school of schools) {
     if (isOnboarded(school.id)) continue;
-    const [x, y] = project(school.lng, school.lat);
-    const g = el(doc, 'g', {
-      class: 'pin', 'data-school': school.id, 'data-onboarded': 'false',
-      transform: `translate(${round(x)} ${round(y)})`,
+    const dot = dotMarker(doc, {
+      data: { school: school.id, onboarded: 'false' },
+      name: school.name,
+      meta: `Cluster ${school.cluster} · under contract, not instrumented`,
+      label: `${school.name}, cluster ${school.cluster}. Under contract, not instrumented. Start onboarding.`,
+      onOpen: () => onOpen(school.id),
     });
-    g.appendChild(el(doc, 'circle', { class: 'pin__dot', r: CATALOGUE_R }));
-    const title = el(doc, 'title');
-    title.textContent = `${school.name} · Cluster ${school.cluster} · under contract, not instrumented`;
-    g.appendChild(title);
-    control(g, `${school.name}, cluster ${school.cluster}. Under contract, not instrumented. Start onboarding.`, () => onOpen(school.id));
-    catalogue.appendChild(g);
+    overlay.add(dot.element, project(school.lng, school.lat), { card: dot.card });
   }
 
-  // --- the onboarded schools: crest, ring, plate, word -----------------------------
-  const plates = [];
+  // --- the onboarded schools: crest, ring, badges -----------------------------------
+  /** @type {Map<string, {marker: object, school: object}>} */
+  const pins = new Map();
   for (const school of schools.filter((s) => isOnboarded(s.id))) {
-    const [x, y] = project(school.lng, school.lat);
-    const g = el(doc, 'g', {
-      class: 'pin', 'data-school': school.id, 'data-onboarded': 'true',
-    });
-    const marker = el(doc, 'g', { transform: `translate(${round(x)} ${round(y)})` });
-    const ring = el(doc, 'circle', { class: 'pin__ring', r: ONBOARDED_R });
-    marker.appendChild(ring);
-    marker.appendChild(el(doc, 'circle', { class: 'pin__plateBg pin__crestBg', r: ONBOARDED_R - 3 }));
     const url = crestUrl(school.id);
+    let face;
     if (url) {
-      const clipId = `crest-clip-${school.id}`;
-      const clip = el(doc, 'clipPath', { id: clipId });
-      clip.appendChild(el(doc, 'circle', { r: ONBOARDED_R - 3 }));
-      marker.appendChild(clip);
-      const size = (ONBOARDED_R - 3) * 2;
-      marker.appendChild(el(doc, 'image', {
-        href: url, x: -size / 2, y: -size / 2, width: size, height: size,
-        'clip-path': `url(#${clipId})`, preserveAspectRatio: 'xMidYMid meet',
-      }));
+      face = doc.createElement('img');
+      face.className = 'marker__crest';
+      face.src = url;
+      face.alt = '';
     } else {
-      marker.appendChild(text(doc, 0, 4, monogram(school.name), { cls: 'pin__mono', size: 10 }));
+      face = doc.createElement('span');
+      face.className = 'marker__mono';
+      face.textContent = monogram(school.name);
     }
-    g.appendChild(marker);
-
-    // The plate: name, word and counts. Placed to the right of the marker; moved if it
-    // would sit on another onboarded school's plate.
-    const width = Math.max(school.name.length, 28) * 6.4 + 20;
-    const plate = el(doc, 'g', { class: 'pin__plate' });
-    plate.appendChild(el(doc, 'rect', {
-      class: 'pin__plateBg', width, height: PLATE_H, rx: 6,
-    }));
-    plate.appendChild(text(doc, 9, 14, school.name, { cls: 'pin__name', size: 11, anchor: 'start' }));
-    const word = text(doc, 9, 27, '', { cls: 'pin__word', size: 9, anchor: 'start' });
-    plate.appendChild(word);
-    const counts = text(doc, width - 30, 27, '', { cls: 'pin__counts', size: 9, anchor: 'end' });
-    plate.appendChild(counts);
-    g.appendChild(plate);
-
-    const leader = el(doc, 'line', { class: 'pin__leader' });
-    g.insertBefore(leader, marker);
-
-    control(g, `${school.name}, cluster ${school.cluster}. Onboarded. Open its site plan.`, () => onOpen(school.id));
-    plate.appendChild(inspect(doc, width - 12, PLATE_H / 2, 8, `What is at ${school.name}`, () => onInspect(school.id)));
-    onboarded.appendChild(g);
-    plates.push({
-      x: x + ONBOARDED_R + 8, y: y - PLATE_H / 2, w: width, h: PLATE_H, plate, leader, mx: x, my: y,
+    const marker = pointMarker(doc, {
+      kind: 'school',
+      data: { school: school.id, onboarded: 'true' },
+      face,
+      onOpen: () => onOpen(school.id),
     });
-    pins.set(school.id, { ring, word, counts });
+    overlay.add(marker.element, project(school.lng, school.lat), { head: true, card: marker.card });
+    pins.set(school.id, { marker, school });
   }
 
-  // **PLATES SEPARATE; GROUND POINTS DO NOT.** Two onboarded schools a kilometre apart are
-  // a few units apart here, so their plates would print on top of each other. The later one
-  // is dropped below the earlier and a leader runs back to where the school actually is.
-  plates.sort((a, b) => a.y - b.y || a.x - b.x);
-  const placed = [];
-  for (const p of plates) {
-    for (const q of placed) {
-      const overlaps = p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y;
-      if (overlaps) p.y = q.y + q.h + 8;
-    }
-    placed.push(p);
-    p.plate.setAttribute('transform', `translate(${round(p.x)} ${round(p.y)})`);
-    p.leader.setAttribute('x1', round(p.mx));
-    p.leader.setAttribute('y1', round(p.my));
-    p.leader.setAttribute('x2', round(p.x));
-    p.leader.setAttribute('y2', round(p.y + p.h / 2));
-  }
+  const element = doc.createElement('div');
+  element.className = 'planView';
+  element.append(svg, overlay.element);
 
   /**
    * Writes every onboarded school's status onto its marker.
@@ -200,18 +152,38 @@ export function buildEstatePlan({
    * @returns {void}
    */
   function update(ctx) {
-    for (const [id, pin] of pins) {
-      const rolled = ctx.rollUpOf(id);
-      const status = rolled?.school.status ?? STATUS.NO_DATA;
-      pin.ring.dataset.status = status;
-      pin.word.dataset.status = status;
-      pin.word.textContent = STATUS_WORDS[status].toUpperCase();
-      pin.counts.textContent = rolled ? openCounts(rolled.school) : '';
+    for (const { marker, school } of pins.values()) {
+      const rolled = ctx.rollUpOf(school.id);
+      const node = rolled?.school ?? null;
+      const status = node?.status ?? STATUS.NO_DATA;
+      const open = countsInWords(node);
+      marker.update({
+        status,
+        counts: node,
+        card: {
+          name: school.name,
+          meta: `Cluster ${school.cluster}`,
+          quiet: quietLine(status),
+        },
+        label: `${school.name}, cluster ${school.cluster}. ${STATUS_WORDS[status]}`
+          + `${open ? `: ${open}` : ''}. Open its site plan.`,
+      });
     }
   }
   update({ rollUpOf });
 
-  return { element: svg, update };
+  return {
+    element,
+    update,
+    mount: () => overlay.mount(),
+    destroy: () => overlay.destroy(),
+    /**
+     * Where a school's marker is on screen, for the zoom.
+     * @param {string} id the school
+     * @returns {Element|null} its marker
+     */
+    targetOf: (id) => pins.get(id)?.marker.element ?? null,
+  };
 }
 
 /**

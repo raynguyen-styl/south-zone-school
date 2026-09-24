@@ -241,12 +241,12 @@ Then open it in a browser and walk the manual check.
 Seven steps. Step 1 is the one that matters most. Do it in **both themes** — `T` cycles dark,
 light, system — because the light theme exists for a projector that is not ours.
 
-1. **The simulation disclosure is visible**, in the status bar: *"SIMULATED — no sensor is
-   installed; every reading is generated in the browser."* If it is missing, **take the
-   demo down.** Its absence turns a prototype into a misrepresentation, and it is the only
-   property here whose failure could not be explained away afterwards. The image build
-   asserts this too (`qa/disclosure.mjs` runs inside it), so a missing disclosure means
-   something is wrong beyond the bundle.
+1. **The data source is named**, in the clock line at the foot of every screen: *Demo*,
+   or *Live* and the host. If it is missing, **take the demo down.** Its absence turns a
+   prototype into a misrepresentation, and it is the only property here whose failure could
+   not be explained away afterwards. The captions that used to say "generated" came off on
+   purpose (24 September 2026); the word did not. The image build asserts the source
+   sentence too (`qa/disclosure.mjs` runs inside it).
 2. **The portfolio ranks 48 campuses** and the header reads *"48 campuses under this FM
    contract across South Zone"*. The four scripted faults are at the top: the toilet leak
    at Gan Eng Seng, the held-open plant-room door at Bartley, the silent sensor at Radin
@@ -268,8 +268,8 @@ light, system — because the light theme exists for a projector that is not our
    Tab to it and press Enter — and five notes appear; Escape closes it. **The count in the
    label is the check:** it is the only on-screen evidence that those sentences were folded
    rather than dropped, so a label with no count where one is expected means the notes are
-   gone, not tidy. Methodology may be behind a control. The simulated-readings claim beside
-   the money may not, and step 1's status-bar sentence never may.
+   gone, not tidy. Methodology may be behind a control; step 1's data-source word never
+   may.
 
 Reload before leaving it for somebody else — the onboarding form and any raised work orders
 are session state and do not persist.

@@ -50,8 +50,8 @@ export const MODE_CHOICES = Object.freeze([
   Object.freeze({
     id: MODE.DEMO,
     label: 'Demo',
-    description: 'Readings generated in this browser and driven by the control board. '
-      + 'Nothing is installed and no server is involved.',
+    description: 'Readings driven by the control board in this browser, with no server '
+      + 'involved.',
     /** The control board is offered, and the clock can be driven. */
     board: true,
     canSetSpeed: true,

@@ -155,11 +155,6 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
   }
   root.appendChild(evidence);
 
-  const provenance = doc.createElement('p');
-  provenance.className = 'onboard__provenance';
-  provenance.textContent = pkg.provenance;
-  root.appendChild(provenance);
-
   if (problems.length > 0) {
     // VALIDATED BEFORE ANYTHING IS CREATED. A package that cuts wrong is a floor plan with
     // a classroom in the car park, and the right moment to find that out is before the

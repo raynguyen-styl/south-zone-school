@@ -43,6 +43,7 @@ import { mountOperations } from './ui/views/operations.js';
 import { mountDevices } from './ui/views/devices.js';
 import { mountAnalysis } from './ui/views/analysis.js';
 import { mountOnboarding } from './ui/onboarding.js';
+import { tallyLists } from './ui/tallyLists.js';
 
 /** Where the demonstration morning starts, in local hours. The walk happens before school opens. */
 const DEMO_START_HOUR = 7;
@@ -185,6 +186,7 @@ function boot() {
       }
       : { tab }),
     onMode: (mode) => go({ mode }),
+    onOverflow: () => go({ tab: 'operations' }),
   });
 
   // THE ONE SUBSCRIPTION THAT DRIVES EVERY REPAINT, in both modes. Live has no timer of its
@@ -346,6 +348,8 @@ function boot() {
         // WHETHER THE BOARD CAN DO ANYTHING, decided here where the mode is known. The view
         // renders what it is handed and never asks which source it is looking at.
         boardAllowed: () => modeChoice(selection.mode).board,
+        // THE WORD THE CLOCK LINE STATES, for a report that leaves the application.
+        sourceLabel: () => currentSourceWord(),
       });
       repaint();
     } catch (err) {
@@ -372,21 +376,35 @@ function boot() {
     });
   }
 
+  /**
+   * The data source's word, with the stream's state after it, as the clock line states it.
+   * @returns {string} the word
+   */
+  function currentSourceWord() {
+    return source
+      ? sourceWord({
+        mode: source.mode,
+        connected: source.connected,
+        reported: store.stream().reported,
+        host: source.host ?? null,
+      })
+      : sourceWord({
+        mode: selection.mode, connected: false, reported: false, host: null,
+      });
+  }
+
   /** Repaints whatever is mounted, plus the frame. */
   function repaint() {
     // Asked for, not remembered — see the note where the source line is set below.
     source = transport ? transport.describe() : source;
     const now = demoNowMs();
     const counts = store.counts(now);
-      shell.navbar.setCounts(counts);
+    // EACH FIGURE AND WHAT IT IS MADE OF, from the same partition, so the list a presenter
+    // opens under a figure always holds exactly that many items.
+    shell.navbar.setCounts(counts, tallyLists({ store, now, go }));
     shell.sidebar.setCounts(counts);
-    // WHAT THIS SCREEN DRAWS, ON TOP OF THE STANDING LICENCES. A package's provenance is
-    // the statement that everything inside a real outline was generated; it belongs beside
-    // the licences because a reader opening that panel is asking one question about both.
-    shell.setCredits(
-      SOURCE_CREDITS,
-      selection.school ? [store.registryOf(selection.school)?.provenance] : [],
-    );
+    // WHAT THE PRODUCT BORROWED, AND UNDER WHAT LICENCE. A legal obligation, not a caption.
+    shell.setCredits(SOURCE_CREDITS);
     shell.setPlace(placeOf(selection, store, go));
     // **THE CLOCK LINE MUST NOT CLAIM A MULTIPLIER IN A MODE THAT HAS NONE.** The
     // demonstration runs sixty times faster than real time and says so, which is honest. The
@@ -398,14 +416,7 @@ function boot() {
     // part of rule 1 that is on screen without interaction and in every screenshot, now that
     // the chip has gone. The full sentence is under the control in the session menu.
     const multiplied = source?.canSetSpeed !== false;
-    const word = source
-      ? sourceWord({
-        mode: source.mode,
-        connected: source.connected,
-        reported: store.stream().reported,
-        host: source.host ?? null,
-      })
-      : sourceWord({ mode: selection.mode, connected: false, reported: false, host: null });
+    const word = currentSourceWord();
     shell.setStamp(
       `${word} · ${formatDemoClock(new Date(now), multiplied ? config.speed : 1, config.paused)}`
       + ` · ${formatInterval(config.intervalMs)}`,

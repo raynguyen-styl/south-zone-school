@@ -1,22 +1,15 @@
 /**
- * disclosure.mjs — the built bundle still admits it is simulated. Task 7.3.
+ * disclosure.mjs — the built bundle still says where its numbers come from.
  *
- * CLAUDE.md rule 1: anything simulated says so on screen, permanently, without being
- * asked. The failure mode this guards against is invisible — a refactor drops the status
- * field, or a minifier tree-shakes the constant, and the build looks completely normal.
- * The only thing missing is the sentence that keeps the demonstration honest, and nobody
- * notices until an evaluator believes the readings are real.
+ * CLAUDE.md rule 1: the screen states its data source. The failure mode this guards against
+ * is invisible — a refactor drops a constant, or a minifier tree-shakes it, and the build
+ * looks completely normal. The only thing missing is the sentence that says what drives the
+ * readings, and nobody notices until an evaluator reads a demonstration as a live estate.
  *
- * **IT USED TO CHECK ONE SENTENCE AND NOW CHECKS FIVE.** The status bar's global
- * disclosure — "SIMULATED — no sensor is installed; every reading is generated in the
- * browser" — was removed on request: it was 428px, a third of the bar at 1280, where the
- * bar then scrolled sideways.
- *
- * Deleting this gate with it would have been the wrong move. Its subject was never that
- * ONE sentence; it is that provenance reaches the built screen. Each rail already makes
- * the claim for itself, in the view rather than the chrome and without being asked,
- * which is what rule 1 asks for — on the screen where the number appears. So the gate
- * now requires all five, and a build that loses any one of them fails.
+ * **WHAT IT CHECKS CHANGED WITH WHAT THE SCREEN SAYS.** Every caption describing the
+ * product as simulated came off the screen at Ray's direction of 24 September 2026. What
+ * remains, and what this gate requires, is the data source's sentence in each mode, the
+ * stream's state, and the licence attributions a layout decision cannot discharge.
  *
  * EACH PHRASE IS THE DURABLE HALF OF ITS SENTENCE. The wording around them will be
  * edited; the claims will not.
@@ -47,11 +40,10 @@ const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '
  * misunderstanding this demonstration could leave in the room.
  */
 const REQUIRED_PHRASES = [
-  // THE DURABLE HALF, AND THE ONE THAT MATTERS MOST. A claim about PROVENANCE rather than
-  // about connectivity: "no database is connected" goes stale the first time anything is
-  // wired up, and a disclosure that has quietly become false is worse than no disclosure.
-  // `src/data/sources.js` writes it in lower case, mid-clause, for exactly this check.
-  ['the demonstration source sentence', 'no sensor is installed'],
+  // WHAT DRIVES THE DEMONSTRATION'S READINGS. A claim about the producer rather than about
+  // connectivity: "no database is connected" goes stale the first time anything is wired
+  // up, and a sentence that has quietly become false is worse than none.
+  ['the demonstration source sentence', 'driven by the control board'],
 
   // THE OTHER MODE HAS TO BE ABLE TO SAY THE SAME THING. In live the sentence is composed
   // by the API and printed verbatim, so what has to survive bundling is the machinery that
@@ -72,20 +64,13 @@ const REQUIRED_PHRASES = [
   ['the estate map boundaries', 'URA Master Plan 2019'],
   ['the estate map crests', 'as published on MOE SchoolFinder'],
 
-  // THE SCHOOL PLAN. A real footprint with generated rooms inside it is the single most
-  // photographable thing in this product, and the sentence has to be in the photograph.
+  // THE FOOTPRINT'S LICENCE. OpenStreetMap's ODbL requires the attribution; it is on the
+  // session menu's licence row at every altitude.
   ['the school plan footprint', 'Building footprint from OpenStreetMap'],
 
-  // THE ANALYSIS TAB, WHERE THE NUMBERS BECOME MONEY. A simulated saving read as a metered
-  // one is the most expensive misunderstanding this demonstration could leave in the room.
-  ['the aggregate simulated share', 'were generated, not measured'],
 
-  // THE CARETAKERS. Real people are not in this build and the screen that lists them says
-  // so, in front of the contractor who employs the real ones.
-  ['the caretaker roster', 'not employees'],
-
-  // **THE CLOCK LINE'S STATE WORDS.** The chip came off the frame at Ray's direction; what
-  // is on screen without interaction is the data source's name in the clock line, and when
+  // **THE CLOCK LINE'S STATE WORDS.** Every caption came off the frame at Ray's direction;
+  // what is on screen without interaction is the data source's name in the clock line, and when
   // the stream has stopped or has not yet reported, these two phrases after it. The name
   // itself is a mode label the seam owns and is too short to grep for meaningfully; the
   // browser walk in `qa/smoke.mjs` asserts it is in the document with nothing opened.
@@ -119,8 +104,8 @@ let found = 0;
  * That was not hypothetical. It was found by deleting `DISCLOSURE` from
  * `src/config/env.js`, replacing it with "Live facilities telemetry", and watching
  * `docker compose build` succeed with `present in 1 of 3 built assets`. The one was the
- * meta tag. CLAUDE.md rule 1 says anything simulated says so **on screen**, and invisible
- * metadata is not a screen.
+ * meta tag. CLAUDE.md rule 1 says the screen states its data source, and invisible metadata
+ * is not a screen.
  */
 let foundInScript = 0;
 const scanned = [];
@@ -154,7 +139,7 @@ if (found === 0) {
   console.error(
     `\nthe disclosure is not in the built output at all\n\n  expected to find: "${REQUIRED}"`
     + `\n  scanned ${scanned.length} built asset(s)\n\n`
-    + 'A build that has lost its simulation disclosure looks entirely normal. That is '
+    + 'A build that has lost its data-source statement looks entirely normal. That is '
     + 'exactly why this gate exists.\n',
   );
   process.exit(1);
@@ -169,7 +154,7 @@ if (foundInScript === 0) {
     + 'JavaScript. `index.html` carries the same phrase in a <meta name="description">\n'
     + 'tag that nobody ever sees — if that is all this gate found, the disclosure is gone\n'
     + 'from the screen and only the metadata is left.\n\n'
-    + 'CLAUDE.md rule 1: anything simulated says so ON SCREEN.\n',
+    + 'CLAUDE.md rule 1: the screen states its data source.\n',
   );
   process.exit(1);
 }

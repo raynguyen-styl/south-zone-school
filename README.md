@@ -10,7 +10,8 @@ WI-037 / ENG-020.
 ## What this is, and what it is not
 
 **It is not a deployment.** No sensor is installed anywhere. Every reading on every screen
-is produced by the platform's own model, and the screen says so where the number appears.
+is produced by the platform's own model, and every screen names its data source — `Demo`, or
+`Live` and its host — in the clock line.
 
 **It is an argument about a design.** An FM contractor has won the contract to manage 40–50
 MOE South Zone campuses. Today their crews walk every school every morning to find burnt
@@ -18,9 +19,9 @@ lamps and choked toilets. This exists to show that the walk can stop.
 
 **What is real, and what is not.** School names, addresses, postal codes, coordinates,
 education levels, MOE cluster assignments and crests are real and public. Building
-footprints are OpenStreetMap's and are attributed on screen. Everything inside a footprint —
-rooms, their use, their sensors, every reading — is generated and is labelled as such. The
-caretakers are invented and the screen that lists them says so.
+footprints are OpenStreetMap's and are attributed in the session menu's licence row.
+Everything inside a footprint — rooms, their use, their sensors, every reading — is
+generated, and the package files record it. The caretakers are invented.
 
 ## The shape of it
 

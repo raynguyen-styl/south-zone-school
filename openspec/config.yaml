@@ -41,9 +41,10 @@ context: |
     threshold table rather than authored. A scripted demo cannot answer the only question
     the room actually has: what happens when my school does something you did not
     rehearse.
-  - Anything simulated MUST say so on screen. The data source is a word in every
+  - Every screen MUST state its data source. The data source is a word in every
     screen's clock line without interaction; the full sentence is one interaction away in
-    the session menu; every simulated figure keeps its own qualifier where it is drawn.
+    the session menu. No screen captions its figures as generated or simulated (Ray, 24
+    September 2026), so that word is what keeps a screenshot honest, and it stays.
     A dashboard that reads as live telemetry and is not is a misrepresentation to a
     buyer, not a rounding error.
   - BUILD ONE PLATFORM, NOT ONE DASHBOARD PER SCHOOL. The taxonomy is the product; a

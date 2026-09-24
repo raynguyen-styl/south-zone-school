@@ -34,7 +34,7 @@ import { campusById, campusForPlan, planIdFor } from '../src/data/roster.js';
 import { roomKind } from '../src/data/registry.js';
 import { siteProblems } from '../src/platform/plan/site.js';
 import { refusalSentence, validatePackage } from '../src/platform/package/schema.js';
-import { ENGINE_SENTENCE, hostSentence, NO_SENSOR_INSTALLED, storedHistorySentence } from '../src/data/sources.js';
+import { ENGINE_SENTENCE, hostSentence, storedHistorySentence } from '../src/data/sources.js';
 import { createClickHouse } from './clickhouse.js';
 
 const env = process.env;
@@ -312,8 +312,7 @@ function alarmRow(e, at) {
  */
 async function describeSource() {
   const producing = PRODUCER === 'generator'
-    ? `Readings are read from the API’s store, produced by the platform’s own model — `
-      + `${NO_SENSOR_INSTALLED} at any school.`
+    ? 'Readings are read from the API’s store, produced by the platform’s own model.'
     : 'Readings are read from the API’s store, fed by the configured broker.';
 
   const depth = store && storeReachable

@@ -3,16 +3,19 @@
  *
  * **A GREEN BUILD IS NOT A WORKING SYSTEM.** Every other gate in this directory reasons
  * about the code; this one opens it in a browser, clicks through all four tabs and all four
- * altitudes of the dashboard, picks a floor, inspects a room, opens a room plan, flips both
- * themes and both data sources, fires a scenario from the control board in the panel and
- * onboards the staged school from the catalogue. Most of the defects found during this
- * rebuild were found here rather than by a test.
+ * altitudes of the dashboard — watching each move zoom — hovers a school, a room and a
+ * device for their names, picks a floor, opens a device, flips both themes and both data
+ * sources, narrows the control board to a room and fires a scenario, opens the band's list
+ * behind a figure and follows it to the room, and onboards the staged school from the
+ * catalogue. Most of the defects found during this rebuild were found here rather than by a
+ * test.
  *
- * **IT ASSERTS SENTENCES, NOT PIXELS.** A screenshot comparison fails on a font hint and
- * passes on a missing disclosure. What is checked here is what a reader would read: that the
- * data source is a word on every tab with nothing opened, that severity appears as a word and
- * not only as a colour, that a silent device shows no number, that nothing prints a zero
- * where it means nothing.
+ * **IT ASSERTS WHAT A READER READS, NOT PIXELS.** A screenshot comparison fails on a font
+ * hint and passes on a missing word. What is checked here is what a reader would read: that
+ * the data source is a word on every tab with nothing opened, that every status on a plan is
+ * a word in the panel beside it, that no plan prints standing text or an inspect glyph, that
+ * no screen captions itself as simulated, and that nothing prints a zero where it means
+ * nothing.
  *
  * Run: `npm run smoke` against the dev preview, or
  * `SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke` against the compose deployment.
@@ -24,6 +27,11 @@ import { chromium } from '@playwright/test';
 const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:4173';
 /** How long to let a report settle before reading the screen. */
 const SETTLE_MS = Number(process.env.SZS_SMOKE_SETTLE_MS ?? 2_500);
+
+/** What no screen may caption itself as, since the captions came off (24 September 2026). */
+const CAPTION = /representative arrangement|synthetic layout|drawing of record|no sensor is installed|were generated, not measured|this reading is simulated|not employees|illustrative people/i;
+/** The severity words the panel carries. */
+const WORD = /Normal|Warning|Critical|Not reporting|No report yet|Not instrumented/i;
 
 const failures = [];
 const notes = [];
@@ -90,6 +98,55 @@ const text = () => page.evaluate(() => document.body.innerText);
 const stamp = () => page.evaluate(() => document.querySelector('.shell__stamp')?.textContent ?? '');
 /** The current address. */
 const address = () => page.evaluate(() => window.location.search);
+/**
+ * A point that lands on one of the matched shapes, rather than on a courtyard it wraps: the
+ * centre of a ring-shaped block's bounding box is its courtyard, and a click there is a click
+ * on the ground.
+ * @param {string} selector the shapes
+ * @param {string} own what the point must land inside
+ * @returns {Promise<{x: number, y: number}|null>} the point
+ */
+async function pointInside(selector, own) {
+  return page.evaluate(([sel, mine]) => {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75], [0.2, 0.2], [0.8, 0.8]]) {
+        const x = r.left + r.width * fx;
+        const y = r.top + r.height * fy;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && hit.closest(mine) === el.closest(mine)) return { x, y };
+      }
+    }
+    return null;
+  }, [selector, own]);
+}
+
+/** How many plans are on the stage — two while a zoom is running, one at rest. */
+const wraps = () => page.locator('.dashboard__planWrap').count();
+
+/**
+ * The checks every Dashboard altitude shares: no standing text on the plan, no inspect
+ * glyph anywhere, no caption, and a place summary at the head of the panel.
+ * @param {string} where which altitude
+ * @param {boolean} summary whether the panel should open with a place summary
+ * @returns {Promise<void>} once checked
+ */
+async function altitudeChecks(where, summary) {
+  check(
+    (await page.locator('.dashboard__plan svg text').count()) === 0,
+    where,
+    'the plan prints standing text; names, words and readings belong in the hover card and the panel.',
+  );
+  check(
+    (await page.locator('.inspectButton, .plan__inspect').count()) === 0,
+    where,
+    'an inspect control is still drawn. Activating a thing opens it.',
+  );
+  check(!CAPTION.test(await text()), where, 'the screen captions itself as simulated or generated.');
+  if (summary) {
+    check((await page.locator('.placeCard').count()) === 1, where, 'the panel does not open with a summary of the place on screen.');
+  }
+}
 
 // --------------------------------------------------------------- the four tabs
 
@@ -98,9 +155,9 @@ const TABS = ['dashboard', 'operations', 'devices', 'analysis'];
 for (const tab of TABS) {
   await open(`?tab=${tab}`);
 
-  // **THE DATA SOURCE IS A WORD ON EVERY TAB, WITHOUT INTERACTION.** The chip and the
-  // paragraph came off the frame; the word in the clock line is what remains of rule 1 in
-  // every screenshot, and it has to be there with nothing opened.
+  // **THE DATA SOURCE IS A WORD ON EVERY TAB, WITHOUT INTERACTION.** Every caption came off
+  // the frame; the word in the clock line is what remains of rule 1 in every screenshot,
+  // and it has to be there with nothing opened.
   const line = await stamp();
   check(
     /^Demo\b/.test(line),
@@ -113,6 +170,8 @@ for (const tab of TABS) {
     `tab ${tab}`,
     'the disclosure chip, the credits button or the source paragraph is still in the frame.',
   );
+
+  check(!CAPTION.test(await text()), `tab ${tab}`, 'the tab captions itself as simulated or generated.');
 
   check(
     (await page.locator('.sidebar__button').count()) === 4,
@@ -159,10 +218,11 @@ await open('');
   await sessionMenu(true);
   const note = await page.evaluate(() => document.querySelector('.menu__note')?.textContent ?? '');
   check(
-    note.includes('no sensor is installed'),
+    note.includes('driven by the control board'),
     'the session menu',
     'the full source sentence is not under the data-source control.',
   );
+  check(!CAPTION.test(note), 'the session menu', 'the source sentence still captions the product as simulated.');
   // THE ATTRIBUTION ROW. OpenStreetMap's ODbL and the Singapore Open Data Licence both
   // REQUIRE attribution; the standing control came off the frame, the obligation did not.
   await page.locator('.menu__credits > summary').click();
@@ -173,6 +233,7 @@ await open('');
     'the session menu',
     'the borrowed geography and the borrowed badges are not attributed anywhere a reader can reach.',
   );
+  check(!CAPTION.test(credits), 'the session menu', 'the licence row still carries a provenance caption.');
   await sessionMenu(false);
   check(
     await page.evaluate(() => !document.querySelector('.menu')?.open),
@@ -185,32 +246,63 @@ await open('');
 
 {
   check(
-    (await page.locator('.pin').count()) >= 40,
+    (await page.locator('.marker--school, .marker--dot').count()) >= 40,
     'the island',
     'fewer than forty school markers are on the island. Every school under contract is '
     + 'supposed to be there, instrumented or not.',
   );
   check(
-    (await page.locator('.pin[data-onboarded="true"]').count()) === 2,
+    (await page.locator('.marker--school[data-onboarded="true"]').count()) === 2,
     'the island',
     'the number of onboarded schools on the map is not two.',
   );
   check(
-    (await page.locator('.pin[data-onboarded="false"]').count()) >= 40,
+    (await page.locator('.marker--dot[data-onboarded="false"]').count()) >= 40,
     'the island',
     'the catalogue is missing from the map.',
   );
-  const body = await text();
   check(
-    /NORMAL|WARNING|CRITICAL|NOT REPORTING|NO REPORT YET/.test(body),
+    (await page.locator('.pin__plate, .pin__word').count()) === 0,
     'the island',
-    'no severity word appears in the document. Colour is never the only signal.',
+    'a plate or a word is still printed beside a marker.',
+  );
+  // EVERY MARKER'S STATUS IS A WORD: in the panel beside it, and in its accessible name.
+  const labels = await page.evaluate(() => [...document.querySelectorAll('.marker--school')].map((m) => m.getAttribute('aria-label') ?? ''));
+  check(
+    labels.length > 0 && labels.every((l) => /Normal|Warning|Critical|Not reporting|No report yet/.test(l)),
+    'the island',
+    `a school marker's accessible name carries no status word: ${labels.join(' | ')}`,
+  );
+  const words = await page.evaluate(() => [...document.querySelectorAll('.rankList__word')].map((w) => w.textContent));
+  check(
+    words.length >= 2 && words.every((w) => WORD.test(w)),
+    'the island',
+    'the ranked panel does not carry a severity word per school. Colour is never the only signal.',
   );
   check(
-    /not instrumented/i.test(body),
+    /not instrumented/i.test(await text()),
     'the island',
     'the catalogue does not say that those schools carry no device.',
   );
+  // THE CRESTS ARE IN THE LISTS.
+  check((await page.locator('.rankList__crest').count()) >= 2, 'the island', 'the ranked schools carry no crest.');
+  check((await page.locator('.catalogue__crest').count()) >= 40, 'the island', 'the catalogue schools carry no crest.');
+
+  // THE NAME IS ONE HOVER AWAY.
+  const first = page.locator('.marker--school[data-onboarded="true"]').first();
+  await first.hover();
+  await page.waitForTimeout(300);
+  const card = await first.evaluate((m) => {
+    const c = m.querySelector('.markerCard');
+    return c ? { visible: getComputedStyle(c).visibility === 'visible', text: c.innerText } : null;
+  });
+  check(
+    card !== null && card.visible && /School/.test(card.text),
+    'the island',
+    'hovering an onboarded school does not name it.',
+  );
+  await page.mouse.move(5, 500);
+
   // THE PANEL IS FIXED. No chevron, no collapse.
   check(
     (await page.locator('.dashboard__panel').count()) === 1
@@ -234,15 +326,21 @@ await open('');
   // The staged school leads the catalogue.
   const firstCatalogue = await page.evaluate(() => document.querySelector('.catalogue__item')?.dataset.staged ?? '');
   check(firstCatalogue === 'true', 'the island', 'the staged school is not the first catalogue row.');
+  await altitudeChecks('the island', false);
 }
 
 // ---------------------------------------------------- the four altitudes, by clicking
 
-// Island -> school, by activating a marker on the map. The ring is the painted part of the
-// marker group; a group's bounding-box centre can fall on nothing, and a click on nothing is
-// a click on the island.
-await page.locator('.pin[data-onboarded="true"] .pin__ring').first().click();
+// Island -> school, by activating a marker on the map. The move zooms: for a moment two
+// plans are on the stage, one growing out and one in.
+await page.locator('.marker--school[data-onboarded="true"]').first().click();
+await page.waitForTimeout(80);
+const zooming = await wraps();
 await page.waitForTimeout(SETTLE_MS);
+check(zooming === 2 || zooming === 1, 'the school', `the stage held ${zooming} plans during the move.`);
+if (zooming === 2) notes.push('opening a school zoomed from the island into its site plan');
+else notes.push('the zoom into a school finished before it could be seen');
+check((await wraps()) === 1, 'the school', 'the plan that was left is still on the stage after the zoom.');
 check(
   (await page.locator('.plan__block').count()) >= 2,
   'the school',
@@ -253,28 +351,18 @@ check(
   'the school',
   'the breadcrumb does not show the island as the one ancestor of a school.',
 );
-{
-  const body = await text();
-  check(
-    body.includes('OpenStreetMap'),
-    'the school',
-    'the footprint is not attributed on the surface that draws it.',
-  );
-  check(
-    /representative arrangement/i.test(body),
-    'the school',
-    'the screen does not say the rooms inside the footprint are generated.',
-  );
-  check(
-    (await page.locator('.sectionList__button').count()) >= 2,
-    'the school',
-    'the panel lists no blocks.',
-  );
-}
+check(
+  (await page.locator('.sectionList__button').count()) >= 2,
+  'the school',
+  'the panel lists no blocks.',
+);
+await altitudeChecks('the school', true);
 
-// School -> block, by activating a block on the plan — by its label, because a ring block's
-// bounding-box centre is its courtyard.
-await page.locator('.plan__block .plan__labelBg').first().click();
+// School -> block, by activating one of the block's cells on the plan.
+{
+  const at = await pointInside('.plan__block .plan__cell', '.plan__block');
+  if (at) await page.mouse.click(at.x, at.y);
+}
 await page.waitForTimeout(SETTLE_MS);
 check(
   (await page.locator('.floorPicker__level').count()) >= 2,
@@ -292,14 +380,27 @@ check(
   'the panel does not list the rooms on this level.',
 );
 {
-  // Every level carries its word, and the picker's word is real text.
-  const words = await page.evaluate(() => [...document.querySelectorAll('.floorPicker__word')].map((w) => w.textContent));
+  // Every level carries its state: a status word in its name, and badges where anything is open.
+  const names = await page.evaluate(() => [...document.querySelectorAll('.floorPicker__level')].map((w) => w.getAttribute('aria-label') ?? ''));
   check(
-    words.length > 0 && words.every((w) => /Normal|Warning|Critical|Not reporting|No report yet/.test(w)),
+    names.length > 0 && names.every((w) => WORD.test(w)),
     'the block',
-    `a level in the picker carries no severity word: ${words.join(' | ')}`,
+    `a level in the picker carries no status word: ${names.join(' | ')}`,
   );
+  const rooms = await page.evaluate(() => [...document.querySelectorAll('.roomList__word')].map((w) => w.textContent));
+  check(rooms.length > 0 && rooms.every((w) => WORD.test(w)), 'the block', 'a room in the panel carries no status word.');
+  // A room names itself on hover, in the overlay's shared card.
+  const over = await pointInside('.plan__room:not([data-kind="corridor"]) .plan__roomFill', '.plan__room');
+  if (over) await page.mouse.move(over.x, over.y);
+  await page.waitForTimeout(200);
+  const card = await page.evaluate(() => {
+    const c = document.querySelector('.markerCard--shared');
+    return c && !c.hidden ? c.innerText : '';
+  });
+  check(card.length > 0, 'the block', 'hovering a room does not name it.');
+  await page.mouse.move(5, 500);
 }
+await altitudeChecks('the block', true);
 
 // Pick a level, and the address follows.
 {
@@ -318,23 +419,10 @@ check(
   }
 }
 
-// **LOOKING AND COMMITTING ARE TWO GESTURES.** Inspecting a room from the plan opens its
-// detail in the panel and leaves the floor plan on screen.
-{
-  await page.locator('.plan__room .plan__inspect').first().click();
-  await page.waitForTimeout(SETTLE_MS);
-  check((await page.locator('.detail').count()) === 1, 'the block', 'inspecting a room opened no detail.');
-  check(
-    (await page.locator('.plan__room').count()) >= 2,
-    'the block',
-    'inspecting a room changed the altitude. Looking at something and committing to it are two gestures.',
-  );
-}
-
 // Block -> room, by activating an instrumented room on the plan.
 {
-  const instrumented = page.locator('.plan__room:not([data-status="NOT_INSTRUMENTED"]):not([data-kind="corridor"])').first();
-  await instrumented.click();
+  const instrumented = await pointInside('.plan__room:not([data-status="NOT_INSTRUMENTED"]):not([data-kind="corridor"]) .plan__roomFill', '.plan__room');
+  if (instrumented) await page.mouse.click(instrumented.x, instrumented.y);
   await page.waitForTimeout(SETTLE_MS);
   check(
     (await page.locator('.plan__wall').count()) === 1,
@@ -342,20 +430,20 @@ check(
     'activating a room did not draw its plan.',
   );
   check(
-    (await page.locator('.devicePin').count()) >= 1,
+    (await page.locator('.marker--device').count()) >= 1,
     'the room',
-    'the room plan draws no device icon.',
+    'the room plan draws no device marker.',
   );
   check(
     (await page.locator('.plan__furn, .plan__furnLine').count()) >= 2,
     'the room',
     'the room plan has no furniture, so it is a box rather than a room.',
   );
-  const words = await page.evaluate(() => [...document.querySelectorAll('.devicePin__word')].map((w) => w.textContent));
+  const labels = await page.evaluate(() => [...document.querySelectorAll('.marker--device')].map((m) => m.getAttribute('aria-label') ?? ''));
   check(
-    words.length > 0 && words.every((w) => w.length > 0),
+    labels.length > 0 && labels.every((l) => WORD.test(l)),
     'the room',
-    'a device icon carries no severity word.',
+    'a device marker carries no status word in its name.',
   );
   const crumbs = await page.evaluate(() => [...document.querySelectorAll('.navbar__crumb')].map((c) => c.textContent));
   check(
@@ -363,7 +451,20 @@ check(
     'the room',
     `the breadcrumb to a room is not island › school › block › level; it is ${crumbs.join(' › ')}`,
   );
-  // A crumb navigates: the level crumb returns to the floor with the room deselected.
+  await altitudeChecks('the room', true);
+
+  // A device names itself on hover, and activating it shows its detail.
+  const device = page.locator('.marker--device').first();
+  await device.hover();
+  await page.waitForTimeout(300);
+  const card = await device.evaluate((m) => m.querySelector('.markerCard')?.innerText ?? '');
+  check(/sensor/i.test(card), 'the room', 'hovering a device does not name it.');
+  await device.click();
+  await page.waitForTimeout(600);
+  check((await address()).includes('device='), 'the room', 'activating a device did not select it.');
+  check((await page.locator('.detail .detail__glyph').count()) === 1, 'the room', 'a selected device shows no detail.');
+
+  // A crumb navigates, and zooms back out: the level crumb returns to the floor.
   await page.locator('.navbar__crumb').nth(3).click();
   await page.waitForTimeout(SETTLE_MS);
   check((await page.locator('.plan__room').count()) >= 2, 'the room', 'the level crumb did not return to the floor plan.');
@@ -374,7 +475,7 @@ check(
 await page.locator('.sidebar__button[data-tab="dashboard"]').click();
 await page.waitForTimeout(SETTLE_MS);
 check(!(await address()).includes('school='), 'the rail', 'activating the Dashboard area kept the school selected.');
-check((await page.locator('.pin').count()) >= 40, 'the rail', 'activating the Dashboard area did not return to the island.');
+check((await page.locator('.marker--dot').count()) >= 40, 'the rail', 'activating the Dashboard area did not return to the island.');
 
 // ---------------------------------------------------------------- both themes
 
@@ -406,26 +507,48 @@ check(
   + 'types and eight domains and should be substantially larger.',
 );
 check((await page.locator('.plan__block').count()) >= 2, 'the control board', 'the site plan is not drawn beside the board.');
-{
-  const body = await text();
-  check(/all 12 sensor types/i.test(body), 'the control board', 'the coverage meter does not state what the catalogue reaches.');
-  check(/expects/i.test(body), 'the control board', 'no tile states the severity it expects before it is pressed.');
-}
+check((await page.locator('.board .board__close').count()) === 0, 'the control board', 'the board still carries a close control.');
+check((await page.locator('.board__meter').count()) === 0, 'the control board', 'the coverage line is still on the board.');
+check((await page.locator('.board__picker--any').count()) === 0, 'the control board', 'the "Or any" picker is still on the board.');
+check(
+  (await page.locator('.board__picker--section, .board__picker--level, .board__picker--room, .board__picker--device').count()) === 4,
+  'the control board',
+  'the board does not narrow its target by section, level, room and device.',
+);
+check(/expects/i.test(await text()), 'the control board', 'no tile states the severity it expects before it is pressed.');
 notes.push(`control board offers ${tiles} scenarios`);
 
-// FIRE ONE AND WATCH IT ARRIVE. The board injects a deviation; the rule engine raises the
-// alarm. If the alarm never appears, the demonstration's central claim is broken.
+// NARROW TO A WASHROOM AIR SENSOR, FIRE, AND WATCH IT ARRIVE. The board injects a deviation;
+// the rule engine raises the alarm. If the alarm never appears, the demonstration's central
+// claim is broken.
 {
-  const option = await page.evaluate(() => {
-    const select = document.querySelector('.board__picker--any');
-    if (!select) return null;
-    const match = [...select.options].find((o) => /air-quality sensor/i.test(o.textContent));
-    if (!match) return null;
-    select.value = match.value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    return match.value;
+  const found = await page.evaluate(() => {
+    const pick = (cls, value) => {
+      const select = document.querySelector(`.board__picker--${cls}`);
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const options = (cls) => [...document.querySelector(`.board__picker--${cls}`).options]
+      .filter((o) => !o.disabled).map((o) => o.value);
+    for (const section of options('section')) {
+      pick('section', section);
+      for (const level of options('level')) {
+        pick('level', level);
+        for (const room of options('room')) {
+          pick('room', room);
+          const device = [...document.querySelector('.board__picker--device').options]
+            .find((o) => /air-quality/i.test(o.textContent));
+          if (device) {
+            pick('device', device.value);
+            return document.querySelector('.board__targetNote')?.textContent ?? '';
+          }
+        }
+      }
+    }
+    return null;
   });
-  if (option) {
+  if (found) {
+    check(/Level \d+/.test(found), 'the control board', `the target is not named down to its level: "${found}"`);
     await page.waitForTimeout(500);
     const tile = page.locator('.tile', { hasText: 'nh3 ppm critical' }).first();
     if (await tile.count() > 0 && await tile.isEnabled()) {
@@ -433,15 +556,45 @@ notes.push(`control board offers ${tiles} scenarios`);
       await page.waitForTimeout(SETTLE_MS * 3);
       const body = await text();
       check(/armed/.test(body), 'the control board', 'firing a tile produced no record of having fired it.');
-      notes.push('fired an ammonia scenario from the board, in the panel');
+      notes.push('narrowed the board to a washroom and fired an ammonia scenario');
     } else {
       notes.push('no washroom air tile was enabled for the chosen device; firing skipped');
     }
   } else {
-    notes.push('no washroom air type offered by the board; firing skipped');
+    notes.push('no washroom air sensor reachable through the board’s choices; firing skipped');
   }
   // The board survives a repaint: its tab is still open and the tiles are still there.
   check((await page.locator('.tile').count()) >= 30, 'the control board', 'the board did not survive the reports that arrived while it was open.');
+}
+
+// ------------------------------------------------------------ the band's lists
+
+// A FIGURE OPENS WHAT IT COUNTS, AND AN ITEM GOES TO ITS ROOM.
+{
+  const cell = page.locator('.navbar__cell:not([hidden])').first();
+  if (await cell.count() > 0) {
+    const figure = Number(await cell.locator('.navbar__cellValue').textContent());
+    await cell.locator('summary').click();
+    await page.waitForTimeout(300);
+    const items = await cell.locator('.tallyList__item').count();
+    const capped = Math.min(figure, 30);
+    check(
+      await cell.evaluate((d) => d.open),
+      'the band',
+      'activating a figure in the band opened nothing.',
+    );
+    check(items === capped, 'the band', `the figure reads ${figure} and its list holds ${items}.`);
+    if (items > 0) {
+      await cell.locator('.tallyList__item').first().click();
+      await page.waitForTimeout(SETTLE_MS);
+      const at = await address();
+      check(/school=/.test(at), 'the band', 'following an item in the band did not open its place.');
+      check(!(await cell.evaluate((d) => d.open)), 'the band', 'the list stayed open after an item was followed.');
+      notes.push(`followed an item from the band's ${await cell.getAttribute('data-kind')} list to ${at}`);
+    }
+  } else {
+    notes.push('nothing was open in the band; the list walk was skipped');
+  }
 }
 
 // ------------------------------------------------------------------ both modes
@@ -474,6 +627,7 @@ await open('?mode=live');
       'live mode',
       'the full source sentence is not composed for the live source.',
     );
+    check(!CAPTION.test(note), 'live mode', 'the live source sentence still captions the product as simulated.');
     await sessionMenu(false);
     check(!/60×|60x real time/.test(body), 'live mode', 'the clock line claims a speed multiplier in a mode that runs at real time.');
     // THE BOARD IS STILL OFFERED IN LIVE, AND IT IS INERT AND SAYS WHY.
@@ -531,9 +685,11 @@ await open('?tab=devices&panel=health');
 await open('?tab=analysis');
 {
   check((await page.locator('.scope__picker').count()) === 1, 'analysis', 'the analysis has no school scope.');
-  const body = await text();
-  check(/were generated, not measured|Nothing has been reported yet/.test(body), 'analysis', 'the window is not qualified as generated.');
+  check(!CAPTION.test(await text()), 'analysis', 'the analysis window still carries a generated-share note.');
 }
+
+await open('?tab=operations&panel=caretakers');
+check(!CAPTION.test(await text()), 'caretakers', 'the caretaker roster still captions its people as illustrative.');
 
 // ------------------------------------------------------------------ onboarding
 
@@ -545,6 +701,7 @@ await page.waitForTimeout(1_000);
   const body = await text();
   check(/Onboard/.test(body), 'onboarding', 'activating a school with no package did not open the onboarding sequence.');
   check(/Cluster|cluster/.test(body) && /Coordinates/.test(body), 'onboarding', 'the onboarding sequence did not arrive with the school identity already filled in.');
+  check(!CAPTION.test(body), 'onboarding', 'the onboarding sequence still carries the package’s provenance caption.');
 }
 // **AND ONBOARD IT.** Definition of Done criterion 2, on stage: the staged school's plan is
 // drawn from its package with no code that knows its name.
@@ -611,7 +768,8 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `\nsmoke OK — ${checks} checks: four tabs, four altitudes, a floor picked, a room inspected `
-  + 'and opened, both themes, both data sources, the control board in the panel and the '
-  + `onboarding of the staged school, at ${BASE}, with no console error.`,
+  `\nsmoke OK — ${checks} checks: four tabs, four altitudes zoomed through, a school, a room `
+  + 'and a device named on hover, a floor picked, a device opened, both themes, both data '
+  + 'sources, the board narrowed to a room and fired, a figure in the band followed to its '
+  + `room, and the onboarding of the staged school, at ${BASE}, with no console error.`,
 );

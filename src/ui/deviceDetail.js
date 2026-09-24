@@ -114,10 +114,6 @@ export function deviceDetail({
   word.textContent = STATUS_WORDS[status];
   card.appendChild(word);
 
-  if (held?.quality) {
-    card.appendChild(line(doc, 'detail__quality', `This reading is ${held.quality}.`));
-  }
-
   // --- 3. the limit it was judged against ---------------------------------------
   //
   // THE LIMIT THIS ROOM USED, NOT THE REPRESENTATIVE ONE. A door held open is a warning on

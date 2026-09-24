@@ -30,10 +30,11 @@ import { createSidebar } from './sidebar.js';
  * @param {object} options.theme the theme control
  * @param {(tab: string) => void} options.onTab a working area was chosen
  * @param {(mode: string) => void} options.onMode a data source was chosen
+ * @param {() => void} [options.onOverflow] a tally list's "more in Operations" was chosen
  * @returns {object} the shell
  */
 export function createShell(root, {
-  doc, theme, onTab, onMode,
+  doc, theme, onTab, onMode, onOverflow,
 }) {
   root.classList.add('shell');
   root.replaceChildren();
@@ -61,7 +62,9 @@ export function createShell(root, {
   body.appendChild(main);
 
   // The band belongs to the content: where you are, what is waiting, and the settings.
-  const navbar = createNavbar({ doc, theme, onMode });
+  const navbar = createNavbar({
+    doc, theme, onMode, onOverflow,
+  });
   main.appendChild(navbar.element);
 
   const view = doc.createElement('div');
@@ -118,11 +121,10 @@ export function createShell(root, {
     /**
      * Lists what this screen borrowed, and under what licence, in the session menu.
      * @param {Array<{what: string, source: string, licence: string}>} credits the sources
-     * @param {Array<string>} provenance what the current screen generated inside them
      * @returns {void}
      */
-    setCredits(credits, provenance) {
-      navbar.setCredits(credits, provenance);
+    setCredits(credits) {
+      navbar.setCredits(credits);
     },
 
     /**

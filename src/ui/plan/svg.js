@@ -3,14 +3,14 @@
  *
  * **SVG, BECAUSE EVERYTHING ON A PLAN IS A THING A READER CLICKS AND READS.** A room, a
  * block, a school and a device are real elements here: they take a role, a tab stop, an
- * accessible name and a `data-status`, the severity word on them is document text that a
- * screen reader and `innerText` can reach, and their colour is `fill: var(--token)` in the
- * stylesheet — so the plan is themed by the same tokens as everything else with no retheme
- * step and no hex anywhere near a view.
+ * accessible name carrying the severity word and a `data-status`, and their colour is
+ * `fill: var(--token)` in the stylesheet — so the plan is themed by the same tokens as
+ * everything else with no retheme step and no hex anywhere near a view.
  *
  * Coordinates on a plan are metres; on the island they are the projector's units. Strokes
  * that must stay a pixel wide whatever the scale carry `vector-effect: non-scaling-stroke`
- * in the stylesheet; text is set in the plan's own units so it scales with the drawing.
+ * in the stylesheet. Nothing on a plan is standing text: the markers over it are HTML,
+ * sized in pixels, in `markers.js`.
  *
  * @module ui/plan/svg
  */
@@ -118,9 +118,9 @@ export function text(doc, x, y, content, { cls, size, anchor = 'middle' } = {}) 
 /**
  * Makes a group behave as a button: role, tab stop, name, click and keyboard.
  *
- * **BOTH GESTURES FROM A KEYBOARD.** A plan a presenter drives with a trackpad is a plan an
- * evaluator drives with Tab and Enter, and a thing that cannot be focused cannot be read by a
- * screen reader either.
+ * **FROM A KEYBOARD AS WELL AS A POINTER.** A plan a presenter drives with a trackpad is a plan
+ * an evaluator drives with Tab and Enter, and a thing that cannot be focused cannot be read by
+ * a screen reader either.
  *
  * @param {SVGElement} node the group
  * @param {string} label its accessible name
@@ -143,27 +143,6 @@ export function control(node, label, onActivate) {
     }
   });
   return node;
-}
-
-/**
- * The inspect control: the second gesture, drawn on the thing itself.
- *
- * Small, quiet, and on a healthy thing as much as on a broken one — a product where only
- * the broken things can be examined cannot be examined before it breaks.
- *
- * @param {Document} doc the document
- * @param {number} x where
- * @param {number} y where
- * @param {number} r how big, in the drawing's units
- * @param {string} label what it inspects
- * @param {() => void} onInspect what it does
- * @returns {SVGElement} the control
- */
-export function inspect(doc, x, y, r, label, onInspect) {
-  const g = el(doc, 'g', { class: 'plan__inspect', transform: `translate(${round(x)} ${round(y)})` });
-  g.appendChild(el(doc, 'circle', { r }));
-  g.appendChild(text(doc, 0, r * 0.38, 'i', { size: r * 1.15 }));
-  return control(g, label, onInspect);
 }
 
 /**

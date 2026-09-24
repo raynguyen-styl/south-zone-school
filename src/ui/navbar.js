@@ -13,7 +13,8 @@
  * **THE TALLY IS AN INSTRUMENT CLUSTER, NOT A ROW OF LABELS.** Cells of one width, divided,
  * with the figure at the display step and its word beneath. The positions can be learned
  * once, so a reader walking in halfway through takes the estate's condition at a glance
- * instead of waiting for somebody to narrate it. A zero is never a cell.
+ * instead of waiting for somebody to narrate it. A zero is never a cell. Each cell opens the
+ * list of what it counts, and each item in it goes to its room.
  *
  * **THE SETTINGS ARE BEHIND ONE MENU.** The data source — with the full sentence that
  * describes it directly beneath, one interaction from every screen — the theme, and the
@@ -25,6 +26,10 @@
  */
 
 import { MODE_CHOICES } from '../app/transport/modes.js';
+import { TALLY } from './tallyLists.js';
+
+/** How many items a list shows before it hands the rest to Operations. */
+const LIST_LIMIT = 30;
 
 /**
  * Builds the band.
@@ -33,9 +38,12 @@ import { MODE_CHOICES } from '../app/transport/modes.js';
  * @param {Document} options.doc the document
  * @param {object} options.theme the theme control
  * @param {(mode: string) => void} options.onMode a data source was chosen
+ * @param {() => void} [options.onOverflow] a list's "more in Operations" was chosen
  * @returns {object} the band
  */
-export function createNavbar({ doc, theme, onMode }) {
+export function createNavbar({
+  doc, theme, onMode, onOverflow = () => {},
+}) {
   const element = doc.createElement('header');
   element.className = 'navbar';
 
@@ -53,6 +61,105 @@ export function createNavbar({ doc, theme, onMode }) {
   const tally = doc.createElement('div');
   tally.className = 'navbar__tally';
   element.appendChild(tally);
+
+  // **ONE CELL PER COUNT, BUILT ONCE AND KEPT.** A report arrives every few seconds; a cell
+  // rebuilt on each one would close the list the presenter had just opened. `<details>`, so
+  // it opens and closes with no focus management written by hand.
+  /** @type {Map<string, {cell: HTMLDetailsElement, value: HTMLElement, list: HTMLElement, ids: string}>} */
+  const cells = new Map();
+  for (const { kind, label } of TALLY) {
+    const cell = doc.createElement('details');
+    cell.className = 'navbar__cell';
+    cell.dataset.kind = kind;
+    cell.hidden = true;
+    const summary = doc.createElement('summary');
+    summary.className = 'navbar__cellSummary';
+    const value = doc.createElement('span');
+    value.className = 'navbar__cellValue';
+    const word = doc.createElement('span');
+    word.className = 'navbar__cellLabel';
+    word.textContent = label;
+    summary.append(value, word);
+    const pop = doc.createElement('div');
+    pop.className = 'tallyList';
+    const title = doc.createElement('p');
+    title.className = 'tallyList__title';
+    title.textContent = label;
+    const list = doc.createElement('ul');
+    list.className = 'tallyList__items';
+    pop.append(title, list);
+    cell.append(summary, pop);
+    // ONE LIST OPEN AT A TIME. Two open popovers over the plan is two things covering it.
+    cell.addEventListener('toggle', () => {
+      if (!cell.open) return;
+      for (const other of cells.values()) if (other.cell !== cell) other.cell.open = false;
+    });
+    tally.appendChild(cell);
+    cells.set(kind, {
+      cell, value, list, ids: '',
+    });
+  }
+  const clear = doc.createElement('p');
+  clear.className = 'navbar__clear';
+  clear.textContent = 'Nothing open';
+  clear.hidden = true;
+  tally.appendChild(clear);
+
+  /** Closes every list. */
+  function closeLists() {
+    for (const { cell } of cells.values()) cell.open = false;
+  }
+  doc.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeLists();
+  });
+  doc.addEventListener('click', (event) => {
+    if (!tally.contains(/** @type {Node} */ (event.target))) closeLists();
+  });
+
+  /**
+   * Rewrites one list, only when what it lists has changed, so a focused row keeps its focus.
+   * @param {object} entry the cell
+   * @param {Array<object>} items what it counts
+   * @returns {void}
+   */
+  function fillList(entry, items) {
+    const ids = items.map((i) => i.id).join(',');
+    if (ids === entry.ids) return;
+    entry.ids = ids;
+    const rows = items.slice(0, LIST_LIMIT).map((item) => {
+      const li = doc.createElement('li');
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'tallyList__item';
+      const what = doc.createElement('span');
+      what.className = 'tallyList__what';
+      what.textContent = item.title;
+      const where = doc.createElement('span');
+      where.className = 'tallyList__where';
+      where.textContent = item.where;
+      button.append(what, where);
+      button.addEventListener('click', () => {
+        closeLists();
+        item.onOpen();
+      });
+      li.appendChild(button);
+      return li;
+    });
+    if (items.length > LIST_LIMIT) {
+      const li = doc.createElement('li');
+      const more = doc.createElement('button');
+      more.type = 'button';
+      more.className = 'tallyList__more';
+      more.textContent = `${items.length - LIST_LIMIT} more in Operations`;
+      more.addEventListener('click', () => {
+        closeLists();
+        onOverflow();
+      });
+      li.appendChild(more);
+      rows.push(li);
+    }
+    entry.list.replaceChildren(...rows);
+  }
 
   // --- the things you set once ------------------------------------------------------
   const session = doc.createElement('div');
@@ -232,10 +339,9 @@ export function createNavbar({ doc, theme, onMode }) {
     /**
      * Lists what this screen borrowed, and under what licence.
      * @param {Array<{what: string, source: string, licence: string}>} list the sources
-     * @param {Array<string>} provenance what the current screen generated inside them
      * @returns {void}
      */
-    setCredits(list, provenance) {
+    setCredits(list) {
       creditsBody.replaceChildren();
       const dl = doc.createElement('dl');
       dl.className = 'menu__creditsList';
@@ -247,12 +353,6 @@ export function createNavbar({ doc, theme, onMode }) {
         dl.append(dt, dd);
       }
       creditsBody.appendChild(dl);
-      for (const line of provenance.filter(Boolean)) {
-        const p = doc.createElement('p');
-        p.className = 'menu__provenance';
-        p.textContent = line;
-        creditsBody.appendChild(p);
-      }
     },
 
     /**
@@ -280,43 +380,31 @@ export function createNavbar({ doc, theme, onMode }) {
      * that says it does has conflated the two entities in the one place everybody reads.
      *
      * @param {object} c the store's counts
+     * @param {Record<string, Array<object>>} [lists] what each count is made of
      * @returns {void}
      */
-    setCounts(c) {
-      tally.replaceChildren();
-      const pairs = [
-        ['Critical', c.alarmsCritical, 'alarm'],
-        ['Not reporting', c.alarmsStale, 'stale'],
-        ['Warning', c.alarmsWarning, 'warning'],
-        ['Work open', c.workOpen, 'work'],
-        ['Overdue', c.workOverdue, 'overdue'],
-      ];
+    setCounts(c, lists = {}) {
       let drawn = 0;
-      for (const [label, value, kind] of pairs) {
+      for (const { kind, count } of TALLY) {
+        const entry = cells.get(kind);
+        const value = c[count];
         // ZERO IS SUPPRESSED, NOT PRINTED. A row of zeros is a row the reader learns to
         // skip, and then misses the one that is not.
-        if (!value) continue;
+        entry.cell.hidden = !value;
+        if (!value) {
+          entry.cell.open = false;
+          continue;
+        }
         drawn += 1;
-        const cell = doc.createElement('p');
-        cell.className = 'navbar__cell';
-        cell.dataset.kind = kind;
-        const n = doc.createElement('span');
-        n.className = 'navbar__cellValue';
-        n.textContent = String(value);
-        const t = doc.createElement('span');
-        t.className = 'navbar__cellLabel';
-        t.textContent = label;
-        cell.append(n, t);
-        tally.appendChild(cell);
+        entry.value.textContent = String(value);
+        fillList(entry, lists[kind] ?? []);
       }
       // **A CLEAN ESTATE SAYS SO IN WORDS.** Four noughts read as a broken feed; a sentence
       // reads as an ordinary morning, which is what it is.
-      if (drawn === 0) {
-        const clear = doc.createElement('p');
-        clear.className = 'navbar__clear';
-        clear.textContent = 'Nothing open';
-        tally.appendChild(clear);
-      }
+      clear.hidden = drawn > 0;
     },
+
+    /** Closes every tally list, for when something else takes the screen. */
+    closeLists,
   };
 }

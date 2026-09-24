@@ -22,10 +22,11 @@ Project: WI-037 / ENG-020.
 **1. The screen always states its data source.** Every screen carries the data source as a
 word in its clock line without interaction — `Demo`, or `Live` and the host it is served by
 — and the full composed sentence sits under the data-source control in the session menu, one
-interaction away on every screen. Every figure derived from simulated readings keeps its own
-qualifier where it is drawn: the analysis window note, a reading's quality, the caption on a
-generated interior. A dashboard that reads as live and is not is a misrepresentation to a
-buyer, not a rounding error. `qa/disclosure.mjs` fails the build when a durable phrase leaves
+interaction away on every screen. No screen captions its figures as generated, simulated or
+illustrative — those captions came off at Ray's direction on 24 September 2026 — so the word
+in the clock line is what keeps a screenshot of demonstration readings from being read as a
+live estate, and it does not come off. A dashboard that reads as live and is not is a
+misrepresentation to a buyer, not a rounding error. `qa/disclosure.mjs` fails the build when a durable phrase leaves
 the bundle and `qa/smoke.mjs` fails it when the word leaves the frame.
 
 **2. One system, one seam.** Demo and Live are not two applications. There is exactly one
@@ -70,8 +71,8 @@ demonstration in both themes before calling a change done. `npm run verify` and
 ## Stack rules
 
 Vanilla JS + ESM + JSDoc. Vite. **Inline SVG** for the island, the site plans, the floor
-plans and the room plans — every room, block and device is a real element with a word beside
-its colour, and nothing needs WebGL. Canvas 2D for charts. A small **Node API service**
+plans and the room plans — every room, block and device is a real element, marked from an
+HTML overlay sized in pixels (counts as badges, the name on hover), and nothing needs WebGL. Canvas 2D for charts. A small **Node API service**
 (`api/`) with no framework, in front of **ClickHouse**. **No frontend framework, no
 TypeScript, no state library, no login, no three-dimensional renderer.**
 
@@ -85,8 +86,12 @@ it rather than adding the dependency.
 - **Both themes are real.** Dark is the default because this is a mission-control surface;
   light is one keystroke away because the pitch room's projector is not ours. Both are
   audited to WCAG AA. Neither is a fallback.
-- **Traffic-light colour is never the only signal.** Always pair it with the severity word —
-  `CRITICAL`, `WARNING`, `NORMAL`, `STALE` — in the scene as a label, not only in a panel.
+- **Traffic-light colour is never the only signal.** On a plan it is paired with shape — a
+  badge's fixed corner and fill (critical solid top right, warning outlined bottom right, not
+  reporting dashed bottom left), a hatch, a dashed ring — and the severity word (`Critical`,
+  `Warning`, `Normal`, `Not reporting`) is in the fixed side panel beside the plan, in every
+  marker's accessible name and in its hover card. No plan prints standing text (Ray, 24
+  September 2026).
 - **All numerics are monospace with tabular figures**, so digits do not jitter as values
   update.
 - **Zero values are suppressed, not printed.** An empty state says what it means.
@@ -208,8 +213,9 @@ what is named, because OpenStreetMap's ODbL and the Singapore Open Data Licence 
 obligations a layout change must not be able to drop. `no-rendered-topics` proves the
 transport is on no operator surface and still reachable in one — the topic-contract
 disclosure on the platform-health panel — because a static gate can see what a module BUILDS,
-not what it prints. `smoke` walks the whole demonstration: four tabs, four altitudes, both
-themes, both sources, the board in the panel, and the staged school onboarded.
+not what it prints. `smoke` walks the whole demonstration: four tabs, four altitudes zoomed
+through, the markers named on hover, both themes, both sources, the board narrowed to a room
+and fired, a figure in the band followed to its room, and the staged school onboarded.
 
 `lint:undef` exists because vanilla ESM will not tell you about an undefined reference until
 the line executes, and a demonstration has screens a smoke test may not reach.
@@ -218,9 +224,11 @@ the line executes, and a demonstration has screens a smoke test may not reach.
 
 School names, addresses, postal codes, coordinates and crests **are** real and public, and
 must stay accurate — an FM contractor bidding on MOE campuses knows this roster. Building
-footprints are OpenStreetMap's and are attributed on screen. Everything inside a footprint —
-rooms, their use, their sensors, every reading — is authored or generated and is labelled as
-such.
+footprints are OpenStreetMap's and are attributed on the session menu's licence row, which a
+layout change may not drop. Everything inside a footprint — rooms, their use, their sensors,
+every reading — is authored or generated. The package files and each package's plan sheet
+record that; the screens no longer caption it (Ray, 24 September 2026), and the data-source
+word in the clock line is what stays.
 
 ## Language
 

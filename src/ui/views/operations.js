@@ -28,12 +28,12 @@
  */
 
 import {
-  CARETAKERS, CARETAKER_PROVENANCE, caretakerById, shiftById, WEEKDAYS,
+  CARETAKERS, caretakerById, shiftById, WEEKDAYS,
 } from '../../data/caretakers.js';
 import { campusById } from '../../data/roster.js';
 import { monogram } from '../../data/crests.js';
 import {
-  DISPATCH_PROVENANCE, PRIORITIES, priorityLabel, tradeLabel,
+  PRIORITIES, priorityLabel, tradeLabel,
 } from '../../data/dispatch.js';
 import { ALARM_STATUS } from '../../platform/ledgers/alarms.js';
 import { isOpen, isOverdue, WORK_ORDER_STATUS } from '../../platform/ledgers/workOrders.js';
@@ -335,7 +335,7 @@ export function mountOperations(host, {
 
   /** Who is on, and what they are holding. */
   function renderCaretakers() {
-    body.appendChild(sectionHeading(doc, 'Caretakers', CARETAKER_PROVENANCE));
+    body.appendChild(sectionHeading(doc, 'Caretakers', `${CARETAKERS.length} on the roster`));
     body.appendChild(caretakerSection(doc, { store, now: nowMs() }));
 
     const disclaimer = doc.createElement('p');
@@ -615,11 +615,6 @@ function roundsSection(doc, { jobs }) {
     grid.appendChild(card);
   }
   box.appendChild(grid);
-
-  const provenance = doc.createElement('p');
-  provenance.className = 'ops__note';
-  provenance.textContent = DISPATCH_PROVENANCE;
-  box.appendChild(provenance);
   return box;
 }
 

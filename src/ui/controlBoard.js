@@ -3,9 +3,8 @@
  *
  * **THE OLD DEMONSTRATION COULD SHOW FOUR THINGS.** This can show everything the platform
  * supports, because the tiles are derived from the taxonomy and the published threshold table
- * rather than written by hand. The meter at the top counts what this session has actually
- * fired, against what exists, so a presenter can answer *have we seen everything* with a
- * number rather than a feeling.
+ * rather than written by hand — and a build gate proves the catalogue reaches every type,
+ * domain and state, so the board does not have to say so on screen.
  *
  * **EVERY TILE SAYS WHAT IT WILL DO BEFORE IT IS PRESSED.** The limit it will cross, where
  * that limit comes from, the severity it expects and how many reports it will take. A
@@ -17,12 +16,12 @@
  * judges everything else by — which is what makes this a demonstration of the product rather
  * than of a button.
  *
- * **THE TARGET IS PICKED THE WAY THE DASHBOARD DRILLS: SCHOOL, THEN SECTION, THEN DEVICE.** One
- * flat list of every device in the estate was faster to build and is the exact failure the
- * target strip was meant to prevent — a presenter hunting a dropdown in front of a buyer
- * reads as somebody who does not know their own product. Three narrow choices are quicker
- * than one long one, and they teach the same model the product is arguing for rather than a
- * second, flatter one.
+ * **THE TARGET IS PICKED THE WAY THE DASHBOARD DRILLS: SCHOOL, SECTION, LEVEL, ROOM,
+ * DEVICE.** One flat list of every device in the estate is the exact failure the target strip
+ * was meant to prevent — a presenter hunting a dropdown in front of a buyer reads as somebody
+ * who does not know their own product. A presenter describes a target the way the buyer
+ * would — *level two, the girls' washroom* — so the choices are the altitudes the Dashboard
+ * drills through, each narrowing the next.
  *
  * **THE BOARD NAMES THE ROOM, NEVER THE TOPIC.** A presenter says "the science lab at
  * Henderson Road". The string that addresses it belongs on the screen an integrator opens.
@@ -49,42 +48,23 @@ import { sensorTypeById } from '../data/taxonomy.js';
  * @param {object} options.store the store
  * @param {(name: string, args: object) => Promise<object>} options.send sends a command
  * @param {() => object} [options.selection] what the dashboard currently has open
- * @param {() => void} options.onClose closes the board
  * @param {string|null} [options.inert] why the board can do nothing right now, or null when it can
  * @returns {HTMLElement} the board
  */
 export function mountControlBoard({
-  doc, store, send, onClose, selection = () => ({}), inert = null,
+  doc, store, send, selection = () => ({}), inert = null,
 }) {
   const root = doc.createElement('section');
   root.className = 'board';
   if (inert) root.dataset.inert = 'true';
 
-  /** What has been fired this session, so the meter counts the truth. */
+  /** What has been fired this session, so a tile drawn afterwards can say it has been. */
   const fired = new Set();
   /** Which device the next tile fires at. */
   let target = null;
 
-  const header = doc.createElement('header');
-  header.className = 'board__header';
-  root.appendChild(header);
-
-  const title = doc.createElement('h2');
-  title.textContent = 'Control board';
-  header.appendChild(title);
-
-  const close = doc.createElement('button');
-  close.type = 'button';
-  close.className = 'board__close';
-  close.textContent = 'Close';
-  close.addEventListener('click', onClose);
-  header.appendChild(close);
-
-  // The board's own explanation is a tooltip on its heading. The meter below states the
-  // fact that matters — what the catalogue reaches — in one line.
-  title.title = 'Every condition this platform can raise, derived from the twelve sensor '
-    + 'types and the published threshold table. The rule engine does the judging; the board '
-    + 'only changes what the sensor reports.';
+  // NO HEADING AND NO CLOSE. The panel's tab says what this is, and the panel's other tab is
+  // how it is left; a close button on a panel tab is a leftover of the drawer it used to be.
 
   // **INERT, AND SAYING WHY.** In the live source the readings come from the API and there is
   // no generator here to drive, so every tile is disabled and this sentence says so. The
@@ -98,11 +78,6 @@ export function mountControlBoard({
     root.appendChild(why);
   }
 
-  const meter = doc.createElement('p');
-  meter.className = 'board__meter';
-  meter.setAttribute('aria-live', 'polite');
-  root.appendChild(meter);
-
   // --- the target ---------------------------------------------------------------
   const targetBox = doc.createElement('div');
   targetBox.className = 'board__target';
@@ -111,6 +86,9 @@ export function mountControlBoard({
   const targetHeading = doc.createElement('h3');
   targetHeading.className = 'board__targetHeading';
   targetHeading.textContent = 'Fire at';
+  targetHeading.title = 'Every condition this platform can raise, derived from the twelve sensor '
+    + 'types and the published threshold table. The rule engine does the judging; the board '
+    + 'only changes what the sensor reports.';
   targetBox.appendChild(targetHeading);
 
   /** The school, as a list of crests. A presenter finds a school without reading. */
@@ -124,45 +102,30 @@ export function mountControlBoard({
   narrow.className = 'board__narrow';
   targetBox.appendChild(narrow);
 
-  const sectionLabel = doc.createElement('label');
-  sectionLabel.className = 'board__pickerLabel';
-  sectionLabel.textContent = 'Section';
-  const sectionPicker = doc.createElement('select');
-  sectionPicker.className = 'board__picker';
-  sectionLabel.appendChild(sectionPicker);
-  narrow.appendChild(sectionLabel);
-
-  const picker = doc.createElement('select');
-  picker.className = 'board__picker';
-  const deviceLabel = doc.createElement('label');
-  deviceLabel.className = 'board__pickerLabel';
-  deviceLabel.textContent = 'Device';
-  deviceLabel.appendChild(picker);
-  narrow.appendChild(deviceLabel);
-
   /**
-   * A random device of a chosen type.
-   *
-   * **THE ALTERNATIVE TO HUNTING FOR ONE.** A presenter who wants to fire an ammonia
-   * scenario wants a washroom air sensor, not a particular washroom air sensor, and making
-   * them find one in front of the room is the failure this whole strip exists to avoid. The
-   * device it picks is always one the scenario can actually fire at.
+   * One narrowing choice: a labelled select.
+   * @param {string} label what it chooses
+   * @param {string} key its name, for the stylesheet and the walk
+   * @returns {HTMLSelectElement} the select
    */
-  const randomLabel = doc.createElement('label');
-  randomLabel.className = 'board__pickerLabel';
-  randomLabel.textContent = 'Or any';
-  const randomPicker = doc.createElement('select');
-  randomPicker.className = 'board__picker board__picker--any';
-  randomLabel.appendChild(randomPicker);
-  narrow.appendChild(randomLabel);
+  function choice(label, key) {
+    const wrap = doc.createElement('label');
+    wrap.className = 'board__pickerLabel';
+    wrap.textContent = label;
+    const select = doc.createElement('select');
+    select.className = `board__picker board__picker--${key}`;
+    wrap.appendChild(select);
+    narrow.appendChild(wrap);
+    return select;
+  }
+  const sectionPicker = choice('Section', 'section');
+  const levelPicker = choice('Level', 'level');
+  const roomPicker = choice('Room', 'room');
+  const devicePicker = choice('Device', 'device');
 
   const targetNote = doc.createElement('p');
   targetNote.className = 'board__targetNote';
   targetBox.appendChild(targetNote);
-
-  /** Which school and section the three choices have narrowed to. */
-  let campusId = null;
-  let blockId = null;
 
   const log = doc.createElement('ul');
   log.className = 'board__log';
@@ -178,7 +141,7 @@ export function mountControlBoard({
   root.append(logHeading, log);
 
   /**
-   * Every device in the estate, for the picker.
+   * Every device in the estate, for the choices.
    * @returns {Array<object>} the devices
    */
   function devices() {
@@ -191,50 +154,87 @@ export function mountControlBoard({
   }
 
   /**
+   * The room a device is in.
+   * @param {object} device the device
+   * @returns {object|null} the room
+   */
+  function roomOf(device) {
+    return store.registryOf(device.campusId)?.rooms.find((r) => r.id === device.roomId) ?? null;
+  }
+
+  /**
    * Where one device is, in words a presenter would say out loud.
    * @param {object} device the device
    * @returns {string} the place
    */
   function placeOf(device) {
     const registry = store.registryOf(device.campusId);
-    const room = registry?.rooms.find((r) => r.id === device.roomId);
+    const room = roomOf(device);
     const block = registry?.blocks.find((b) => b.id === device.blockId);
     return [
       campusById(device.campusId).name,
       block?.label,
+      room ? `Level ${room.level}` : null,
       room?.label ?? device.roomId,
     ].filter(Boolean).join(' · ');
   }
 
-  /** Rebuilds all three choices, narrowing each by the one before it. */
+  /**
+   * The default target: what the Dashboard has open, most particular first.
+   * @param {Array<object>} all every device
+   * @returns {object} the device
+   */
+  function inherited(all) {
+    const s = selection();
+    const level = Number(s.level);
+    return all.find((d) => d.id === s.device)
+      ?? all.find((d) => d.roomId === s.room)
+      ?? all.find((d) => d.blockId === s.block && roomOf(d)?.level === level)
+      ?? all.find((d) => d.blockId === s.block)
+      ?? all.find((d) => d.campusId === s.school)
+      ?? all[0];
+  }
+
+  /**
+   * Fills one select, disabling what holds nothing, and sets its value.
+   * @param {HTMLSelectElement} select the select
+   * @param {Array<{value: string, label: string, count: number}>} options its options
+   * @param {string} value what is chosen
+   * @returns {void}
+   */
+  function fill(select, options, value) {
+    select.replaceChildren();
+    for (const o of options) {
+      const option = doc.createElement('option');
+      option.value = o.value;
+      option.textContent = o.label;
+      option.disabled = o.count === 0;
+      select.appendChild(option);
+    }
+    select.value = value;
+  }
+
+  /** Rebuilds all five choices, narrowing each by the one before it. */
   function renderPicker() {
     const all = devices();
     if (all.length === 0) {
       schoolRow.replaceChildren();
       narrow.hidden = true;
-      picker.disabled = true;
       target = null;
       targetNote.textContent = 'Onboard a school first — the board fires at a device that '
         + 'exists.';
       return;
     }
     narrow.hidden = false;
-    picker.disabled = false;
 
     // **THE TARGET IS INHERITED FROM THE DASHBOARD.** A presenter who has a room on screen and
     // opens the board should be pointing at that room already; making them find it again in
     // front of the buyer is the hunt this whole strip exists to prevent.
     if (target && !all.some((d) => d.topic === target.topic)) target = null;
-    if (!target) {
-      const s = selection();
-      target = all.find((d) => d.id === s.device)
-        ?? all.find((d) => d.roomId === s.room)
-        ?? all.find((d) => d.blockId === s.block)
-        ?? all.find((d) => d.campusId === s.school)
-        ?? all[0];
-    }
-    campusId = target.campusId;
-    blockId = target.blockId;
+    if (!target) target = inherited(all);
+    const campusId = target.campusId;
+    const blockId = target.blockId;
+    const here = roomOf(target);
 
     // --- the school, under its own crest -------------------------------------
     schoolRow.replaceChildren();
@@ -270,48 +270,33 @@ export function mountControlBoard({
       schoolRow.appendChild(button);
     }
 
-    // --- the section within it --------------------------------------------------
+    // --- the section, the level, the room, the device -----------------------------
     const registry = store.registryOf(campusId);
-    sectionPicker.replaceChildren();
-    for (const block of registry.blocks) {
-      const option = doc.createElement('option');
-      option.value = block.id;
+    fill(sectionPicker, registry.blocks.map((block) => {
       const count = registry.devices.filter((d) => d.blockId === block.id).length;
-      option.textContent = `${block.label} — ${count} devices`;
-      option.disabled = count === 0;
-      sectionPicker.appendChild(option);
-    }
-    sectionPicker.value = blockId;
+      return { value: block.id, label: `${block.label} — ${count} devices`, count };
+    }), blockId);
 
-    // --- the device within that --------------------------------------------------
-    picker.replaceChildren();
-    const here = registry.devices.filter((d) => d.blockId === blockId);
-    for (const d of here) {
-      const type = sensorTypeById(d.type);
-      const room = registry.rooms.find((r) => r.id === d.roomId);
-      const option = doc.createElement('option');
-      option.value = d.topic;
-      option.textContent = `${room?.label ?? d.roomId} — ${type.label}`;
-      picker.appendChild(option);
+    const block = registry.blocks.find((b) => b.id === blockId);
+    const inBlock = registry.devices.filter((d) => d.blockId === blockId);
+    const levels = [];
+    for (let level = 1; level <= (block?.floors ?? 0); level += 1) {
+      const count = inBlock.filter((d) => roomOf(d)?.level === level).length;
+      levels.push({ value: String(level), label: `Level ${level} — ${count} devices`, count });
     }
-    picker.value = target.topic;
+    fill(levelPicker, levels, String(here?.level ?? 1));
 
-    // --- or any device of a type ---------------------------------------------------
-    randomPicker.replaceChildren();
-    const blank = doc.createElement('option');
-    blank.value = '';
-    blank.textContent = 'sensor type…';
-    randomPicker.appendChild(blank);
-    const types = [...new Set(all.map((d) => d.type))]
-      .map((id) => sensorTypeById(id))
-      .sort((a, b) => a.label.localeCompare(b.label));
-    for (const type of types) {
-      const option = doc.createElement('option');
-      option.value = type.id;
-      option.textContent = `${type.glyph} ${type.label}`;
-      randomPicker.appendChild(option);
-    }
-    randomPicker.value = '';
+    const rooms = registry.rooms
+      .filter((r) => r.blockId === blockId && r.level === here?.level)
+      .map((r) => ({ room: r, count: inBlock.filter((d) => d.roomId === r.id).length }))
+      .sort((a, b) => Number(b.count > 0) - Number(a.count > 0) || a.room.label.localeCompare(b.room.label));
+    fill(roomPicker, rooms.map(({ room, count }) => ({
+      value: room.id, label: count > 0 ? `${room.label} — ${count}` : `${room.label} — no device`, count,
+    })), target.roomId);
+
+    fill(devicePicker, registry.devices.filter((d) => d.roomId === target.roomId).map((d) => ({
+      value: d.topic, label: sensorTypeById(d.type).label, count: 1,
+    })), target.topic);
 
     renderTargetNote();
   }
@@ -323,8 +308,6 @@ export function mountControlBoard({
    */
   function chooseTarget(device) {
     target = device;
-    campusId = device.campusId;
-    blockId = device.blockId;
     renderPicker();
     renderGroups();
   }
@@ -342,39 +325,21 @@ export function mountControlBoard({
       : `${placeOf(target)} · ${type.label} · has not reported yet`;
   }
 
-  sectionPicker.addEventListener('change', () => {
-    const first = devices().find(
-      (d) => d.campusId === campusId && d.blockId === sectionPicker.value,
-    );
+  /**
+   * The first device a narrowing choice leads to.
+   * @param {(d: object) => boolean} where which devices qualify
+   * @returns {void}
+   */
+  function narrowTo(where) {
+    const first = devices().find((d) => d.campusId === target?.campusId && where(d));
     if (first) chooseTarget(first);
-  });
-
-  picker.addEventListener('change', () => {
-    const chosen = devices().find((d) => d.topic === picker.value);
-    if (chosen) chooseTarget(chosen);
-  });
-
-  randomPicker.addEventListener('change', () => {
-    if (!randomPicker.value) return;
-    const of = devices().filter((d) => d.type === randomPicker.value);
-    if (of.length === 0) return;
-    chooseTarget(of[Math.floor(Math.random() * of.length)]);
-  });
-
-  /** Restates how much of the catalogue this session has fired. */
-  function renderMeter() {
-    const c = coverage();
-    const domains = new Set(
-      [...fired].map((id) => byDomain().find((g) => g.scenarios.some((s) => s.id === id))?.id),
-    );
-    // "all 12 sensor types" is the phrase `qa/smoke.mjs` looks for, and it is also the
-    // only claim on this line a reader could not verify by counting the tiles.
-    meter.textContent = `${fired.size} of ${c.scenarios} fired this session · `
-      + `${domains.size} of ${c.domains.length + 1} groups · reaches all `
-      + `${c.types.length} sensor types and all ${c.domains.length} domains`;
-    meter.title = 'Nothing in the taxonomy is unreachable from this board, and a build gate '
-      + 'fails if that stops being true.';
   }
+
+  sectionPicker.addEventListener('change', () => narrowTo((d) => d.blockId === sectionPicker.value));
+  levelPicker.addEventListener('change', () => narrowTo((d) => d.blockId === target.blockId
+    && roomOf(d)?.level === Number(levelPicker.value)));
+  roomPicker.addEventListener('change', () => narrowTo((d) => d.roomId === roomPicker.value));
+  devicePicker.addEventListener('change', () => narrowTo((d) => d.topic === devicePicker.value));
 
   /**
    * Fires one scenario at the chosen device.
@@ -400,7 +365,6 @@ export function mountControlBoard({
     }
     fired.add(scenario.id);
     appendLog(scenario, verdict);
-    renderMeter();
     renderTargetNote();
   }
 
@@ -558,7 +522,6 @@ export function mountControlBoard({
 
   renderPicker();
   renderGroups();
-  renderMeter();
 
   return root;
 }

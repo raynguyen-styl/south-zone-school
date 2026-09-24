@@ -5,21 +5,21 @@
  * **THE BRIEF'S OWN SENTENCE IS THAT THEY ARE THE SAME MODEL AT DIFFERENT DISTANCES.**
  * Splitting them across tabs would make that a claim on a slide rather than something the
  * reader experiences, and it would force them to re-find their school after every move. So
- * there is one tab, one selection, and a breadcrumb in the band that says how they got here.
+ * there is one tab, one selection, a breadcrumb in the band that says how they got here — and
+ * a zoom between altitudes, so the reader watches the distance change rather than being told.
  *
  * **A PLAN, NOT A RENDER.** `brief.md Part 02 — Per-school digital twin scene` names the
  * floor plan first. A plan is what a facilities manager already reads, it draws on every
- * laptop the pitch might be given, and it has no camera to lose the reader's place. Every
- * thing on it is a real element with a word beside its colour.
+ * laptop the pitch might be given, and it has no camera to lose the reader's place.
  *
- * **LOOKING AT SOMETHING AND COMMITTING TO IT ARE TWO GESTURES.** Picking a thing's body
- * selects it and moves to it; the small inspect control beside its name opens its detail in
- * the panel and leaves the altitude alone.
+ * **ACTIVATING A THING OPENS IT.** A school, a block, a room, a device and every row in the
+ * panel do one thing when activated. The panel opens with a summary of the place on screen,
+ * so everything an inspect card used to say is one glance away without a second gesture.
  *
- * **THE PLAN AND THE PANEL ARE TWO VIEWS OF ONE LIST.** Everything on the plan is also a row
- * beside it, cross-highlighted, and the panel cannot be hidden — a panel that can be hidden is
- * a list that can be lost. The panel's second tab is the control board, beside the place it
- * fires at.
+ * **THE PLAN AND THE PANEL ARE TWO VIEWS OF ONE LIST.** The plan carries status as colour,
+ * counts as badges and names on hover; the panel, which cannot be hidden, carries every one
+ * of those things as a row with its severity word. The panel's second tab is the control
+ * board, beside the place it fires at.
  *
  * **NOTHING HERE JUDGES ANYTHING.** Every status is read from the store, which read it from
  * the platform, which decided it against the published thresholds. This module chooses
@@ -41,11 +41,34 @@ import { buildEstatePlan } from '../plan/estatePlan.js';
 import { buildSitePlan } from '../plan/sitePlan.js';
 import { buildFloorPlan, levelsOf } from '../plan/floorPlan.js';
 import { buildRoomPlan } from '../plan/roomPlan.js';
+import { badgeRow, countsInWords } from '../plan/markers.js';
+import { animateChange, reducedMotion, relativeRect } from '../plan/motion.js';
 import { deviceDetail } from '../deviceDetail.js';
 import { mountControlBoard } from '../controlBoard.js';
 
 /** The panel's two tabs. The first is the default and is not written to the address. */
 const PANEL_BOARD = 'board';
+
+/** How deep each altitude is, so a change of place knows whether it zooms in or out. */
+const DEPTH = Object.freeze({
+  [ALTITUDE.ESTATE]: 0,
+  [ALTITUDE.SCHOOL]: 1,
+  [ALTITUDE.BLOCK]: 2,
+  [ALTITUDE.ROOM]: 3,
+});
+
+/**
+ * Which thing one altitude down a place names, at a given altitude.
+ * @param {string} altitude the altitude being looked at
+ * @param {object} place the place
+ * @returns {string|null} the identifier of the thing drawn at that altitude
+ */
+function childAt(altitude, place) {
+  if (altitude === ALTITUDE.ESTATE) return place.school;
+  if (altitude === ALTITUDE.SCHOOL) return place.block;
+  if (altitude === ALTITUDE.BLOCK) return place.room;
+  return null;
+}
 
 /**
  * Mounts the dashboard.
@@ -71,16 +94,8 @@ export function mountDashboard(host, {
   stage.className = 'dashboard__stage';
   host.appendChild(stage);
 
-  // THE PROVENANCE OF WHAT IS DRAWN INSIDE A REAL OUTLINE. Not an attribution — that is in
-  // the session menu — but the statement that the rooms, their use, their layout and their
-  // sensors were generated. Rule 1, at the altitude where the generated thing is drawn. First
-  // in the stage, so it is the first thing read and the plan sits under it.
-  const credit = doc.createElement('p');
-  credit.className = 'dashboard__credit';
-  stage.appendChild(credit);
-
   // THE FLOOR PICKER IS HTML: real buttons, above the drawing, one per level, each carrying
-  // its level's severity word. It exists only at the block altitude.
+  // its level's badges. It exists only at the block altitude.
   const picker = doc.createElement('div');
   picker.className = 'floorPicker';
   picker.setAttribute('role', 'tablist');
@@ -132,42 +147,114 @@ export function mountDashboard(host, {
   let board = null;
   let boardWasAllowed = null;
 
-  /** What the stage is currently drawing, so a repaint can tell a new place from new data. */
-  let builtKey = null;
-  /** @type {{element: Element, update: Function}|null} */
-  let plan = null;
+  /** What the stage is drawing: its key, the plan, its wrapper and the place it shows. */
+  let current = null;
+  /** The plan on its way out, while its animation runs. */
+  let leaving = null;
+
+  /**
+   * Removes a plan and stops its overlay following the window.
+   * @param {object|null} drawn what was drawn
+   * @returns {void}
+   */
+  function discard(drawn) {
+    if (!drawn) return;
+    drawn.wrap.remove();
+    drawn.plan.destroy?.();
+  }
+
+  /**
+   * How to move from one place to the next: zoom in, zoom out, or cross-fade.
+   * @param {object} before what was drawn
+   * @param {object} after what is being drawn
+   * @returns {object} the motion
+   */
+  function motionFor(before, after) {
+    // The wrapper's box, not the host's: the wrapper is what the transforms move, and it
+    // stops where the panel begins.
+    const box = after.wrap.getBoundingClientRect();
+    const size = { w: box.width, h: box.height };
+    const fade = { direction: 'fade', rect: null, stage: size };
+    const from = DEPTH[before.place.altitude];
+    const to = DEPTH[after.place.altitude];
+    if (from === to) return fade;
+    // In: the thing opened, as it was drawn in the plan being left. Out: the place just left,
+    // as it is drawn in the plan arriving.
+    const target = to > from
+      ? before.plan.targetOf?.(childAt(before.place.altitude, after.place))
+      : after.plan.targetOf?.(childAt(after.place.altitude, before.place));
+    if (!target) return fade;
+    return {
+      direction: to > from ? 'in' : 'out',
+      rect: relativeRect(target.getBoundingClientRect(), box),
+      stage: size,
+    };
+  }
 
   /**
    * Draws a plan when the place changes and updates it in place when a report arrives.
    *
-   * **BUILT ONCE PER PLACE, UPDATED ON EVERY REPORT.** Rebuilding forty rooms and their
-   * labels ten times a minute is a plan that flickers and a focused room that loses its
-   * focus. A severity changing is a colour and a word written onto elements that exist.
+   * **BUILT ONCE PER PLACE, UPDATED ON EVERY REPORT.** Rebuilding forty rooms ten times a
+   * minute is a plan that flickers and a focused room that loses its focus. A severity
+   * changing is a colour and a badge written onto elements that exist.
    *
    * @param {string} key what is being drawn
-   * @param {() => {element: Element, update: Function}} build how to draw it fresh
+   * @param {object} place the altitude and the identifiers it was drawn for
+   * @param {() => object} build how to draw it fresh
    * @param {object} ctx what to update it with
    * @returns {void}
    */
-  function draw(key, build, ctx) {
-    if (key === builtKey && plan) {
-      plan.update(ctx);
+  function draw(key, place, build, ctx) {
+    if (current && key === current.key) {
+      current.plan.update(ctx);
       return;
     }
-    builtKey = key;
-    plan = build();
-    planHost.replaceChildren(plan.element);
+    // A change arriving mid-zoom finishes the last one at once.
+    discard(leaving);
+    leaving = null;
+
+    const plan = build();
+    const wrap = doc.createElement('div');
+    wrap.className = 'dashboard__planWrap';
+    wrap.appendChild(plan.element);
+    planHost.appendChild(wrap);
+    plan.mount?.();
+
+    const before = current;
+    current = {
+      key, plan, wrap, place,
+    };
+    if (!before) return;
+    if (reducedMotion(doc.defaultView)) {
+      discard(before);
+      return;
+    }
+    before.wrap.dataset.leaving = 'true';
+    leaving = before;
+    animateChange({ outgoing: before.wrap, incoming: wrap, ...motionFor(before, current) })
+      .then(() => {
+        if (leaving === before) leaving = null;
+        discard(before);
+      });
+  }
+
+  /** Clears the stage, for when there is nothing to draw. */
+  function clear() {
+    discard(leaving);
+    discard(current);
+    leaving = null;
+    current = null;
+    planHost.replaceChildren();
   }
 
   // --- the four altitudes -----------------------------------------------------------
 
   /** Draws the island. */
-  function renderEstate(s) {
-    credit.textContent = '';
+  function renderEstate() {
     picker.hidden = true;
     const known = new Set(store.schools());
     const rollUpOf = (id) => store.rollUp(id);
-    draw(`estate:${[...known].sort().join(',')}`, () => buildEstatePlan({
+    draw(`estate:${[...known].sort().join(',')}`, { altitude: ALTITUDE.ESTATE }, () => buildEstatePlan({
       doc,
       schools: CAMPUSES,
       isOnboarded: (id) => known.has(id),
@@ -181,23 +268,10 @@ export function mountDashboard(host, {
           });
         } else onOnboard(id);
       },
-      onInspect: (id) => select({ inspect: id }),
     }), { rollUpOf });
 
     // --- the panel ----------------------------------------------------------------
     const body = [];
-    if (s.inspect && known.has(s.inspect)) {
-      body.push(schoolDetail(doc, {
-        campus: campusById(s.inspect),
-        rolled: store.rollUp(s.inspect),
-        registry: store.registryOf(s.inspect),
-        onOpen: () => select({
-          school: s.inspect, block: null, level: null, room: null, device: null, inspect: null,
-        }),
-        onClose: () => select({ inspect: null }),
-      }));
-    }
-
     const ranked = store.ranked();
     body.push(heading(doc, 'Needs attention', ranked.length === 0
       ? 'none reporting yet'
@@ -214,9 +288,10 @@ export function mountDashboard(host, {
       button.className = 'rankList__button';
       button.dataset.status = row.status;
       button.addEventListener('click', () => select({
-        school: row.campusId, block: null, level: null, room: null, device: null,
+        school: row.campusId, block: null, level: null, room: null, device: null, inspect: null,
       }));
       const devices = store.rollUp(row.campusId)?.school.devices;
+      button.appendChild(crest(doc, campus, 'rankList__crest'));
       button.appendChild(text(doc, 'rankList__name', campus.name));
       button.appendChild(text(doc, 'rankList__word', STATUS_WORDS[row.status]));
       button.appendChild(text(
@@ -226,7 +301,6 @@ export function mountDashboard(host, {
       ));
       button.appendChild(text(doc, 'rankList__cluster', openCounts(row)));
       item.appendChild(button);
-      item.appendChild(inspectButton(doc, campus.name, () => select({ inspect: row.campusId })));
       list.appendChild(item);
     }
     body.push(list);
@@ -250,6 +324,7 @@ export function mountDashboard(host, {
         button.type = 'button';
         button.className = 'catalogue__item';
         button.dataset.staged = String(ready);
+        button.appendChild(crest(doc, c, 'catalogue__crest'));
         button.appendChild(text(doc, 'catalogue__name', c.name));
         button.appendChild(text(doc, 'catalogue__word', ready ? 'Staged' : 'Not instrumented'));
         button.appendChild(text(
@@ -271,37 +346,29 @@ export function mountDashboard(host, {
   /** Draws one school's site plan. */
   function renderSchool(s, registry, rolled) {
     picker.hidden = true;
-    credit.textContent = registry.provenance;
     const statusOf = (blockId) => rolled.blocks.get(blockId) ?? null;
-    draw(`school:${s.school}`, () => buildSitePlan({
+    draw(`school:${s.school}`, { altitude: ALTITUDE.SCHOOL, school: s.school }, () => buildSitePlan({
       doc,
       registry,
       statusOf,
-      selectedBlock: s.block,
       onOpen: (blockId) => select({
         block: blockId, level: null, room: null, device: null, inspect: null,
       }),
-      onInspect: (blockId) => select({ inspect: blockId }),
     }), { statusOf });
 
-    const body = [];
-    const inspected = registry.blocks.find((b) => b.id === s.inspect);
-    if (inspected) {
-      body.push(blockDetail(doc, {
-        block: inspected,
-        node: rolled.blocks.get(inspected.id),
-        rooms: registry.rooms.filter((r) => r.blockId === inspected.id),
-        rolled,
-        onOpen: () => select({
-          block: inspected.id, level: null, room: null, device: null, inspect: null,
-        }),
-        onClose: () => select({ inspect: null }),
-      }));
-    }
+    const campus = campusById(s.school);
+    const body = [placeCard(doc, {
+      campus,
+      title: campus.name,
+      where: `Cluster ${campus.cluster} · ${campus.address}`,
+      node: rolled.school,
+      note: `${registry.blocks.length} blocks · ${rolled.school.rooms} rooms · `
+        + `${rolled.school.devices} devices`,
+    })];
     body.push(heading(
       doc,
       'Blocks',
-      `${registry.blocks.length} · ${rolled.school.rooms} rooms · ${rolled.school.devices} devices`,
+      `${registry.blocks.length} · worst first`,
     ));
     body.push(blockList(doc, { registry, rolled, select }));
     panelBody.replaceChildren(...body);
@@ -314,7 +381,6 @@ export function mountDashboard(host, {
       select({ block: null, level: null, room: null, device: null });
       return;
     }
-    credit.textContent = registry.provenance;
     const statusOf = (roomId) => rolled.rooms.get(roomId) ?? null;
     const level = levelOf(s, registry, block);
     const rooms = registry.rooms.filter((r) => r.blockId === block.id && r.level === level);
@@ -336,10 +402,10 @@ export function mountDashboard(host, {
       const name = doc.createElement('span');
       name.className = 'floorPicker__name';
       name.textContent = `Level ${entry.level}`;
-      const word = doc.createElement('span');
-      word.className = 'floorPicker__word';
-      word.textContent = STATUS_WORDS[entry.status];
-      button.append(name, word);
+      button.append(name, badgeRow(doc, entry));
+      const open = countsInWords(entry);
+      button.setAttribute('aria-label', `Level ${entry.level}. ${STATUS_WORDS[entry.status]}`
+        + `${open ? `: ${open}` : ''}. ${entry.rooms} rooms.`);
       button.title = `${entry.rooms} rooms · ${STATUS_WORDS[entry.status]}`;
       button.addEventListener('click', () => select({
         level: String(entry.level), room: null, device: null, inspect: null,
@@ -347,33 +413,31 @@ export function mountDashboard(host, {
       picker.appendChild(button);
     }
 
-    draw(`block:${s.school}:${block.id}:${level}:${s.room ?? ''}:${s.inspect ?? ''}`, () => buildFloorPlan({
-      doc,
-      block,
-      outline,
-      courtyard,
-      rooms,
-      statusOf,
-      selectedRoom: s.room,
-      inspected: s.inspect,
-      onOpen: (roomId) => select({ room: roomId, device: null, inspect: null }),
-      onInspect: (roomId) => select({ inspect: roomId }),
-    }), { statusOf });
+    draw(
+      `block:${s.school}:${block.id}:${level}`,
+      {
+        altitude: ALTITUDE.BLOCK, school: s.school, block: block.id, level,
+      },
+      () => buildFloorPlan({
+        doc,
+        block,
+        outline,
+        courtyard,
+        rooms,
+        statusOf,
+        onOpen: (roomId) => select({ room: roomId, device: null, inspect: null }),
+      }),
+      { statusOf },
+    );
 
-    // --- the panel: every room on this level, worst first ------------------------------
-    const body = [];
-    const inspected = rooms.find((r) => r.id === s.inspect);
-    if (inspected) {
-      body.push(roomDetail(doc, {
-        room: inspected,
-        node: rolled.rooms.get(inspected.id),
-        devices: registry.devices.filter((d) => d.roomId === inspected.id),
-        store,
-        onOpen: () => select({ room: inspected.id, device: null, inspect: null }),
-        onClose: () => select({ inspect: null }),
-        onInspectDevice: (id) => select({ room: inspected.id, device: id, inspect: id }),
-      }));
-    }
+    // --- the panel: the block, then every room on this level, worst first ---------------
+    const node = rolled.blocks.get(block.id) ?? null;
+    const body = [placeCard(doc, {
+      title: block.label,
+      where: `${block.floors} levels · Level ${level} on screen`,
+      node,
+      note: node ? `${node.rooms} rooms · ${node.devices} devices` : '',
+    })];
     const ordered = rooms
       .map((r) => ({ room: r, node: rolled.rooms.get(r.id) ?? null }))
       .sort((a, b) => rank(b.node?.status) - rank(a.node?.status)
@@ -390,25 +454,25 @@ export function mountDashboard(host, {
     if (ordered.length > 0) {
       const list = doc.createElement('ul');
       list.className = 'roomList';
-      for (const { room, node } of ordered) {
-        const status = node?.status ?? (room.instrumented === false ? STATUS.NOT_INSTRUMENTED : STATUS.NO_DATA);
+      for (const { room, node: roomNode } of ordered) {
+        const status = roomNode?.status ?? (room.instrumented === false ? STATUS.NOT_INSTRUMENTED : STATUS.NO_DATA);
         const item = doc.createElement('li');
         const button = doc.createElement('button');
         button.type = 'button';
         button.className = 'roomList__button';
         button.dataset.status = status;
-        button.dataset.active = String(room.id === s.room || room.id === s.inspect);
+        button.dataset.room = room.id;
+        button.dataset.active = String(room.id === s.room);
         button.addEventListener('click', () => select({ room: room.id, device: null, inspect: null }));
         button.appendChild(text(doc, 'roomList__name', room.label));
         button.appendChild(text(doc, 'roomList__word', STATUS_WORDS[status]));
         button.appendChild(text(
           doc,
           'roomList__detail',
-          `${node?.devices ? `${node.devices} devices` : 'no device'} · ${room.area} m²`,
+          `${roomNode?.devices ? `${roomNode.devices} devices` : 'no device'} · ${room.area} m²`,
         ));
-        button.appendChild(text(doc, 'roomList__counts', node ? openCounts(node) : ''));
+        button.appendChild(text(doc, 'roomList__counts', roomNode ? openCounts(roomNode) : ''));
         item.appendChild(button);
-        item.appendChild(inspectButton(doc, room.label, () => select({ inspect: room.id })));
         list.appendChild(item);
       }
       body.push(list);
@@ -417,63 +481,66 @@ export function mountDashboard(host, {
   }
 
   /** Draws one room. */
-  function renderRoom(s, registry) {
+  function renderRoom(s, registry, rolled) {
     const room = registry.rooms.find((r) => r.id === s.room);
     if (!room) {
       select({ room: null, device: null });
       return;
     }
     picker.hidden = true;
-    credit.textContent = `${registry.provenance} The furniture and the position of each device `
-      + 'are generated from the room’s kind and shape.';
     const devices = registry.devices.filter((d) => d.roomId === room.id);
     const corridor = registry.rooms.find((r) => r.blockId === room.blockId && r.level === room.level
       && r.kind === 'corridor' && r.id !== room.id) ?? null;
     const readingOf = (topic) => store.deviceAt(topic);
     const statusOf = (topic, type) => store.statusOf(topic, type);
-    draw(`room:${s.school}:${room.id}:${s.device ?? ''}:${s.inspect ?? ''}`, () => buildRoomPlan({
-      doc,
-      room,
-      corridor,
-      devices,
-      readingOf,
-      statusOf,
-      selectedDevice: s.device,
-      inspected: s.inspect,
-      onOpen: (id) => select({ device: id, inspect: null }),
-      onInspect: (id) => select({ device: id, inspect: id }),
-    }), { readingOf, statusOf });
+    draw(
+      `room:${s.school}:${room.id}`,
+      {
+        altitude: ALTITUDE.ROOM, school: s.school, block: room.blockId, level: room.level, room: room.id,
+      },
+      () => buildRoomPlan({
+        doc,
+        room,
+        corridor,
+        devices,
+        readingOf,
+        statusOf,
+        selectedDevice: s.device,
+        onOpen: (id) => select({ device: id, inspect: null }),
+      }),
+      { readingOf, statusOf, selectedDevice: s.device },
+    );
 
-    const body = [];
-    body.push(heading(
-      doc,
-      room.label,
-      devices.length === 0
-        ? 'not instrumented'
-        : `${devices.length} devices · ${room.kind.replace(/-/g, ' ')}`
-          + (room.capacity ? ` · seats ${room.capacity}` : ''),
-    ));
-    if (devices.length === 0) {
-      body.push(text(doc, 'empty', 'Not instrumented — phase one reached the spaces that drive the morning walk.'));
-    }
+    const node = rolled.rooms.get(room.id) ?? null;
+    const body = [placeCard(doc, {
+      title: room.label,
+      where: `Level ${room.level} · ${room.kind.replace(/-/g, ' ')} · ${room.area} m²`
+        + (room.capacity ? ` · seats ${room.capacity}` : ''),
+      node,
+      quiet: devices.length === 0 ? 'Not instrumented' : null,
+      note: devices.length === 0
+        ? 'Phase one reached the spaces that drive the morning walk.'
+        : `${devices.length} devices`,
+    })];
 
     // **DETAIL FOR A DEVICE, WHATEVER ITS STATUS.** A product where only the broken things
     // can be examined cannot be examined before it breaks.
-    const inspected = devices.find((d) => d.id === s.inspect);
-    if (inspected) {
+    const chosen = devices.find((d) => d.id === s.device);
+    if (chosen) {
       body.push(deviceDetail({
         doc,
         store,
-        device: inspected,
+        device: chosen,
         room,
-        block: registry.blocks.find((b) => b.id === inspected.blockId),
+        block: registry.blocks.find((b) => b.id === chosen.blockId),
         send,
         canSilence: true,
-        onClose: () => select({ inspect: null }),
+        onClose: () => select({ device: null }),
       }));
     }
 
     if (devices.length > 0) {
+      body.push(heading(doc, 'Devices', `${devices.length} · worst first`));
       const list = doc.createElement('ul');
       list.className = 'deviceList';
       const rows = devices
@@ -485,7 +552,6 @@ export function mountDashboard(host, {
           status,
           store,
           selected: device.id === s.device,
-          inspected: device.id === s.inspect,
           select,
         }));
       }
@@ -506,7 +572,6 @@ export function mountDashboard(host, {
         store,
         send,
         selection,
-        onClose: () => select({ panel: null }),
         inert: allowed ? null : 'The control board drives the in-browser generator. In this data '
           + 'source the readings come from the API, so there is nothing here to drive. Every '
           + 'scenario is shown; none can fire.',
@@ -534,18 +599,16 @@ export function mountDashboard(host, {
       const registry = s.school ? store.registryOf(s.school) : null;
       if (altitude !== ALTITUDE.ESTATE && !registry) {
         picker.hidden = true;
-        credit.textContent = '';
-        planHost.replaceChildren();
-        builtKey = null;
+        clear();
         panelBody.replaceChildren(heading(doc, 'Nothing here yet', 'This school has not reported.'));
         return;
       }
       const rolled = registry ? store.rollUp(s.school) : null;
 
-      if (altitude === ALTITUDE.ESTATE) renderEstate(s);
+      if (altitude === ALTITUDE.ESTATE) renderEstate();
       else if (altitude === ALTITUDE.SCHOOL) renderSchool(s, registry, rolled);
       else if (altitude === ALTITUDE.BLOCK) renderBlock(s, registry, rolled);
-      else renderRoom(s, registry);
+      else renderRoom(s, registry, rolled);
 
       if (onBoard) renderBoard();
     } catch (err) {
@@ -555,8 +618,9 @@ export function mountDashboard(host, {
 
   return {
     render,
-    /** Releases nothing that the DOM does not release itself. */
+    /** Stops the plan's overlay following the window. */
     destroy() {
+      clear();
       host.classList.remove('dashboard');
     },
   };
@@ -583,6 +647,72 @@ export function levelOf(s, registry, block) {
 }
 
 /**
+ * A school's crest, or its monogram where no crest file exists.
+ * @param {Document} doc the document
+ * @param {object} campus the school
+ * @param {string} className the class
+ * @returns {HTMLElement} the crest
+ */
+function crest(doc, campus, className) {
+  const url = crestUrl(campus.id);
+  if (url) {
+    const img = doc.createElement('img');
+    img.className = `crest ${className}`;
+    img.src = url;
+    img.alt = '';
+    return img;
+  }
+  const mono = doc.createElement('span');
+  mono.className = `crest crest--monogram ${className}`;
+  mono.setAttribute('aria-hidden', 'true');
+  mono.textContent = monogram(campus.name);
+  return mono;
+}
+
+/**
+ * The summary of the place on screen, at the top of the panel.
+ *
+ * Everything an inspect card said about the place, standing — so looking at a place and
+ * knowing about it are the same gesture.
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to say
+ * @param {object} [spec.campus] the school, for its crest
+ * @param {string} spec.title the place's name
+ * @param {string} spec.where where or what it is
+ * @param {object|null} spec.node its roll-up node
+ * @param {string|null} [spec.quiet] what to say in place of the status when it has no device
+ * @param {string} [spec.note] one line of figures
+ * @returns {HTMLElement} the card
+ */
+function placeCard(doc, {
+  campus = null, title, where, node, quiet = null, note = '',
+}) {
+  const status = node?.status ?? STATUS.NO_DATA;
+  const card = doc.createElement('section');
+  card.className = 'detail placeCard';
+  card.dataset.status = status;
+
+  const head = doc.createElement('header');
+  head.className = 'detail__head';
+  if (campus) head.appendChild(crest(doc, campus, 'placeCard__crest'));
+  const name = doc.createElement('h3');
+  name.className = 'detail__title';
+  name.textContent = title;
+  head.appendChild(name);
+  card.appendChild(head);
+
+  card.appendChild(text(doc, 'detail__where', where));
+  card.appendChild(text(doc, 'detail__word', quiet ?? STATUS_WORDS[status]));
+  if (node && !quiet) {
+    // ZERO IS SUPPRESSED, NOT PRINTED. A place with nothing open says so in words.
+    card.appendChild(text(doc, 'placeCard__open', countsInWords(node) || 'nothing open'));
+  }
+  if (note) card.appendChild(text(doc, 'detail__note', note));
+  return card;
+}
+
+/**
  * The blocks of a school, worst first.
  * @param {Document} doc the document
  * @param {object} spec what to draw
@@ -601,8 +731,9 @@ function blockList(doc, { registry, rolled, select }) {
     button.type = 'button';
     button.className = 'sectionList__button';
     button.dataset.status = node.status;
+    button.dataset.block = blockId;
     button.addEventListener('click', () => select({
-      block: blockId, level: null, room: null, device: null,
+      block: blockId, level: null, room: null, device: null, inspect: null,
     }));
     button.appendChild(text(doc, 'sectionList__name', block.label));
     button.appendChild(text(doc, 'sectionList__word', STATUS_WORDS[node.status]));
@@ -613,7 +744,6 @@ function blockList(doc, { registry, rolled, select }) {
     ));
     button.appendChild(text(doc, 'sectionList__counts', openCounts(node)));
     item.appendChild(button);
-    item.appendChild(inspectButton(doc, block.label, () => select({ inspect: blockId })));
     list.appendChild(item);
   }
   return list;
@@ -625,7 +755,9 @@ function blockList(doc, { registry, rolled, select }) {
  * @param {object} spec what to draw
  * @returns {HTMLElement} the row
  */
-function deviceRow(doc, { device, status, store, selected, inspected, select }) {
+function deviceRow(doc, {
+  device, status, store, selected, select,
+}) {
   const type = sensorTypeById(device.type);
   const held = store.deviceAt(device.topic);
   const item = doc.createElement('li');
@@ -633,7 +765,8 @@ function deviceRow(doc, { device, status, store, selected, inspected, select }) 
   button.type = 'button';
   button.className = 'deviceList__button';
   button.dataset.status = status;
-  button.dataset.active = String(selected || inspected);
+  button.dataset.device = device.id;
+  button.dataset.active = String(selected);
   button.addEventListener('click', () => select({ device: device.id, inspect: null }));
 
   button.appendChild(text(doc, 'deviceList__name', type.label));
@@ -677,188 +810,7 @@ function deviceRow(doc, { device, status, store, selected, inspected, select }) 
   }
 
   item.appendChild(button);
-  item.appendChild(inspectButton(doc, type.label, () => select({ inspect: device.id })));
   return item;
-}
-
-/**
- * The inspect control, for a row in a list — the same gesture the plan offers.
- * @param {Document} doc the document
- * @param {string} what the thing it inspects, for a screen reader
- * @param {() => void} onInspect what to do
- * @returns {HTMLElement} the control
- */
-function inspectButton(doc, what, onInspect) {
-  const button = doc.createElement('button');
-  button.type = 'button';
-  button.className = 'inspectButton';
-  button.textContent = 'i';
-  button.setAttribute('aria-label', `What is in ${what}`);
-  button.title = `What is in ${what}`;
-  button.addEventListener('click', onInspect);
-  return button;
-}
-
-/**
- * One school's detail, at the island. Inspected, not entered.
- * @param {Document} doc the document
- * @param {object} spec what to draw
- * @returns {HTMLElement} the card
- */
-function schoolDetail(doc, { campus, rolled, registry, onOpen, onClose }) {
-  const status = rolled?.school.status ?? STATUS.NO_DATA;
-  const card = doc.createElement('section');
-  card.className = 'detail';
-  card.dataset.status = status;
-
-  const head = doc.createElement('header');
-  head.className = 'detail__head';
-  const title = doc.createElement('h3');
-  title.className = 'detail__title';
-  title.textContent = campus.name;
-  head.append(title, closeButton(doc, campus.name, onClose));
-  card.appendChild(head);
-
-  card.appendChild(text(doc, 'detail__where', `Cluster ${campus.cluster} · ${campus.address}`));
-  card.appendChild(text(doc, 'detail__word', STATUS_WORDS[status]));
-
-  if (rolled) {
-    // ZERO IS SUPPRESSED, NOT PRINTED. A school with nothing open says so in words.
-    card.appendChild(text(doc, 'detail__reading', openCounts(rolled.school) || 'nothing open'));
-    card.appendChild(text(
-      doc,
-      'detail__note',
-      `${registry.blocks.length} blocks · ${rolled.school.rooms} rooms · `
-      + `${rolled.school.devices} devices`,
-    ));
-  }
-
-  card.appendChild(openButton(doc, 'Open its site plan', onOpen));
-  return card;
-}
-
-/**
- * One block's detail, inside a school. Every level, including the quiet ones.
- * @param {Document} doc the document
- * @param {object} spec what to draw
- * @returns {HTMLElement} the card
- */
-function blockDetail(doc, { block, node, rooms, rolled, onOpen, onClose }) {
-  const card = doc.createElement('section');
-  card.className = 'detail';
-  card.dataset.status = node?.status ?? STATUS.NO_DATA;
-
-  const head = doc.createElement('header');
-  head.className = 'detail__head';
-  const title = doc.createElement('h3');
-  title.className = 'detail__title';
-  title.textContent = block.label;
-  head.append(title, closeButton(doc, block.label, onClose));
-  card.appendChild(head);
-
-  card.appendChild(text(doc, 'detail__word', STATUS_WORDS[node?.status ?? STATUS.NO_DATA]));
-  card.appendChild(text(
-    doc,
-    'detail__where',
-    `${block.floors} levels · ${node?.rooms ?? rooms.length} rooms · ${node?.devices ?? 0} devices`,
-  ));
-
-  const byLevel = new Map();
-  for (const room of rooms) {
-    const n = rolled.rooms.get(room.id);
-    const level = byLevel.get(room.level) ?? { rooms: 0, worst: STATUS.NO_DATA };
-    level.rooms += 1;
-    if (n && rank(n.status) > rank(level.worst)) level.worst = n.status;
-    byLevel.set(room.level, level);
-  }
-  const list = doc.createElement('dl');
-  list.className = 'detail__limits';
-  for (const level of [...byLevel.keys()].sort((a, b) => a - b)) {
-    const l = byLevel.get(level);
-    const dt = doc.createElement('dt');
-    dt.textContent = `Level ${level}`;
-    const dd = doc.createElement('dd');
-    dd.textContent = `${l.rooms} rooms · ${STATUS_WORDS[l.worst]}`;
-    list.append(dt, dd);
-  }
-  card.appendChild(list);
-
-  card.appendChild(openButton(doc, 'Open its floor plan', onOpen));
-  return card;
-}
-
-/**
- * One room's detail, from the floor plan.
- * @param {Document} doc the document
- * @param {object} spec what to draw
- * @returns {HTMLElement} the card
- */
-function roomDetail(doc, { room, node, devices, store, onOpen, onClose, onInspectDevice }) {
-  const card = doc.createElement('section');
-  card.className = 'detail';
-  card.dataset.status = node?.status ?? STATUS.NO_DATA;
-
-  const head = doc.createElement('header');
-  head.className = 'detail__head';
-  const title = doc.createElement('h3');
-  title.className = 'detail__title';
-  title.textContent = room.label;
-  head.append(title, closeButton(doc, room.label, onClose));
-  card.appendChild(head);
-
-  card.appendChild(text(doc, 'detail__word', STATUS_WORDS[node?.status ?? STATUS.NO_DATA]));
-  card.appendChild(text(
-    doc,
-    'detail__where',
-    `Level ${room.level} · ${room.kind.replace(/-/g, ' ')} · ${room.area} m²`
-    + (room.capacity ? ` · seats ${room.capacity}` : ''),
-  ));
-
-  if (devices.length === 0) {
-    card.appendChild(text(
-      doc,
-      'empty',
-      'Not instrumented — phase one reached the spaces that drive the morning walk.',
-    ));
-  } else {
-    const list = doc.createElement('ul');
-    list.className = 'deviceList deviceList--compact';
-    for (const device of devices) {
-      list.appendChild(deviceRow(doc, {
-        device,
-        status: store.statusOf(device.topic, device.type),
-        store,
-        selected: false,
-        inspected: false,
-        select: () => onInspectDevice(device.id),
-      }));
-    }
-    card.appendChild(list);
-  }
-
-  card.appendChild(openButton(doc, 'Open this room', onOpen));
-  return card;
-}
-
-/** @param {Document} doc the document @param {string} what it closes @param {() => void} onClose what to do @returns {HTMLElement} the control */
-function closeButton(doc, what, onClose) {
-  const close = doc.createElement('button');
-  close.type = 'button';
-  close.className = 'detail__close';
-  close.textContent = 'Close';
-  close.setAttribute('aria-label', `Close the detail of ${what}`);
-  close.addEventListener('click', onClose);
-  return close;
-}
-
-/** @param {Document} doc the document @param {string} label what it says @param {() => void} onOpen what to do @returns {HTMLElement} the control */
-function openButton(doc, label, onOpen) {
-  const open = doc.createElement('button');
-  open.type = 'button';
-  open.className = 'linkButton detail__open';
-  open.textContent = label;
-  open.addEventListener('click', onOpen);
-  return open;
 }
 
 /**

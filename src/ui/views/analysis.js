@@ -32,7 +32,6 @@
 import { campusById } from '../../data/roster.js';
 import { createScope } from '../scope.js';
 import { sensorTypeById } from '../../data/taxonomy.js';
-import { NO_SENSOR_INSTALLED, simulatedShareSentence } from '../../data/sources.js';
 import { WALK_ASSUMPTION_NOTE, WALK_MINUTES_PER_CAMPUS } from '../../data/dispatch.js';
 import { NOMINAL_LOAD, roomInUse } from '../../data/timetable.js';
 import { barChart, formatNumber, lineChart } from '../charts.js';
@@ -51,10 +50,11 @@ const DEFAULT_TARIFF = 0.3;
  *
  * @param {HTMLElement} host where it goes
  * @param {object} options options
+ * @param {() => string} [options.sourceLabel] the data source's word, as the clock line states it
  * @returns {object} the view
  */
 export function mountAnalysis(host, {
-  doc, store, select, nowMs, selection = () => ({}),
+  doc, store, select, nowMs, selection = () => ({}), sourceLabel = () => '',
 }) {
   host.replaceChildren();
   host.classList.add('analysis');
@@ -106,12 +106,10 @@ export function mountAnalysis(host, {
   function gather() {
     const scoped = new Set(scope.scoped());
     const devices = [...store.devices().values()].filter((d) => scoped.has(d.campusId));
-    const simulated = devices.filter((d) => d.quality === 'simulated').length;
     const stamps = devices.map((d) => d.at).filter(Boolean);
     return {
       devices,
       reports: store.stream().tick,
-      simulated,
       total: devices.length,
       from: stamps.length ? Math.min(...stamps) : null,
       to: stamps.length ? Math.max(...stamps) : null,
@@ -132,8 +130,7 @@ export function mountAnalysis(host, {
         + `${new Date(w.to).toLocaleTimeString('en-SG')}`
       : 'this session';
     const reports = `${w.reports} report${w.reports === 1 ? '' : 's'}`;
-    return `${where} · ${span} · ${reports} · ${w.total} devices · `
-      + simulatedShareSentence(w.simulated, w.total);
+    return `${where} · ${span} · ${reports} · ${w.total} devices`;
   }
 
   /**
@@ -377,10 +374,12 @@ export function mountAnalysis(host, {
       `Tariff applied: $${tariff.toFixed(2)} per kWh`,
       `Scope: ${scope.scoped().length === 1 ? campusById(scope.scoped()[0]).name : `all ${scope.scoped().length} onboarded schools`}`,
       '',
-      // THE DURABLE DISCLOSURE, IN THE FILE.
-      `Provenance: readings in this export are generated — ${NO_SENSOR_INSTALLED} at any `
-      + 'school in this demonstration. Building footprints are OpenStreetMap (ODbL); school '
-      + 'names, addresses and coordinates are real and public.',
+      // THE DATA SOURCE TRAVELS WITH THE FIGURES, as it stands in the clock line. The
+      // licence that governs the footprints is named here too, because the file leaves the
+      // application the session menu is in.
+      `Data source: ${sourceLabel()}`,
+      'Building footprints: OpenStreetMap (ODbL). School names, addresses and coordinates '
+      + 'are public.',
       '',
       'school,room,type,metric,value,quality',
     ];

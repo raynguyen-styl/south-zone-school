@@ -577,6 +577,20 @@
      picker and the clock line all have to stop where the panel starts, and numbers that
      must agree belong in one place. */
   --dashboard-panel-w: min(30rem, 42vw);
+  /*
+   * THE MARKERS ON EVERY PLAN, IN PIXELS. A badge must be the same size on the island, where
+   * a unit is about a pixel, and in a room, where a metre is eighty, so none of these is in
+   * a plan's own units. The head is a school's crest in its ring; a device's head is smaller
+   * because a room holds several; an area's head is invisible, and only places its badges.
+   */
+  --marker-head: 38px;
+  --marker-head-device: 30px;
+  --marker-head-area: 14px;
+  --marker-ring: 3px;
+  --marker-badge: 19px;
+  --marker-badge-dot: 10px;
+  --marker-dot: 9px;
+  --marker-card-w: 16rem;
   --header-h: 52px;
   /* The board grew a three-level picker and a working set, so the drawer grew with it. */
   --drawer-w: 31rem;
