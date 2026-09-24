@@ -18,10 +18,11 @@ context: |
   Two schools are onboarded, a third is packaged and ready to onboard on stage, and the
   other 46 under contract are drawn on the map carrying no telemetry at all.
 
-  Stack: vanilla JS + ESM + JSDoc, Vite, three.js for the estate map and the school
-  twin, Canvas 2D for charts. A small Node API service (api/) with no framework, in
-  front of ClickHouse. No frontend framework, no TypeScript, no state library, no login.
-  Node test runner plus Playwright checks under qa/.
+  Stack: vanilla JS + ESM + JSDoc, Vite, inline SVG for the island, the site plans, the
+  floor plans and the room plans (no WebGL, no three.js), Canvas 2D for charts. A small
+  Node API service (api/) with no framework, in front of ClickHouse. No frontend
+  framework, no TypeScript, no state library, no login. Node test runner plus Playwright
+  checks under qa/.
 
   Architecture rules a change must respect:
   - ONE SYSTEM, ONE SEAM, TWO PRODUCERS. Demo and Live are not two applications. There
@@ -40,7 +41,9 @@ context: |
     threshold table rather than authored. A scripted demo cannot answer the only question
     the room actually has: what happens when my school does something you did not
     rehearse.
-  - Anything simulated MUST say so on screen, on the screen where the number appears.
+  - Anything simulated MUST say so on screen. The data source is a word in every
+    screen's clock line without interaction; the full sentence is one interaction away in
+    the session menu; every simulated figure keeps its own qualifier where it is drawn.
     A dashboard that reads as live telemetry and is not is a misrepresentation to a
     buyer, not a rounding error.
   - BUILD ONE PLATFORM, NOT ONE DASHBOARD PER SCHOOL. The taxonomy is the product; a

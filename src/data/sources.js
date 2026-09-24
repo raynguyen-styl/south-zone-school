@@ -35,9 +35,28 @@ export const PRODUCER_SENTENCE = Object.freeze({
 
 /** Where the rule engine is running, in each mode. */
 export const ENGINE_SENTENCE = Object.freeze({
-  demo: 'Rule engine, ledgers and twin run here.',
-  live: 'Rule engine, ledgers and twin run in the API container.',
+  demo: 'Rule engine, ledgers and roll-up run here.',
+  live: 'Rule engine, ledgers and roll-up run in the API container.',
 });
+
+/**
+ * The one word for the data source, keyed by mode, for the clock line on every screen.
+ *
+ * **THE WORD IS WHAT SURVIVES A SCREENSHOT NOW.** The disclosure chip and the standing
+ * paragraph came off the frame; the name of the source — and in live the host it is served
+ * by — stays in the clock line, which is in every photograph of every tab. Keyed rather than
+ * branched, so this module compares no mode against a literal.
+ */
+export const SOURCE_WORD = Object.freeze({
+  demo: () => 'Demo',
+  live: (host) => (host ? `Live · ${host}` : 'Live'),
+});
+
+/** What the clock line adds when the stream has stopped. A frozen screen must say so. */
+export const STREAM_STOPPED_WORD = 'stream stopped';
+
+/** What the clock line adds before anything has reported. */
+export const AWAITING_WORD = 'waiting for the first report';
 
 /**
  * The durable half of the disclosure, checked in the built bundle.
@@ -118,7 +137,7 @@ export const BOUNDARY_ATTRIBUTION = 'Planning-area boundaries: URA Master Plan 2
 /** What the estate map says about the badges on it. */
 export const CREST_ATTRIBUTION = 'School crests as published on MOE SchoolFinder.';
 
-/** What a school twin says about the building it is drawn from. */
+/** What a school plan says about the building it is drawn from. */
 export const FOOTPRINT_ATTRIBUTION = 'Building footprint from OpenStreetMap (ODbL).';
 
 /**

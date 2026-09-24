@@ -31,14 +31,15 @@ Four working areas:
 
 | Tab | The question it answers |
 |---|---|
-| **Estate twin** | Where is it, and what is wrong there? |
+| **Dashboard** | Where is it, and what is wrong there? |
 | **Operations** | What do we do about it, and who is doing it? |
 | **Devices** | What is installed, and is it healthy? |
 | **Analysis** | What is this actually saving? |
 
-The twin carries three altitudes of one selection — the island under school crests, a school
-massed from its own footprint, a room with its devices — because they are the same model
-seen at different distances, not three screens.
+The dashboard carries four altitudes of one selection, drawn flat — the island under school
+crests, a school's site plan from its own footprint, a block one floor at a time, a room
+furnished by its kind with every device drawn where it is fitted — because they are the same
+model seen at different distances, not four screens.
 
 ### One system, two data sources
 
@@ -91,8 +92,9 @@ Useful query parameters:
 | Parameter | Effect |
 | --- | --- |
 | `?mode=demo\|live` | Which data source. The navigation bar is the same control. |
-| `?tab=twin\|operations\|devices\|analysis` | Which working area. |
-| `?school=&block=&room=&device=` | Open the twin at any altitude, cold. |
+| `?tab=dashboard\|operations\|devices\|analysis` | Which working area. |
+| `?school=&block=&level=&room=&device=` | Open the dashboard at any altitude, cold. |
+| `?panel=board` | Open the control board in the dashboard's side panel. |
 | `?seed=<int>` | Reproducible run, so a rehearsal matches the pitch. |
 | `?speed=<int>` | Demonstration clock multiplier. Demo only; the screen states it. |
 
@@ -100,7 +102,7 @@ Useful query parameters:
 
 ```bash
 npm run verify      # 18 gates, then the test suite
-npm run smoke       # a browser walk of the built product
+npm run smoke       # a browser walk of the built product, four altitudes and both sources
 docker compose up   # and walk it
 ```
 
@@ -122,7 +124,8 @@ onboard the third school and walk it in both themes before calling anything done
 | `src/data/` | Everything authored or generated, including every sentence the product claims. |
 | `src/data/packages/` | The three schools, as data. A school is a package. |
 | `src/app/` | The seam: the bus, the two transports, the one store. |
-| `src/scene/` | three.js. Colours read from the theme tokens at scene build. |
+| `src/ui/plan/` | The island, the site plan, the floor plan and the room plan, as inline SVG. |
+| `src/platform/plan/` | The cutters, the furniture and the device placement: pure geometry. |
 | `src/ui/` | Four tabs and the control board. No school is named here. |
 | `api/` | The API, hosting the same platform module. |
 | `db/clickhouse/` | The schema, with its retention declared in it. |

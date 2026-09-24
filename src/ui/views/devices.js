@@ -37,6 +37,8 @@ import { ROOM_KINDS } from '../../data/registry.js';
 import { campusById } from '../../data/roster.js';
 import { STATUS, STATUS_WORDS } from '../../platform/rollup.js';
 import { reportsRemaining } from '../../platform/staleness.js';
+import { ROLLUP_WILDCARD, TELEMETRY_PATTERN } from '../../data/taxonomy.js';
+import { createScope } from '../scope.js';
 
 /** The panels inside this working area. */
 const PANELS = Object.freeze([
@@ -64,6 +66,13 @@ export function mountDevices(host, {
   tabs.setAttribute('role', 'tablist');
   host.appendChild(tabs);
 
+  // **WHICH SCHOOL.** All of them, or the one open on the dashboard — the same selection,
+  // so the question has one answer across the product.
+  const scope = createScope({
+    doc, store, selection, select,
+  });
+  tabs.appendChild(scope.element);
+
   const body = doc.createElement('div');
   body.className = 'ops__body';
   host.appendChild(body);
@@ -89,6 +98,7 @@ export function mountDevices(host, {
   /** Repaints. */
   function render() {
     const active = panelId();
+    scope.render();
     for (const button of tabs.querySelectorAll('.ops__panelTab')) {
       const on = button.dataset.panel === active;
       button.dataset.active = String(on);
@@ -103,9 +113,9 @@ export function mountDevices(host, {
 
   // --- installed -----------------------------------------------------------------
 
-  /** Every device in the estate. */
+  /** Every device in the scope. */
   function renderInstalled() {
-    const schools = store.schools();
+    const schools = scope.scoped();
     if (schools.length === 0) {
       body.appendChild(heading(doc, 'Nothing installed', 'No school is onboarded.'));
       return;
@@ -126,15 +136,16 @@ export function mountDevices(host, {
     }
 
     const needing = rows.filter((r) => r.status !== STATUS.NORMAL);
-    body.appendChild(heading(
+    const where = schools.length === 1 ? campusById(schools[0]).name : `${schools.length} schools`;
+    const head = heading(
       doc,
-      'Installed devices',
-      `${rows.length} devices · ${schools.length} schools · `
-      + (needing.length === 0
-        ? 'all reporting normally'
-        : `${needing.length} need attention, listed first`),
-    ));
+      `${rows.length} devices · ${where}`
+      + (needing.length === 0 ? '' : ` · ${needing.length} need attention, listed first`),
+      needing.length === 0 ? 'All reporting normally.' : '',
+    );
+    body.appendChild(head);
 
+    // The filter acts on the list this heading names, so it sits at the end of the heading.
     const filter = doc.createElement('div');
     filter.className = 'devices__filter';
     let only = false;
@@ -148,7 +159,7 @@ export function mountDevices(host, {
       draw();
     });
     filter.appendChild(toggle);
-    body.appendChild(filter);
+    head.appendChild(filter);
 
     const groupHost = doc.createElement('div');
     groupHost.className = 'typeGroups';
@@ -378,6 +389,30 @@ export function mountDevices(host, {
     }
     body.appendChild(list);
 
+    // **THE TOPIC CONTRACT, ONCE, CLOSED UNTIL IT IS ASKED FOR.** Its ordering rule is
+    // load-bearing — a topic names its school and building before its sensor type, which is
+    // why the portfolio consumes the estate through one subscription instead of forty-eight
+    // integrations — and an integrator will ask about it. This is the screen an integrator
+    // opens, and a closed disclosure is not in the document text until it is opened, so no
+    // operator surface prints the transport. `qa/no-rendered-topics.mjs` proves both halves.
+    const contract = doc.createElement('details');
+    contract.className = 'healthList__contract';
+    const summary = doc.createElement('summary');
+    summary.textContent = 'Topic contract';
+    contract.appendChild(summary);
+    const pattern = doc.createElement('p');
+    pattern.className = 'healthList__pattern';
+    pattern.textContent = TELEMETRY_PATTERN;
+    contract.appendChild(pattern);
+    const rule = doc.createElement('p');
+    rule.className = 'healthList__contractNote';
+    rule.textContent = 'School and building come before the sensor type, which is what lets the '
+      + `whole estate be consumed through one subscription, ${ROLLUP_WILDCARD}, instead of one `
+      + 'integration per school. Payload: an envelope carrying the device id, its room, its type, '
+      + 'its values, its missed-report count and the quality of the reading.';
+    contract.appendChild(rule);
+    body.appendChild(contract);
+
     if (silent.length > 0) {
       const table = doc.createElement('table');
       table.className = 'deviceTable';
@@ -443,8 +478,13 @@ function deviceRow(doc, r, select, onInspect) {
   }
   tr.appendChild(reading);
 
+  // THE SEVERITY WORD, NOT A PLAIN CELL. Uppercase, semibold and in its colour — the same
+  // word the scene and the panel print, so a reader learns one mark for "critical".
   const state = doc.createElement('td');
-  state.textContent = STATUS_WORDS[r.status];
+  const word = doc.createElement('span');
+  word.className = 'stateWord';
+  word.textContent = STATUS_WORDS[r.status];
+  state.appendChild(word);
   tr.appendChild(state);
 
   const reporting = doc.createElement('td');
@@ -473,7 +513,7 @@ function deviceRow(doc, r, select, onInspect) {
   open.className = 'linkButton';
   open.textContent = 'Open the room';
   open.addEventListener('click', () => select({
-    tab: 'twin',
+    tab: 'dashboard',
     school: r.device.campusId,
     block: r.device.blockId,
     room: r.device.roomId,

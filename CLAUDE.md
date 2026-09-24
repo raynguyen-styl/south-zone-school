@@ -19,12 +19,14 @@ Project: WI-037 / ENG-020.
 
 ## The rules that matter most here
 
-**1. The screen always states its data source.** In DEMO mode every reading comes from the
-control board and the in-browser generator, and the screen says so where the number appears.
-In LIVE mode every reading comes from the API's store, and the screen names the host. A
-dashboard that reads as live and is not is a misrepresentation to a buyer, not a rounding
-error. This is `qa/disclosure.mjs`'s job and it fails the build when a screen loses its
-sentence.
+**1. The screen always states its data source.** Every screen carries the data source as a
+word in its clock line without interaction — `Demo`, or `Live` and the host it is served by
+— and the full composed sentence sits under the data-source control in the session menu, one
+interaction away on every screen. Every figure derived from simulated readings keeps its own
+qualifier where it is drawn: the analysis window note, a reading's quality, the caption on a
+generated interior. A dashboard that reads as live and is not is a misrepresentation to a
+buyer, not a rounding error. `qa/disclosure.mjs` fails the build when a durable phrase leaves
+the bundle and `qa/smoke.mjs` fails it when the word leaves the frame.
 
 **2. One system, one seam.** Demo and Live are not two applications. There is exactly one
 consumer of events — the store — and exactly two producers behind one interface: the
@@ -67,16 +69,19 @@ demonstration in both themes before calling a change done. `npm run verify` and
 
 ## Stack rules
 
-Vanilla JS + ESM + JSDoc. Vite. **three.js** for the estate map and the school twin.
-Canvas 2D for charts. A small **Node API service** (`api/`) with no framework, in front of
-**ClickHouse**. **No frontend framework, no TypeScript, no state library, no login.**
+Vanilla JS + ESM + JSDoc. Vite. **Inline SVG** for the island, the site plans, the floor
+plans and the room plans — every room, block and device is a real element with a word beside
+its colour, and nothing needs WebGL. Canvas 2D for charts. A small **Node API service**
+(`api/`) with no framework, in front of **ClickHouse**. **No frontend framework, no
+TypeScript, no state library, no login, no three-dimensional renderer.**
 
 If a change seems to need one of those four, that is a signal the change is wrong — raise
 it rather than adding the dependency.
 
 - **Nothing hardcodes a colour, space or font size.** Every value comes from
   `src/theme/tokens.css`. A hex literal outside that file is a defect, and that includes
-  three.js material colours — read them from the tokens at scene build.
+  anything drawn on a plan — an SVG element takes `data-status` and the stylesheet does the
+  rest.
 - **Both themes are real.** Dark is the default because this is a mission-control surface;
   light is one keystroke away because the pitch room's projector is not ours. Both are
   audited to WCAG AA. Neither is a fallback.
@@ -198,11 +203,13 @@ each tile promised — it found eighteen lying tiles the day it was written.
 gate that could be satisfied by a grep is a gate that will be.
 
 **Three of them need a browser, because what they check is what a reader can reach.**
-`attribution` opens the Sources control at every altitude and reads what is named, because
-OpenStreetMap's ODbL and the Singapore Open Data Licence are obligations a layout change
-must not be able to drop. `no-rendered-topics` proves the transport is on no operator
-surface and still reachable in one — a static gate can see what a module BUILDS, not what it
-prints. `smoke` walks the whole demonstration.
+`attribution` opens the session menu's *Sources and licences* row at every altitude and reads
+what is named, because OpenStreetMap's ODbL and the Singapore Open Data Licence are
+obligations a layout change must not be able to drop. `no-rendered-topics` proves the
+transport is on no operator surface and still reachable in one — the topic-contract
+disclosure on the platform-health panel — because a static gate can see what a module BUILDS,
+not what it prints. `smoke` walks the whole demonstration: four tabs, four altitudes, both
+themes, both sources, the board in the panel, and the staged school onboarded.
 
 `lint:undef` exists because vanilla ESM will not tell you about an undefined reference until
 the line executes, and a demonstration has screens a smoke test may not reach.

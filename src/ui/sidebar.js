@@ -83,6 +83,7 @@ export function createSidebar({ doc, onTab }) {
 
     const badge = doc.createElement('span');
     badge.className = 'sidebar__badge';
+    if (tab.badge) badge.dataset.kind = tab.badge;
     badge.hidden = true;
     button.appendChild(badge);
 

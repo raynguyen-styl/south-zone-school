@@ -25,12 +25,12 @@ import './styles/components.css';
 
 import { API_BASE, readConfig } from './config/env.js';
 import { formatDemoClock, formatInterval } from './config/clock.js';
-import { campusById } from './data/roster.js';
+import { campusById, campusExists } from './data/roster.js';
 import { SOURCE_CREDITS } from './data/sources.js';
 import { createBus } from './app/bus/bus.js';
 import { command } from './app/bus/envelope.js';
 import { createStore } from './app/store.js';
-import { sourceChip } from './app/source.js';
+import { sourceWord } from './app/source.js';
 import { MODE, modeChoice } from './app/transport/modes.js';
 import { createDemoTransport } from './app/transport/demoTransport.js';
 import { createLiveTransport } from './app/transport/liveTransport.js';
@@ -38,11 +38,10 @@ import * as router from './app/router.js';
 import { DEFAULT_TAB, tabById } from './ui/tabs.js';
 import { createShell } from './ui/shell.js';
 import { createTheme } from './ui/theme.js';
-import { mountTwin } from './ui/views/twin.js';
+import { mountDashboard } from './ui/views/dashboard.js';
 import { mountOperations } from './ui/views/operations.js';
 import { mountDevices } from './ui/views/devices.js';
 import { mountAnalysis } from './ui/views/analysis.js';
-import { mountControlBoard } from './ui/controlBoard.js';
 import { mountOnboarding } from './ui/onboarding.js';
 
 /** Where the demonstration morning starts, in local hours. The walk happens before school opens. */
@@ -53,12 +52,15 @@ const DEMO_START_MINUTE = 0;
 const ACTOR = 'Duty Engineer';
 
 /**
- * Where the reader is, for the band.
+ * Where the reader is, for the band's breadcrumb.
  *
- * **THE CRUMBS ARE THE ANCESTORS AND THE TITLE IS THE PLACE**, and neither says anything
- * the screen below is already saying. A title that repeats its own last crumb has said one
- * thing twice in two sizes; a title that counts what the map beneath it is drawing is the
- * standing scope line under another name.
+ * **THE CRUMBS ARE THE ANCESTORS AND THE TITLE IS THE PLACE**, and neither says anything the
+ * screen below is already saying. A title that counts what the map beneath it is drawing is
+ * the standing scope line under another name.
+ *
+ * At a block the place is the block and the floor picker on the plan says which level; the
+ * level becomes a crumb only once a room on it is open, so that a reader can step back to
+ * the floor without leaving the block.
  *
  * It lives here rather than in a view because the band belongs to the shell and every tab
  * has a place \u2014 a working area is a place too.
@@ -72,13 +74,18 @@ function placeOf(selection, store, go) {
   if (selection.tab !== DEFAULT_TAB) {
     return { crumbs: [], title: tabById(selection.tab).label };
   }
+  // A LINK NAMING A SCHOOL THE ROSTER DOES NOT KNOW OPENS THE ISLAND, not an error page. The
+  // address is untrusted; the view already treats an unknown school as nothing to draw.
+  if (selection.school && !campusExists(selection.school)) {
+    return { crumbs: [], title: 'South Zone' };
+  }
 
   const crumbs = [];
   if (selection.school) {
     crumbs.push({
       label: 'South Zone',
       onOpen: () => go({
-        school: null, block: null, room: null, device: null, inspect: null,
+        school: null, block: null, level: null, room: null, device: null, inspect: null,
       }),
     });
   }
@@ -91,14 +98,22 @@ function placeOf(selection, store, go) {
     crumbs.push({
       label: campusById(selection.school).name,
       onOpen: () => go({
-        block: null, room: null, device: null, inspect: null,
+        block: null, level: null, room: null, device: null, inspect: null,
       }),
     });
   }
   if (room && block) {
     crumbs.push({
       label: block.label,
-      onOpen: () => go({ room: null, device: null, inspect: null }),
+      onOpen: () => go({
+        level: null, room: null, device: null, inspect: null,
+      }),
+    });
+    crumbs.push({
+      label: `Level ${room.level}`,
+      onOpen: () => go({
+        level: String(room.level), room: null, device: null, inspect: null,
+      }),
     });
   }
 
@@ -160,9 +175,16 @@ function boot() {
   const shell = createShell(root, {
     doc: document,
     theme,
-    onTab: (tab) => go({ tab }),
+    // **THE DASHBOARD AREA IS THE WAY HOME.** Activating it returns to the island whatever
+    // was open, on this tab or another; the other areas keep the selection, because the
+    // school open on the dashboard is the school Devices and Analysis scope themselves to.
+    onTab: (tab) => go(tab === DEFAULT_TAB
+      ? {
+        tab, school: null, block: null, level: null, room: null, device: null, inspect: null,
+        panel: null,
+      }
+      : { tab }),
     onMode: (mode) => go({ mode }),
-    onBoard: () => openBoard(),
   });
 
   // THE ONE SUBSCRIPTION THAT DRIVES EVERY REPAINT, in both modes. Live has no timer of its
@@ -228,10 +250,9 @@ function boot() {
       // navigation bar still offering to switch back. Blank is the one thing this screen
       // must never be, because a blank screen and a quiet estate look identical.
       sourceFailure = `That data source did not answer: ${err.message} Nothing on screen `
-        + 'is a reading. The other source is still available from the rail.';
+        + 'is a reading. The other source is still available from the session menu.';
       // NOT BEHIND A CONTROL. The reason the screen has nothing is the one thing a reader
       // must not have to ask for, and a blank screen and a quiet estate look identical.
-      shell.revealSource();
       repaint();
       return;
     }
@@ -246,17 +267,8 @@ function boot() {
         onStatus: (description) => {
           source = description;
           shell.navbar.setMode(description.mode);
-          shell.setChip(
-            sourceChip({
-              mode: description.mode,
-              connected: description.connected,
-              reported: store.stream().reported,
-              host: description.host ?? null,
-              depth: description.history?.depth ?? null,
-            }),
-            description.connected,
-          );
           shell.setSource(description.sourceLine);
+          schedulePaint();
         },
         onDescribe: (registry) => store.describe(registry),
       });
@@ -291,7 +303,6 @@ function boot() {
     selection = next;
     window.history.pushState({}, '', router.stringify(selection) || window.location.pathname);
     if (modeChanged) {
-      updateBoardButton();
       useMode(selection.mode);
       return;
     }
@@ -309,7 +320,7 @@ function boot() {
 
   /** The view constructors, keyed by working area. */
   const VIEWS = {
-    twin: mountTwin,
+    dashboard: mountDashboard,
     operations: mountOperations,
     devices: mountDevices,
     analysis: mountAnalysis,
@@ -332,6 +343,9 @@ function boot() {
         select: (patch) => go(patch),
         onOnboard: (campusId) => openOnboarding(campusId),
         send: (name, args) => send(name, args),
+        // WHETHER THE BOARD CAN DO ANYTHING, decided here where the mode is known. The view
+        // renders what it is handed and never asks which source it is looking at.
+        boardAllowed: () => modeChoice(selection.mode).board,
       });
       repaint();
     } catch (err) {
@@ -379,32 +393,30 @@ function boot() {
     // live feed runs at real time, and a footer reading "60x real time" under it would be a
     // false statement about the delivered system printed on every screen — the precise thing
     // the disclosure discipline exists to prevent, arriving through a shared helper.
+    //
+    // **AND IT LEADS WITH THE DATA SOURCE.** The word — Demo, or Live and its host — is the
+    // part of rule 1 that is on screen without interaction and in every screenshot, now that
+    // the chip has gone. The full sentence is under the control in the session menu.
     const multiplied = source?.canSetSpeed !== false;
+    const word = source
+      ? sourceWord({
+        mode: source.mode,
+        connected: source.connected,
+        reported: store.stream().reported,
+        host: source.host ?? null,
+      })
+      : sourceWord({ mode: selection.mode, connected: false, reported: false, host: null });
     shell.setStamp(
-      `${formatDemoClock(new Date(now), multiplied ? config.speed : 1, config.paused)} · `
-      + `${formatInterval(config.intervalMs)}`,
+      `${word} · ${formatDemoClock(new Date(now), multiplied ? config.speed : 1, config.paused)}`
+      + ` · ${formatInterval(config.intervalMs)}`,
     );
     // **THE SOURCE LINE IS ASKED FOR, NOT REMEMBERED.** An earlier draft cached whatever
     // the transport last announced, and the footer went on saying "waiting for the first
     // report" after twenty reports had arrived — the disclosure describing a state the
     // application had left. A sentence that has quietly become false is worse than no
     // sentence, so it is recomposed on every repaint from the transport's own account.
-    if (sourceFailure) {
-      shell.setChip('That data source did not answer', false);
-      shell.setSource(sourceFailure);
-    } else if (source) {
-      shell.setChip(
-        sourceChip({
-          mode: source.mode,
-          connected: source.connected,
-          reported: store.stream().reported,
-          host: source.host ?? null,
-          depth: source.history?.depth ?? null,
-        }),
-        source.connected,
-      );
-      shell.setSource(source.sourceLine);
-    }
+    shell.setFailure(sourceFailure);
+    if (!sourceFailure && source) shell.setSource(source.sourceLine);
     if (mounted?.render && mountedTab === selection.tab) {
       try {
         mounted.render();
@@ -426,6 +438,11 @@ function boot() {
     const verdict = await transport.command(
       command({ name, args, actor: ACTOR, at: demoNowMs() }),
     );
+    // **A SCHOOL ONBOARDED ON STAGE IS DESCRIBED THE MOMENT IT EXISTS.** The transport hands
+    // the new registry back on the verdict; the store learns of it here, through the same
+    // call the schools installed at boot came through, so its site plan draws in the same
+    // frame as its row rather than after its first report.
+    if (verdict?.registry) store.describe(verdict.registry);
     store.flush();
     return verdict;
   }
@@ -449,60 +466,12 @@ function boot() {
     shell.openDrawer(content, `Onboard ${campusById(campusId).name}`);
   }
 
-  // --- the control board ---------------------------------------------------------
-  //
-  // OFFERED ONLY WHERE IT CAN DO ANYTHING, AND ITS ABSENCE IS STATED RATHER THAN SILENT.
-  // The board injects deviations into a generator that Live does not run; a board that
-  // silently vanished would contradict the claim that the two modes are one system more
-  // loudly than a stated absence ever could.
-  const boardButton = shell.navbar.boardButton;
-
-  /** Opens the board over the view, or closes it if it is already there. */
-  function openBoard() {
-    if (!modeChoice(selection.mode).board) return;
-    if (shell.drawerOpen()) {
-      shell.closeDrawer();
-      return;
-    }
-    shell.openDrawer(
-      mountControlBoard({
-        doc: document,
-        store,
-        send,
-        // THE BOARD FIRES AT WHAT THE PRESENTER ALREADY HAS ON SCREEN. A scenario fired at a
-        // room nobody is looking at produces a change nobody sees.
-        selection: () => selection,
-        onClose: () => shell.closeDrawer(),
-      }),
-      'Control board',
-    );
-  }
-
-  const updateBoardButton = () => {
-    const allowed = modeChoice(selection.mode).board;
-    boardButton.disabled = !allowed;
-    boardButton.title = allowed
-      ? 'Fire any scenario the platform supports'
-      : 'The control board drives the in-browser generator. In this data source the '
-        + 'readings come from the API, so there is nothing here to drive.';
-    // **A DRAWER FULL OF REFUSING BUTTONS OVER A LIVE DASHBOARD IS THE WORST OF BOTH
-    // READINGS.** It occupies the screen the buyer came to see and every control on it is
-    // disabled. Closing it when the source changes is what a presenter would do by hand a
-    // half-second later.
-    //
-    // The board is not hidden: the control that opens it stays present, stays labelled and
-    // carries the reason, so the distinction that a missing control reads as a different
-    // product is still protected.
-    if (!allowed && shell.drawerOpen()) shell.closeDrawer();
-  };
-
   // --- go ------------------------------------------------------------------------
   shell.navbar.setMode(selection.mode);
   shell.navbar.setTheme(theme.current());
   theme.onChange((next) => shell.navbar.setTheme(next));
   mount();
-  updateBoardButton();
-  useMode(selection.mode).then(updateBoardButton);
+  useMode(selection.mode);
 
   window.addEventListener('beforeunload', () => {
     if (ticker !== null) window.clearInterval(ticker);

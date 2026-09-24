@@ -111,7 +111,7 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
     verdictBox.appendChild(refusal(
       doc,
       'This school is already onboarded',
-      'It is on the estate with its own twin. Nothing to do.',
+      'It is on the island with its own site plan. Nothing to do.',
     ));
     return root;
   }
@@ -163,7 +163,7 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
   if (problems.length > 0) {
     // VALIDATED BEFORE ANYTHING IS CREATED. A package that cuts wrong is a floor plan with
     // a classroom in the car park, and the right moment to find that out is before the
-    // school exists rather than while a presenter is flying its twin.
+    // school exists rather than while a presenter is drilling into its plan.
     const list = doc.createElement('ul');
     list.className = 'onboard__problems';
     for (const p of problems.slice(0, 8)) {
@@ -201,7 +201,7 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
     const openIt = doc.createElement('button');
     openIt.type = 'button';
     openIt.className = 'onboard__confirm';
-    openIt.textContent = 'Open its twin';
+    openIt.textContent = 'Open on the dashboard';
     openIt.addEventListener('click', onDone);
     actions.appendChild(openIt);
   });

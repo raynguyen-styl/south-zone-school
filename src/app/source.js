@@ -1,10 +1,10 @@
 /**
  * source.js — the one place the data-source sentence is composed.
  *
- * **EVERY SCREEN PRINTS THIS AND NO SCREEN WRITES IT.** Four tabs, a control board, a room
- * panel and an exported report all state where their numbers came from, and they all call
- * `sourceSentence`. That is the mechanical half of working-agreement rule 1: a disclosure
- * written in seven places is a disclosure that will be right in six of them.
+ * **EVERY SCREEN PRINTS THIS AND NO SCREEN WRITES IT.** The session menu, the exported
+ * report and the transports' own descriptions all state where the numbers came from, and
+ * they all call `sourceSentence`. That is the mechanical half of working-agreement rule 1: a
+ * disclosure written in seven places is a disclosure that will be right in six of them.
  *
  * **IN LIVE, THE SENTENCE IS THE SERVER'S ACCOUNT OF ITSELF.** The browser does not decide
  * what the API is doing; it asks, and prints the answer. A client that composed the live
@@ -15,9 +15,9 @@
  */
 
 import {
-  AWAITING_FIRST_REPORT, ENGINE_SENTENCE, hostSentence, IN_MEMORY_HISTORY,
-  NO_SENSOR_INSTALLED, PRODUCER_SENTENCE, sourceStatement, storedHistorySentence,
-  STREAM_STOPPED,
+  AWAITING_FIRST_REPORT, AWAITING_WORD, ENGINE_SENTENCE, hostSentence, IN_MEMORY_HISTORY,
+  NO_SENSOR_INSTALLED, PRODUCER_SENTENCE, SOURCE_WORD, storedHistorySentence,
+  STREAM_STOPPED, STREAM_STOPPED_WORD,
 } from '../data/sources.js';
 
 /**
@@ -54,29 +54,24 @@ export function sourceSentence(state) {
 }
 
 /**
- * The compact disclosure, for the one chip that is on screen at every moment.
+ * The one word on every screen, for the clock line.
  *
- * **THIS IS THE DISCLOSURE NOW, NOT A SUMMARY OF IT.** An earlier version printed the mode's
- * name and where it was connected — `Demo · in this browser` — beside a footer carrying the
- * full sentence. That was the same fact stated twice, in two registers, in the two regions
- * that never leave the screen, and between them they crowded out everything they were
- * qualifying.
+ * **THIS IS THE PART OF RULE 1 THAT IS IN THE SCREENSHOT.** The chip and the paragraph came
+ * off the frame; what is left without interaction is the name of the data source — and in
+ * live the host it is served by — in the line that already carries the clock. A stream that
+ * has stopped, or has not yet reported, says so in the same line, because a frozen screen
+ * and a quiet estate look identical and the difference is the only thing that matters.
  *
- * So the chip states the fact and the footer holds the elaboration, closed until it is
- * asked for. It names the producer, it names the host in live, and it carries the phrase
- * `no sensor is installed` verbatim — because the chip is now the part of the disclosure a
- * reader actually reads, and `qa/disclosure.mjs` checks for the phrase rather than for the
- * paragraph it used to sit in.
- *
- * The mode's own name is not in it. Which source is selected is stated by the source control
- * in the rail, as a word, where a reader goes to change it; repeating it here would be the
- * second statement all over again.
+ * The full sentence is one interaction away, under the control that changes the source.
  *
  * @param {SourceState} state what the application currently knows
- * @returns {string} the chip's text
+ * @returns {string} the word, or the word with the stream's state after it
  */
-export function sourceChip(state) {
-  return sourceStatement(state);
+export function sourceWord(state) {
+  const word = SOURCE_WORD[state.mode](state.host ?? null);
+  if (!state.connected) return `${word} · ${STREAM_STOPPED_WORD}`;
+  if (!state.reported) return `${word} · ${AWAITING_WORD}`;
+  return word;
 }
 
 /**

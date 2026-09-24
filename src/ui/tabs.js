@@ -28,12 +28,14 @@
  * @property {string} question the question this area answers, shown as its subtitle
  * @property {string} hint     the audience and purpose, for the accessible name
  * @property {string} [counts] which store count this tab badges, if any
+ * @property {string} [badge]  what kind of count that is — `alarm`, `work` or `stale` — so
+ *                             work waiting does not wear the alarm's colour
  */
 
 /**
  * The four areas, in the order the demonstration walks them.
  *
- * **ORDER IS THE PITCH ORDER.** The twin first, because it says WHERE the contract is
+ * **ORDER IS THE PITCH ORDER.** The dashboard first, because it says WHERE the contract is
  * before anything says what is wrong with it. Operations second, because that is the
  * answer. Devices third, because that is the question a technical evaluator asks once they
  * believe the first two. Analysis last, because money is the argument you make after the
@@ -43,13 +45,14 @@
  */
 export const TABS = Object.freeze([
   Object.freeze({
-    id: 'twin',
-    label: 'Estate twin',
+    id: 'dashboard',
+    label: 'Dashboard',
     glyph: '◎',
     question: 'Where is it, and what is wrong there?',
-    hint: 'Every school on the island, each school in three dimensions, each room and its '
-      + 'devices — three altitudes of one model',
+    hint: 'Every school on the island, each school as a site plan, each block floor by floor, '
+      + 'each room and its devices — four altitudes of one model',
     counts: 'alarmsActive',
+    badge: 'alarm',
   }),
   Object.freeze({
     id: 'operations',
@@ -59,6 +62,7 @@ export const TABS = Object.freeze([
     hint: 'Every school ranked by what needs attention, the caretakers who do the work, '
       + 'and the maintenance calendar',
     counts: 'workOpen',
+    badge: 'work',
   }),
   Object.freeze({
     id: 'devices',
@@ -68,6 +72,7 @@ export const TABS = Object.freeze([
     hint: 'The device registry, the sensor types, the thresholds and their published basis, '
       + 'and the platform’s own health',
     counts: 'alarmsStale',
+    badge: 'stale',
   }),
   Object.freeze({
     id: 'analysis',

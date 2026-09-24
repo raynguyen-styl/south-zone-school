@@ -40,10 +40,4 @@ const proxy = {
 export default {
   server: { proxy },
   preview: { proxy },
-  build: {
-    // three.js is most of the bundle and it is a single vendored library rather than
-    // something that benefits from splitting. The warning is noise here, so the ceiling is
-    // raised deliberately rather than the warning being suppressed.
-    chunkSizeWarningLimit: 1200,
-  },
 };

@@ -39,65 +39,6 @@
   overflow: auto;
 }
 
-/*
- * THE STRIP: THREE STATEMENTS ABOUT THE SCREEN, AND THE CLOCK.
- *
- * The disclosure chip, what we borrowed, and whatever the current view wants to say about
- * itself. None of the three is part of the screen — all three are things the screen says
- * about itself — so they share a strip instead of being spread across three corners.
- *
- * The design proposal put this on the floor of the SCENE. The scene only exists on the twin
- * and the disclosure has to be on every tab without interaction, so it is the shell's own
- * footer: the same reading position, and it does not vanish when the reader opens Operations.
- */
-/*
- * **THE STRIP SITS ON THE FLOOR OF THE CONTENT, OVER IT.**
- *
- * It was a bar bolted under the view, which spent a whole row of the screen on three things
- * that are statements ABOUT the screen rather than parts of it. Floating over the content
- * gives the row back and puts the disclosure where a reader's eye leaves the page — still
- * visible without interaction, still in every screenshot, which is all rule 1 asks.
- */
-.shell__source {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
-  z-index: var(--z-drawer);
-  padding: var(--space-2) var(--space-4);
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  pointer-events: none;
-}
-
-/* The bar itself catches nothing; the controls on it do. */
-.shell__source > * { pointer-events: auto; }
-
-/*
- * The full composed sentence, opened from the chip above it. Rule 1 is discharged by the
- * chip, which states the producer and the host without interaction; this is what the chip
- * leaves out.
- */
-.shell__sourceText {
-  color: var(--text-secondary);
-  font-size: var(--text-2xs);
-  line-height: var(--leading-snug);
-  max-width: 150ch;
-}
-
-/* The elaboration sits after the controls and pushes the clock to the end. */
-.shell__sourceText { flex: 1 1 100%; order: 3; }
-
-
-.shell__stamp {
-  margin-inline-start: auto;
-  color: var(--text-tertiary);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* ------------------------------------------------------------------ drawer */
 
 .shell__drawer {
@@ -157,135 +98,6 @@
   align-content: start;
 }
 
-/* ------------------------------------------------------------------- twin */
-
-/*
- * THREE REGIONS: THE PATH, THE SCENE AND THE PANEL.
- *
- * The panel is not an optional companion to the scene — it is the same list, and on a
- * machine that will not draw WebGL it is the whole view. So it holds its width rather than
- * collapsing, and the scene takes what is left.
- */
-/*
- * THE SCENE TAKES THE WHOLE AREA AND THE PANEL SITS BESIDE IT, until the panel is collapsed
- * and the scene takes everything. The path row is gone: the band above says where you are.
- *
- * The panel is WIDE because it now holds a detail card rather than only one-line rows. A
- * published basis, a delivery figure and a trend are sentences, and a sentence in a 26rem
- * column either wraps into a ribbon or runs off the edge.
- */
-/*
- * **THE SCENE IS FULL-BLEED AND THE PANEL FLOATS OVER IT.**
- *
- * They were two columns of equal weight, and the three-dimensional view that is this
- * product's strongest single image got about half the screen. Now the scene has the whole
- * area and the panel is a glass column on top of it, which the chevron clears away entirely
- * — the estate under forty-eight crests with nothing over it is the shot a presenter wants
- * when they stop talking about one school and start talking about the contract.
- */
-.twin {
-  display: grid;
-  grid-template-rows: 1fr;
-  height: 100%;
-  min-height: 0;
-  position: relative;
-}
-
-.twin__panel {
-  position: absolute;
-  inset-block: var(--space-3);
-  inset-inline-end: var(--space-3);
-  z-index: var(--z-drawer);
-  inline-size: min(30rem, 42vw);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg);
-  background: var(--glass-bg);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-drawer);
-}
-
-/* Collapsed, it is a tab on the edge and the scene has everything. */
-.twin[data-panel="collapsed"] .twin__panel {
-  inline-size: 2.25rem;
-  inset-block: var(--space-3) auto;
-  block-size: 2.25rem;
-  padding: 0;
-  overflow: hidden;
-}
-.twin[data-panel="collapsed"] .twin__panel > :not(.twin__collapse) { display: none; }
-
-/* The stage is the positioning context for the reset control in its corner. */
-.twin__stage {
-  position: relative;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--map-sea);
-}
-
-/* The credit sits on the scene, under the panel, not in a bar of its own. */
-.twin__credit {
-  position: absolute;
-  inset-block-end: var(--space-2);
-  inset-inline-start: var(--space-4);
-  inset-inline-end: 32rem;
-  z-index: var(--z-raised);
-  pointer-events: none;
-}
-
-.twin__panel {
-  overflow-y: auto;
-  /* NEVER SIDEWAYS. A panel that scrolls horizontally has hidden something, and what it
-     hides here is the half of a sentence that says where a limit came from. */
-  overflow-x: hidden;
-  padding: var(--space-3);
-  min-height: 0;
-  min-width: 0;
-}
-
-.twin__credit {
-  grid-column: 1 / -1;
-  padding: var(--space-1) var(--space-4);
-  color: var(--text-tertiary);
-  font-size: var(--text-2xs);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.stage__canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/*
- * **THE LABEL LAYER SITS UNDER THE PANEL, NOT THROUGH IT.**
- *
- * Once the panel started floating over the scene, forty-eight crests and their inspect
- * controls painted straight over the glass — the panel blurs what is BEHIND it, and these
- * were in front. An explicit zero keeps the labels inside the scene's own stack, where the
- * panel's `--z-raised` clears them.
- */
-.stage__labels {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-/*
- * THE LABEL LAYER PASSES POINTER EVENTS THROUGH; ITS BUTTONS DO NOT.
- *
- * Without this, the whole label plane sits over the canvas and swallows every drag, so the
- * camera cannot be orbited at all. With it, a crest is still a real button.
- */
-.stage__labels > * {
-  pointer-events: none;
-}
-
-.stage__labels button {
-  pointer-events: auto;
-}
-
 /* -------------------------------------------------------- panelled areas */
 
 .ops,
@@ -297,33 +109,31 @@
   min-height: 0;
 }
 
+/* The panel tabs sit on the chassis, directly under the band, as its second line. */
 .ops__panels {
   display: flex;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-4) 0;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-card);
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--chrome-line);
+  background: var(--chrome);
   overflow-x: auto;
 }
 
 .ops__body,
 .analysis__body {
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: var(--space-5);
   display: grid;
+  /* ONE COLUMN, AS WIDE AS THE VIEW AND NO WIDER. An implicit column sizes to its widest
+     child's minimum content, and a chart's data table was pushing the whole tab sideways. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   align-content: start;
   min-height: 0;
 }
 
-.analysis__controls {
-  display: flex;
-  gap: var(--space-4);
-  align-items: end;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-card);
-}
+/* Analysis has no panel row: the tariff moved into the figure it changes. */
+.analysis { grid-template-rows: minmax(0, 1fr); }
 
 /* ------------------------------------------------------------------- board */
 
@@ -340,22 +150,189 @@
   gap: var(--space-2);
 }
 
+/* ------------------------------------------------------------- the clock line */
+
+/*
+ * THE CLOCK LINE: THE DATA SOURCE, THE INSTANT, AND HOW THE CLOCK IS RUNNING.
+ *
+ * One line at the foot of the content on every tab. It leads with the word for the data
+ * source — Demo, or Live and its host — because the chip and the paragraph came off the
+ * frame and this line is what remains of rule 1 without interaction; it is already in every
+ * screenshot. A data source that did not answer is printed here too, in the frame, never
+ * behind the menu with the rest of the sentence.
+ */
+.shell__clock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-1) var(--space-5);
+  background: var(--chrome);
+  border-block-start: 1px solid var(--chrome-line);
+  min-height: var(--status-h);
+}
+
+.shell__stamp {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shell__failure {
+  margin: 0;
+  margin-inline-end: auto;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-alarm);
+  background: var(--status-alarm-bg);
+  color: var(--status-alarm);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+/*
+ * **ON THE DASHBOARD THE LINE SITS ON THE FLOOR OF THE STAGE.** The plan is full-bleed and
+ * there is nothing underneath to overprint but the drawing, so the row it would cost is given
+ * back. It stops where the fixed panel begins.
+ */
+.shell__main:has(.dashboard) .shell__clock {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inset-inline-end: calc(var(--dashboard-panel-w) + var(--space-3) * 2);
+  justify-content: flex-start;
+  padding: var(--space-3);
+  background: none;
+  border: 0;
+  pointer-events: none;
+  z-index: var(--z-raised);
+}
+.shell__main:has(.dashboard) .shell__clock > * { pointer-events: auto; }
+
+/* --------------------------------------------------------------- dashboard */
+
+/*
+ * THE STAGE TAKES THE WHOLE AREA AND THE PANEL IS FIXED OVER ITS RIGHT EDGE.
+ *
+ * The plan is drawn into the space to the LEFT of the panel — the caption, the floor picker
+ * and the drawing all stop where the panel begins — so a drawing is centred in the part of
+ * the stage a reader can actually see rather than under the glass.
+ */
+.dashboard {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+}
+
+.dashboard__stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--map-sea);
+}
+
+.dashboard__credit,
+.floorPicker,
+.dashboard__plan {
+  padding-inline-end: calc(var(--dashboard-panel-w) + var(--space-3) * 2);
+}
+
+/* The provenance of what is drawn inside a real outline. First on the stage; empty on the island. */
+.dashboard__credit {
+  margin: 0;
+  padding-block: var(--space-3) 0;
+  padding-inline-start: var(--space-3);
+  color: var(--text-tertiary);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+}
+.dashboard__credit:empty { display: none; }
+
+.dashboard__plan {
+  position: relative;
+  min-height: 0;
+  padding-block-start: var(--space-3);
+  padding-inline-start: var(--space-3);
+  /* Room for the clock line on the floor. The inline-end padding is the panel's, above. */
+  padding-block-end: calc(var(--space-3) + var(--status-h));
+}
+
+.dashboard__plan > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dashboard__panel {
+  position: absolute;
+  inset-block: var(--space-3);
+  inset-inline-end: var(--space-3);
+  inline-size: var(--dashboard-panel-w);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  z-index: var(--z-drawer);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-drawer);
+  overflow: hidden;
+}
+
+.dashboard__panelBody {
+  overflow-y: auto;
+  /* NEVER SIDEWAYS. A panel that scrolls horizontally has hidden something. */
+  overflow-x: hidden;
+  padding: var(--space-3);
+  min-height: 0;
+  min-width: 0;
+}
+
 /* ---------------------------------------------------------------- narrow */
 
 /*
  * A PROJECTOR IS OFTEN 1280 WIDE AND SOMETIMES LESS.
  *
- * Below this the twin's panel goes under the scene rather than beside it, because a 20rem
- * panel beside a 3D scene on a 1024-wide screen leaves neither of them usable.
+ * Below this the panel goes under the plan rather than beside it, because a 30rem panel
+ * beside a drawing on a 1024-wide screen leaves neither of them usable.
  */
 @media (max-width: 1100px) {
-  .twin {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(18rem, 45vh) 1fr auto;
+  .dashboard {
+    display: grid;
+    grid-template-rows: minmax(18rem, 45vh) minmax(0, 1fr);
   }
 
-  .twin__panel {
-    border-inline-start: none;
-    border-top: 1px solid var(--border-subtle);
+  .dashboard__stage {
+    position: relative;
+    inset: auto;
+    min-height: 0;
+  }
+
+  .dashboard__credit,
+  .floorPicker,
+  .dashboard__plan {
+    padding-inline-end: var(--space-3);
+  }
+
+  .dashboard__panel {
+    position: relative;
+    inset: auto;
+    inline-size: auto;
+    border: 0;
+    border-block-start: 1px solid var(--border-subtle);
+    border-radius: 0;
+    background: var(--surface-page);
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .shell__main:has(.dashboard) .shell__clock {
+    inset-inline-end: 0;
   }
 }

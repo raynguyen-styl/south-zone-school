@@ -98,7 +98,7 @@ export const CLUSTERS = Object.freeze([
  *
  * Ordered by cluster for readability only. NOTHING MAY DEPEND ON THIS ORDER — identifiers
  * are assigned by name, never by position, so that reordering this array or inserting a
- * campus in the middle cannot silently repoint a topic, a twin or a work order at a
+ * campus in the middle cannot silently repoint a topic, a plan or a work order at a
  * different school.
  *
  * @type {ReadonlyArray<Readonly<Campus>>}
@@ -204,7 +204,7 @@ export const ONBOARDING_CAMPUS_ID = 'gan-eng-seng-primary';
  *
  * **A FACT ABOUT A CAMPUS, SO IT LIVES HERE.** The site plan itself knows a shape and not
  * a school; this is the one line that says which school has that shape. Every other
- * campus gets the generated layout, and the estate map offers a campus twin only where an
+ * campus gets the generated layout, and the estate map offers a site plan only where an
  * authored plan exists — so adding a second authored campus is a second line here plus a
  * second entry in `sitePlans.js`, and nothing in `ui/` changes.
  *

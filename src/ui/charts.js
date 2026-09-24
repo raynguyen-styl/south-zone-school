@@ -18,7 +18,7 @@
  * @module ui/charts
  */
 
-import { readPalette } from '../scene/palette.js';
+import { readPalette } from './palette.js';
 
 /** How much room the axes take, in device-independent pixels. */
 const PAD = Object.freeze({ left: 52, right: 12, top: 14, bottom: 34 });

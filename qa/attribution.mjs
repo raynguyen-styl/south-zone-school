@@ -42,9 +42,10 @@ const REQUIRED = [
 
 /** Where the reader might be when they ask. */
 const ALTITUDES = [
-  ['the estate', '/'],
+  ['the island', '/'],
   ['a school', '/?school=gan-eng-seng-school'],
-  ['a section', '/?school=gan-eng-seng-school&block=block-a'],
+  ['a block', '/?school=gan-eng-seng-school&block=block-a'],
+  ['a room', '/?school=gan-eng-seng-school&block=block-a&room=a1-01-corridor'],
 ];
 
 const failures = [];
@@ -56,24 +57,32 @@ for (const [where, url] of ALTITUDES) {
   await page.goto(`${BASE}${url}`, { waitUntil: 'load' });
   await page.waitForTimeout(2500);
 
-  const control = await page.$('.shell__creditsButton');
+  // THE ATTRIBUTION IS A ROW IN THE SESSION MENU. It came off the frame as a standing
+  // control at Ray's direction; the licence obligation moved rather than going away, and
+  // this gate is what proves it is still one interaction from every altitude.
+  const control = await page.$('.menu__credits > summary');
   if (!control) {
-    failures.push(`${where}: there is no attribution control on screen at all`);
+    failures.push(`${where}: there is no attribution row in the session menu at all`);
     continue;
   }
 
-  // CLOSED UNTIL IT IS ASKED FOR, AND IT HAS TO ACTUALLY OPEN. A control that is present
-  // and inert discharges nothing.
+  // CLOSED UNTIL IT IS ASKED FOR, AND IT HAS TO ACTUALLY OPEN. A row that is present and
+  // inert discharges nothing. The menu is opened by state, because `<details>` toggles.
+  await page.evaluate(() => {
+    const menu = document.querySelector('.menu');
+    if (menu) menu.open = true;
+  });
+  await page.waitForTimeout(150);
   await control.click();
   await page.waitForTimeout(300);
 
   const text = await page.evaluate(() => {
-    const panel = document.querySelector('.sourcesPanel');
-    return panel && !panel.hidden ? panel.innerText : '';
+    const body = document.querySelector('.menu__credits[open] .menu__creditsBody');
+    return body ? body.innerText : '';
   });
 
   if (!text) {
-    failures.push(`${where}: the attribution control is on screen but opens nothing`);
+    failures.push(`${where}: the attribution row is in the menu but opens nothing`);
     continue;
   }
 
@@ -84,17 +93,20 @@ for (const [where, url] of ALTITUDES) {
   }
 }
 
-// **AND THE GENERATED INTERIOR IS STILL LABELLED WITHOUT INTERACTION.** That one is not an
-// attribution: it is the statement that the rooms inside a real outline were made up, which
-// is rule 1 at the altitude where the made-up thing is drawn. It must not need a click.
-await page.goto(`${BASE}/?school=gan-eng-seng-school`, { waitUntil: 'load' });
-await page.waitForTimeout(2500);
-const inline = await page.evaluate(() => document.body.innerText);
-if (!/representative arrangement/i.test(inline)) {
-  failures.push(
-    'a school: the generated interior is not labelled as a representative arrangement '
-    + 'without interaction',
-  );
+// **AND THE GENERATED INTERIOR IS STILL LABELLED WITHOUT INTERACTION**, at every altitude
+// that draws one. That one is not an attribution: it is the statement that the rooms inside
+// a real outline were made up, which is rule 1 at the altitude where the made-up thing is
+// drawn. It must not need a click.
+for (const [where, url] of ALTITUDES.slice(1)) {
+  await page.goto(`${BASE}${url}`, { waitUntil: 'load' });
+  await page.waitForTimeout(2500);
+  const inline = await page.evaluate(() => document.body.innerText);
+  if (!/representative arrangement/i.test(inline)) {
+    failures.push(
+      `${where}: the generated interior is not labelled as a representative arrangement `
+      + 'without interaction',
+    );
+  }
 }
 
 await browser.close();
@@ -110,6 +122,6 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `attribution OK — ${REQUIRED.length} sources named at ${ALTITUDES.length} altitudes, and `
-  + 'the generated interior still says so without interaction.',
+  `attribution OK — ${REQUIRED.length} sources named at ${ALTITUDES.length} altitudes from the `
+  + 'session menu, and the generated interior still says so without interaction.',
 );

@@ -2,17 +2,17 @@
  * smoke.mjs — walk the built product the way a presenter will.
  *
  * **A GREEN BUILD IS NOT A WORKING SYSTEM.** Every other gate in this directory reasons
- * about the code; this one opens it in a browser, clicks through all four tabs at every
- * altitude, flips both themes and both data sources, fires a scenario from the control
- * board and watches an alarm arrive. Most of the defects found during this rebuild were
- * found here rather than by a test: a label layer that was never given a size, a camera
- * that reset every ten seconds, a live client that was deaf to every frame the API sent.
+ * about the code; this one opens it in a browser, clicks through all four tabs and all four
+ * altitudes of the dashboard, picks a floor, inspects a room, opens a room plan, flips both
+ * themes and both data sources, fires a scenario from the control board in the panel and
+ * onboards the staged school from the catalogue. Most of the defects found during this
+ * rebuild were found here rather than by a test.
  *
  * **IT ASSERTS SENTENCES, NOT PIXELS.** A screenshot comparison fails on a font hint and
- * passes on a missing disclosure. What is checked here is what a reader would read: that
- * the source sentence is present on every tab, that severity appears as a word and not only
- * as a colour, that a silent device shows no number, that nothing prints a zero where it
- * means nothing.
+ * passes on a missing disclosure. What is checked here is what a reader would read: that the
+ * data source is a word on every tab with nothing opened, that severity appears as a word and
+ * not only as a colour, that a silent device shows no number, that nothing prints a zero
+ * where it means nothing.
  *
  * Run: `npm run smoke` against the dev preview, or
  * `SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke` against the compose deployment.
@@ -22,11 +22,12 @@ import process from 'node:process';
 import { chromium } from '@playwright/test';
 
 const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:4173';
-/** How long to let a report or a camera settle before reading the screen. */
+/** How long to let a report settle before reading the screen. */
 const SETTLE_MS = Number(process.env.SZS_SMOKE_SETTLE_MS ?? 2_500);
 
 const failures = [];
 const notes = [];
+let checks = 0;
 
 /**
  * Records a failure.
@@ -46,6 +47,7 @@ function fail(where, what) {
  * @returns {void}
  */
 function check(ok, where, what) {
+  checks += 1;
   if (!ok) fail(where, what);
 }
 
@@ -71,42 +73,45 @@ async function open(query) {
 
 /**
  * Opens or closes the session menu, by state rather than by toggling.
- *
- * `<details>` toggles, so a walk that clicks the summary blindly opens it on one pass and
- * closes it on the next. Setting `open` is what makes the walk say what it means.
- *
- * @param {boolean} open whether it should be open
+ * @param {boolean} want whether it should be open
  * @returns {Promise<void>} once it is
  */
-async function sessionMenu(open) {
-  await page.evaluate((want) => {
+async function sessionMenu(want) {
+  await page.evaluate((open) => {
     const menu = document.querySelector('.menu');
-    if (menu) menu.open = want;
-  }, open);
+    if (menu) menu.open = open;
+  }, want);
   await page.waitForTimeout(250);
 }
 
-/**
- * The text of the whole document, for the checks that are about what a reader reads.
- * @returns {Promise<string>} the text
- */
+/** The text of the whole document, for the checks that are about what a reader reads. */
 const text = () => page.evaluate(() => document.body.innerText);
+/** The clock line, which carries the data-source word. */
+const stamp = () => page.evaluate(() => document.querySelector('.shell__stamp')?.textContent ?? '');
+/** The current address. */
+const address = () => page.evaluate(() => window.location.search);
 
 // --------------------------------------------------------------- the four tabs
 
-const TABS = ['twin', 'operations', 'devices', 'analysis'];
+const TABS = ['dashboard', 'operations', 'devices', 'analysis'];
 
 for (const tab of TABS) {
   await open(`?tab=${tab}`);
-  const body = await text();
 
-  // **THE DISCLOSURE IS ON EVERY TAB, WITHOUT INTERACTION.** A disclosure a reader has to
-  // go looking for is a disclosure that will not be in the screenshot.
+  // **THE DATA SOURCE IS A WORD ON EVERY TAB, WITHOUT INTERACTION.** The chip and the
+  // paragraph came off the frame; the word in the clock line is what remains of rule 1 in
+  // every screenshot, and it has to be there with nothing opened.
+  const line = await stamp();
   check(
-    body.includes('no sensor is installed') || body.includes('Readings are read from the API'),
+    /^Demo\b/.test(line),
     `tab ${tab}`,
-    'the data-source sentence is not on this tab. Every screen states where its numbers '
-    + 'came from, without a panel to open.',
+    `the clock line does not lead with the data source; it reads "${line}".`,
+  );
+
+  check(
+    (await page.locator('.shell__chip, .shell__creditsButton, .shell__sourceText').count()) === 0,
+    `tab ${tab}`,
+    'the disclosure chip, the credits button or the source paragraph is still in the frame.',
   );
 
   check(
@@ -115,9 +120,7 @@ for (const tab of TABS) {
     'the workspace does not offer exactly four working areas.',
   );
 
-  // ONE MODE CONTROL, EVERYWHERE. A reader who finds two has to ask which one won. It is
-  // inside the session menu now, and counted whether the menu is open or shut: what the
-  // requirement forbids is a second control existing, not a second one being visible.
+  // ONE MODE CONTROL, EVERYWHERE, inside the session menu.
   check(
     (await page.locator('.switch[aria-label="Data source"]').count()) === 1,
     `tab ${tab}`,
@@ -129,211 +132,272 @@ for (const tab of TABS) {
     `tab ${tab}`,
     'the navigation does not mark exactly one area active.',
   );
+
+  // The session menu offers no control board: it is on the dashboard's panel now.
+  check(
+    (await page.locator('.menu .boardButton').count()) === 0,
+    `tab ${tab}`,
+    'the session menu still offers the control board.',
+  );
 }
 
-// -------------------------------------------------------- the three altitudes
+// The first area is the Dashboard, and no screen calls it a twin.
+{
+  const label = await page.evaluate(() => document.querySelector('.sidebar__button[data-tab="dashboard"] .sidebar__label')?.textContent ?? '');
+  check(label === 'Dashboard', 'the rail', `the first area is labelled "${label}", not Dashboard.`);
+  check(
+    (await page.locator('.sidebar__button[data-tab="twin"]').count()) === 0,
+    'the rail',
+    'an area is still addressed as the twin.',
+  );
+}
+
+// ------------------------------------------------------------ the session menu
 
 await open('');
-check(
-  (await page.locator('.pin').count()) >= 40,
-  'the estate',
-  'fewer than forty school markers are on the island. Every school under contract is '
-  + 'supposed to be there, instrumented or not.',
-);
-check(
-  (await page.locator('.pin[data-onboarded="true"]').count()) === 2,
-  'the estate',
-  'the number of onboarded schools on the map is not two.',
-);
-check(
-  (await page.locator('.pin[data-onboarded="false"]').count()) >= 40,
-  'the estate',
-  'the catalogue is missing from the map, so the demonstration cannot make the argument '
-  + 'that the other schools are one package away.',
-);
-
 {
-  const body = await text();
+  await sessionMenu(true);
+  const note = await page.evaluate(() => document.querySelector('.menu__note')?.textContent ?? '');
   check(
-    /NORMAL|WARNING|CRITICAL|Not reporting|No report yet/.test(body),
-    'the estate',
-    'no severity word appears in the document. Colour is never the only signal.',
+    note.includes('no sensor is installed'),
+    'the session menu',
+    'the full source sentence is not under the data-source control.',
   );
-  check(
-    body.includes('no sensor is installed'),
-    'the estate',
-    'the compact disclosure is not on screen without interaction, which is the half of '
-    + 'rule 1 that ends up in every screenshot.',
-  );
-}
-
-// **THE ATTRIBUTION IS A CONTROL NOW, AND IT STILL HAS TO DISCHARGE THE LICENCE.** It was a
-// standing line of credits under the map; the line came off the frame with the rest of the
-// standing prose. OpenStreetMap's ODbL and the Singapore Open Data Licence both REQUIRE
-// attribution, so what the walk checks is that a reader can still reach it — not that a
-// caption is still there.
-{
-  await page.locator('.shell__creditsButton').click();
-  await page.waitForTimeout(400);
-  const panel = await page.evaluate(() => {
-    const el = document.querySelector('.sourcesPanel');
-    return el && !el.hidden ? el.innerText : '';
-  });
-  check(
-    panel.includes('URA Master Plan 2019') && panel.includes('MOE SchoolFinder')
-      && panel.includes('OpenStreetMap'),
-    'the estate',
-    'the borrowed geography and the borrowed badges are not attributed anywhere a reader '
-    + 'can reach.',
-  );
-  await page.locator('.shell__creditsButton').click();
+  // THE ATTRIBUTION ROW. OpenStreetMap's ODbL and the Singapore Open Data Licence both
+  // REQUIRE attribution; the standing control came off the frame, the obligation did not.
+  await page.locator('.menu__credits > summary').click();
   await page.waitForTimeout(300);
-}
-
-/**
- * **THE ONE ASSERTION THE SESSION MENU PUT AT RISK.**
- *
- * The data-source control is behind a burger now, so the word `Demo` is not in the document
- * until somebody opens it. What must still be there, without interaction, on every tab, is
- * who produced the numbers — which is the disclosure chip. The requirement was always that a
- * reader can tell where a figure came from without touching anything; the menu is only safe
- * because the chip carries it.
- */
-{
-  const body = await text();
+  const credits = await page.evaluate(() => document.querySelector('.menu__creditsBody')?.innerText ?? '');
   check(
-    /no sensor is installed|Read from the API/.test(body),
-    'the estate',
-    'the active data source is not stated as a word with nothing opened. The control is '
-    + 'behind the session menu, so the disclosure chip is the only thing carrying it.',
+    credits.includes('OpenStreetMap') && credits.includes('URA Master Plan 2019') && credits.includes('MOE SchoolFinder'),
+    'the session menu',
+    'the borrowed geography and the borrowed badges are not attributed anywhere a reader can reach.',
   );
+  await sessionMenu(false);
   check(
     await page.evaluate(() => !document.querySelector('.menu')?.open),
-    'the estate',
+    'the session menu',
     'the session menu is open before anybody asked for it.',
   );
 }
 
+// ------------------------------------------------------------------ the island
+
 {
+  check(
+    (await page.locator('.pin').count()) >= 40,
+    'the island',
+    'fewer than forty school markers are on the island. Every school under contract is '
+    + 'supposed to be there, instrumented or not.',
+  );
+  check(
+    (await page.locator('.pin[data-onboarded="true"]').count()) === 2,
+    'the island',
+    'the number of onboarded schools on the map is not two.',
+  );
+  check(
+    (await page.locator('.pin[data-onboarded="false"]').count()) >= 40,
+    'the island',
+    'the catalogue is missing from the map.',
+  );
   const body = await text();
   check(
+    /NORMAL|WARNING|CRITICAL|NOT REPORTING|NO REPORT YET/.test(body),
+    'the island',
+    'no severity word appears in the document. Colour is never the only signal.',
+  );
+  check(
     /not instrumented/i.test(body),
-    'the estate',
+    'the island',
     'the catalogue does not say that those schools carry no device.',
   );
+  // THE PANEL IS FIXED. No chevron, no collapse.
+  check(
+    (await page.locator('.dashboard__panel').count()) === 1
+      && (await page.locator('.dashboard__collapse, .twin__collapse').count()) === 0,
+    'the island',
+    'the side panel is missing or is still collapsible.',
+  );
+  check(
+    (await page.locator('.twin__reset, .dashboard__reset').count()) === 0,
+    'the island',
+    'a Reset view control is still on screen; a plan has no camera.',
+  );
+  // The breadcrumb is one crumb, marked current.
+  const title = await page.evaluate(() => document.querySelector('.navbar__title[aria-current="page"]')?.textContent ?? '');
+  check(title === 'South Zone', 'the island', `the breadcrumb does not end at the island; it reads "${title}".`);
+  check(
+    (await page.locator('.navbar__crumb').count()) === 0,
+    'the island',
+    'the island has ancestors in its breadcrumb.',
+  );
+  // The staged school leads the catalogue.
+  const firstCatalogue = await page.evaluate(() => document.querySelector('.catalogue__item')?.dataset.staged ?? '');
+  check(firstCatalogue === 'true', 'the island', 'the staged school is not the first catalogue row.');
 }
 
-// Drill: estate -> school -> section -> room, by clicking what is on screen.
-await page.locator('.rankList__button').first().click();
+// ---------------------------------------------------- the four altitudes, by clicking
+
+// Island -> school, by activating a marker on the map. The ring is the painted part of the
+// marker group; a group's bounding-box centre can fall on nothing, and a click on nothing is
+// a click on the island.
+await page.locator('.pin[data-onboarded="true"] .pin__ring').first().click();
 await page.waitForTimeout(SETTLE_MS);
-// THE PATH IS IN THE BAND, not inside the twin. The crumbs are the ANCESTORS, so at a
-// school there is exactly one — the estate — and the title carries the school itself.
 check(
-  (await page.locator('.navbar__crumb').count()) >= 1,
+  (await page.locator('.plan__block').count()) >= 2,
   'the school',
-  'the band does not show how the reader got here.',
+  'activating a school on the island did not draw its site plan with its blocks.',
 );
 check(
-  (await page.evaluate(() => document.querySelector('.navbar__title')?.textContent ?? ''))
-    .length > 0,
+  (await page.locator('.navbar__crumb').count()) === 1,
   'the school',
-  'the band does not say where the reader is.',
-);
-check(
-  (await page.locator('.sectionList__button').count()) >= 2,
-  'the school',
-  'the school shows no sections.',
+  'the breadcrumb does not show the island as the one ancestor of a school.',
 );
 {
   const body = await text();
   check(
     body.includes('OpenStreetMap'),
     'the school',
-    'the footprint is not attributed, so a real building reads as a surveyed floor plan.',
+    'the footprint is not attributed on the surface that draws it.',
   );
   check(
-    /representative arrangement|generated/i.test(body),
+    /representative arrangement/i.test(body),
     'the school',
     'the screen does not say the rooms inside the footprint are generated.',
   );
+  check(
+    (await page.locator('.sectionList__button').count()) >= 2,
+    'the school',
+    'the panel lists no blocks.',
+  );
 }
 
-await page.locator('.sectionList__button').first().click();
+// School -> block, by activating a block on the plan — by its label, because a ring block's
+// bounding-box centre is its courtyard.
+await page.locator('.plan__block .plan__labelBg').first().click();
 await page.waitForTimeout(SETTLE_MS);
 check(
-  (await page.locator('.sectionList__button[data-active="true"]').count()) === 1,
-  'the section',
-  'opening a section did not mark it open.',
+  (await page.locator('.floorPicker__level').count()) >= 2,
+  'the block',
+  'the floor picker offers fewer than two levels.',
 );
-
-// **EVERY ROOM IN THE SECTION, NOT ONLY THE BROKEN ONES.** The list used to be filtered to
-// rooms needing attention, which meant a healthy room had no row at all and the only way to
-// open one was a gesture that had never been wired.
+check(
+  (await page.locator('.plan__room').count()) >= 2,
+  'the block',
+  'the floor plan draws no rooms.',
+);
 check(
   (await page.locator('.roomList__button').count()) >= 2,
-  'the section',
-  'an opened section lists no rooms, so a room that is fine cannot be reached from the '
-  + 'panel at all.',
+  'the block',
+  'the panel does not list the rooms on this level.',
 );
-
-// **LOOKING AND COMMITTING ARE TWO GESTURES.** Inspecting opens detail and leaves the
-// camera; picking the row goes there. A product where only the broken things can be
-// examined cannot be examined before it breaks.
 {
-  const before = await page.evaluate(() => document.querySelectorAll('.twin__crumb').length);
-  await page.locator('.roomList li .inspectButton').first().click();
-  await page.waitForTimeout(SETTLE_MS);
+  // Every level carries its word, and the picker's word is real text.
+  const words = await page.evaluate(() => [...document.querySelectorAll('.floorPicker__word')].map((w) => w.textContent));
   check(
-    (await page.locator('.detail').count()) === 1,
-    'the section',
-    'inspecting a room opened no detail.',
-  );
-  const after = await page.evaluate(() => document.querySelectorAll('.twin__crumb').length);
-  check(
-    before === after,
-    'the section',
-    'inspecting a room changed the altitude. Looking at something and committing to it are '
-    + 'meant to be two gestures.',
+    words.length > 0 && words.every((w) => /Normal|Warning|Critical|Not reporting|No report yet/.test(w)),
+    'the block',
+    `a level in the picker carries no severity word: ${words.join(' | ')}`,
   );
 }
 
-// **A WAY BACK TO THE ESTABLISHING SHOT, AT EVERY ALTITUDE.** The camera stopped following
-// every repaint so a presenter could orbit; that removed the only thing that recentred it.
-check(
-  (await page.locator('.twin__reset').count()) === 1,
-  'the section',
-  'there is no way back to this altitude\u2019s establishing shot.',
-);
+// Pick a level, and the address follows.
+{
+  const second = page.locator('.floorPicker__level[data-level="2"]');
+  if (await second.count() > 0) {
+    await second.click();
+    await page.waitForTimeout(SETTLE_MS);
+    check((await address()).includes('level=2'), 'the block', 'picking a level did not write it to the address.');
+    check(
+      (await page.locator('.floorPicker__level[data-level="2"][aria-selected="true"]').count()) === 1,
+      'the block',
+      'the picked level is not marked as the one drawn.',
+    );
+  } else {
+    notes.push('the first block has one level; the level pick was skipped');
+  }
+}
+
+// **LOOKING AND COMMITTING ARE TWO GESTURES.** Inspecting a room from the plan opens its
+// detail in the panel and leaves the floor plan on screen.
+{
+  await page.locator('.plan__room .plan__inspect').first().click();
+  await page.waitForTimeout(SETTLE_MS);
+  check((await page.locator('.detail').count()) === 1, 'the block', 'inspecting a room opened no detail.');
+  check(
+    (await page.locator('.plan__room').count()) >= 2,
+    'the block',
+    'inspecting a room changed the altitude. Looking at something and committing to it are two gestures.',
+  );
+}
+
+// Block -> room, by activating an instrumented room on the plan.
+{
+  const instrumented = page.locator('.plan__room:not([data-status="NOT_INSTRUMENTED"]):not([data-kind="corridor"])').first();
+  await instrumented.click();
+  await page.waitForTimeout(SETTLE_MS);
+  check(
+    (await page.locator('.plan__wall').count()) === 1,
+    'the room',
+    'activating a room did not draw its plan.',
+  );
+  check(
+    (await page.locator('.devicePin').count()) >= 1,
+    'the room',
+    'the room plan draws no device icon.',
+  );
+  check(
+    (await page.locator('.plan__furn, .plan__furnLine').count()) >= 2,
+    'the room',
+    'the room plan has no furniture, so it is a box rather than a room.',
+  );
+  const words = await page.evaluate(() => [...document.querySelectorAll('.devicePin__word')].map((w) => w.textContent));
+  check(
+    words.length > 0 && words.every((w) => w.length > 0),
+    'the room',
+    'a device icon carries no severity word.',
+  );
+  const crumbs = await page.evaluate(() => [...document.querySelectorAll('.navbar__crumb')].map((c) => c.textContent));
+  check(
+    crumbs.length === 4 && /^Level \d+$/.test(crumbs[3]),
+    'the room',
+    `the breadcrumb to a room is not island › school › block › level; it is ${crumbs.join(' › ')}`,
+  );
+  // A crumb navigates: the level crumb returns to the floor with the room deselected.
+  await page.locator('.navbar__crumb').nth(3).click();
+  await page.waitForTimeout(SETTLE_MS);
+  check((await page.locator('.plan__room').count()) >= 2, 'the room', 'the level crumb did not return to the floor plan.');
+  check(!(await address()).includes('room='), 'the room', 'the level crumb left the room selected.');
+}
+
+// **THE DASHBOARD AREA IS THE WAY HOME.** Activating it returns to the island.
+await page.locator('.sidebar__button[data-tab="dashboard"]').click();
+await page.waitForTimeout(SETTLE_MS);
+check(!(await address()).includes('school='), 'the rail', 'activating the Dashboard area kept the school selected.');
+check((await page.locator('.pin').count()) >= 40, 'the rail', 'activating the Dashboard area did not return to the island.');
 
 // ---------------------------------------------------------------- both themes
 
-// THE THEME IS IN THE SESSION MENU NOW, so the walk opens it — which is also the check
-// that the menu works at all.
 for (const expected of ['light', 'dark']) {
   await sessionMenu(true);
   await page.locator(`.switch button[data-theme="${expected}"]`).click();
   await page.waitForTimeout(600);
   const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
-  check(
-    theme === expected,
-    'the theme control',
-    `pressing the theme control did not reach the ${expected} theme; it reached ${theme}.`,
-  );
-  const body = await text();
-  check(
-    body.includes('no sensor is installed') || body.includes('Readings are read from the API'),
-    `the ${expected} theme`,
-    'the disclosure did not survive the theme change.',
-  );
+  check(theme === expected, 'the theme control', `pressing the theme control did not reach the ${expected} theme; it reached ${theme}.`);
+  check(/^Demo\b/.test(await stamp()), `the ${expected} theme`, 'the data-source word did not survive the theme change.');
+  await sessionMenu(false);
 }
 
 // ------------------------------------------------------------ the control board
 
-await open('');
-await sessionMenu(true);
-await page.locator('.boardButton').click();
-await page.waitForTimeout(800);
-
+// THE BOARD IS A TAB OF THE DASHBOARD'S PANEL, beside the place it fires at, and it can be
+// opened cold from the address.
+await open('?school=gan-eng-seng-school&panel=board');
+check(
+  (await page.locator('.dashboard__panelTab[data-panel="board"][data-active="true"]').count()) === 1,
+  'the control board',
+  'the board’s panel tab is not marked open.',
+);
 const tiles = await page.locator('.tile').count();
 check(
   tiles >= 30,
@@ -341,33 +405,17 @@ check(
   `only ${tiles} scenarios are on the board. The catalogue is derived from twelve sensor `
   + 'types and eight domains and should be substantially larger.',
 );
+check((await page.locator('.plan__block').count()) >= 2, 'the control board', 'the site plan is not drawn beside the board.');
 {
   const body = await text();
-  check(
-    /all 12 sensor types/i.test(body),
-    'the control board',
-    'the coverage meter does not state what the catalogue reaches.',
-  );
-  // CASE-INSENSITIVE, because `innerText` reflects `text-transform` and this label is
-  // uppercased by the stylesheet. The assertion is about the word being on the button, not
-  // about how the stylesheet chose to set it.
-  check(
-    /expects/i.test(body),
-    'the control board',
-    'no tile states the severity it expects before it is pressed.',
-  );
+  check(/all 12 sensor types/i.test(body), 'the control board', 'the coverage meter does not state what the catalogue reaches.');
+  check(/expects/i.test(body), 'the control board', 'no tile states the severity it expects before it is pressed.');
 }
 notes.push(`control board offers ${tiles} scenarios`);
 
 // FIRE ONE AND WATCH IT ARRIVE. The board injects a deviation; the rule engine raises the
 // alarm. If the alarm never appears, the demonstration's central claim is broken.
-const before = await page.locator('.navbar__count[data-kind="alarm"]').count();
-const ammonia = page.locator('.tile', { hasText: 'nh3 ppm critical' }).first();
-if (await ammonia.count() > 0) {
-  // **THE SENSOR TYPE, NOT THE ROOM, AND NOT A HUNT.** A washroom holds six device types and
-  // only one of them measures ammonia; matching on a room name picked a light sensor and the
-  // ammonia tile was correctly disabled for it. The board now offers exactly this — any
-  // device of a chosen type — which is the affordance a presenter uses for the same reason.
+{
   const option = await page.evaluate(() => {
     const select = document.querySelector('.board__picker--any');
     if (!select) return null;
@@ -384,94 +432,58 @@ if (await ammonia.count() > 0) {
       await tile.click();
       await page.waitForTimeout(SETTLE_MS * 3);
       const body = await text();
-      check(
-        /armed/.test(body),
-        'the control board',
-        'firing a tile produced no record of having fired it.',
-      );
-      notes.push('fired an ammonia scenario from the board');
+      check(/armed/.test(body), 'the control board', 'firing a tile produced no record of having fired it.');
+      notes.push('fired an ammonia scenario from the board, in the panel');
     } else {
       notes.push('no washroom air tile was enabled for the chosen device; firing skipped');
     }
   } else {
     notes.push('no washroom air type offered by the board; firing skipped');
   }
+  // The board survives a repaint: its tab is still open and the tiles are still there.
+  check((await page.locator('.tile').count()) >= 30, 'the control board', 'the board did not survive the reports that arrived while it was open.');
 }
-void before;
 
 // ------------------------------------------------------------------ both modes
 
 await open('?mode=live');
 {
   const body = await text();
-  const chip = await page.locator('.shell__chip').textContent();
+  const line = await stamp();
   if (/did not answer|not connected/.test(body)) {
     // NOT A FAILURE. `npm run smoke` against the dev preview has no API behind it, and a
     // live mode that says so is the correct behaviour. What would be a failure is a blank
     // screen, which is what this walk is really checking.
-    notes.push('live mode: no API reachable, and the screen says so');
+    notes.push('live mode: no API reachable, and the screen says so in the frame');
     check(
-      /did not answer|not connected/.test(body),
+      (await page.locator('.shell__failure:not([hidden])').count()) === 1,
       'live mode',
-      'the screen did not explain why it has nothing.',
+      'the reason the screen has nothing is not printed in the frame.',
     );
   } else {
-    // **THE CHIP CARRIES THE DISCLOSURE, NOT THE MODE'S NAME.** Which source is selected is
-    // stated by the control in the rail, where a reader goes to change it; the chip states
-    // who produced the numbers, which is what rule 1 asks for and what ends up in a
-    // screenshot. Asking the chip to do both is how the frame ended up saying one fact
-    // twice.
-    // Connected, but a live feed with nothing on it yet is a real and correct state, and
-    // the chip says which of the three it is. What it must never do is stay silent.
-    check(
-      /Read from the API|Waiting for the first report|stream has stopped/.test(chip),
-      'live mode',
-      `the chip does not state the data source's state; it says "${chip}".`,
-    );
+    check(/^Live\b/.test(line), 'live mode', `the clock line does not lead with the live source; it reads "${line}".`);
     await sessionMenu(true);
     check(
-      (await page.locator('.switch button[data-mode="live"][data-active="true"]')
-        .count()) === 1,
+      (await page.locator('.switch button[data-mode="live"][data-active="true"]').count()) === 1,
       'live mode',
       'the session menu does not mark the active data source.',
     );
-    await sessionMenu(false);
-    // The full sentence is one interaction away, on every surface. Short is not optional.
-    // Read off the region rather than off `innerText`, because whether it is open depends on
-    // how the reader got here — a data source that did not answer opens it by itself.
-    const full = await page.evaluate(() => document.querySelector('.shell__sourceText')?.textContent ?? '');
+    const note = await page.evaluate(() => document.querySelector('.menu__note')?.textContent ?? '');
     check(
-      full.includes('Readings are read from the API') || full.includes('API container'),
+      note.includes('Readings are read from the API') || note.includes('API container'),
       'live mode',
-      'the full source sentence is not composed at all, so there is nothing for the chip '
-      + 'to open.',
-    );
-    const wasHidden = await page.evaluate(
-      () => document.querySelector('.shell__sourceText')?.hidden,
-    );
-    await page.locator('.shell__chip').click();
-    await page.waitForTimeout(400);
-    const nowHidden = await page.evaluate(
-      () => document.querySelector('.shell__sourceText')?.hidden,
-    );
-    check(
-      wasHidden !== nowHidden,
-      'live mode',
-      'the chip does not open or close the full sentence, so the elaboration is not '
-      + 'reachable from it.',
-    );
-    check(
-      !/60×|60x real time/.test(body),
-      'live mode',
-      'the clock line claims a speed multiplier in a mode that runs at real time.',
-    );
-    await sessionMenu(true);
-    check(
-      await page.locator('.boardButton').isDisabled(),
-      'live mode',
-      'the control board is offered in a mode where it can do nothing.',
+      'the full source sentence is not composed for the live source.',
     );
     await sessionMenu(false);
+    check(!/60×|60x real time/.test(body), 'live mode', 'the clock line claims a speed multiplier in a mode that runs at real time.');
+    // THE BOARD IS STILL OFFERED IN LIVE, AND IT IS INERT AND SAYS WHY.
+    await open('?mode=live&school=gan-eng-seng-school&panel=board');
+    check((await page.locator('.board__inert').count()) === 1, 'live mode', 'the board in live does not say why it is inert.');
+    check(
+      (await page.locator('.tile:not([disabled])').count()) === 0,
+      'live mode',
+      'a tile can fire in a mode where the readings come from the API.',
+    );
     notes.push('live mode: connected to an API and stating its source');
   }
 }
@@ -485,33 +497,77 @@ await open('');
     'the clock line does not state the speed multiplier, so a viewer could believe the '
     + 'delivered system reports every ten seconds.',
   );
-  await sessionMenu(true);
-  check(
-    !(await page.locator('.boardButton').isDisabled()),
-    'demonstration mode',
-    'the control board is not available in the mode it exists for.',
-  );
+}
+
+// -------------------------------------------------------- devices and analysis scope
+
+await open('?tab=devices');
+{
+  const options = await page.evaluate(() => [...document.querySelectorAll('.scope__picker option')].map((o) => o.textContent));
+  check(options.length >= 3, 'devices', `the school scope offers ${options.length} options; expected all schools plus each onboarded one.`);
+  const chosen = await page.evaluate(() => {
+    const select = document.querySelector('.scope__picker');
+    const option = select?.options[1];
+    if (!option) return null;
+    select.value = option.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return option.textContent;
+  });
+  await page.waitForTimeout(SETTLE_MS);
+  const body = await text();
+  check(chosen !== null && body.includes(chosen), 'devices', 'scoping to a school did not put that school in the heading.');
+  check((await address()).includes('school='), 'devices', 'the scope is not the selection in the address.');
+  // THE STATE COLUMN IS THE SEVERITY WORD.
+  check((await page.locator('.stateWord').count()) >= 1, 'devices', 'the installed list carries no severity word.');
+}
+
+await open('?tab=devices&panel=health');
+{
+  check((await page.locator('.healthList__contract').count()) === 1, 'health', 'the topic contract is not stated on the health panel.');
+  const body = await text();
+  check(!/styl\/fm\//.test(body), 'health', 'the topic contract is open before it was asked for.');
+}
+
+await open('?tab=analysis');
+{
+  check((await page.locator('.scope__picker').count()) === 1, 'analysis', 'the analysis has no school scope.');
+  const body = await text();
+  check(/were generated, not measured|Nothing has been reported yet/.test(body), 'analysis', 'the window is not qualified as generated.');
 }
 
 // ------------------------------------------------------------------ onboarding
 
 await open('');
+const stagedName = await page.evaluate(() => document.querySelector('.catalogue__item[data-staged="true"] .catalogue__name')?.textContent ?? '');
 await page.locator('.catalogue__item').first().click();
 await page.waitForTimeout(1_000);
 {
   const body = await text();
-  check(
-    /Onboard/.test(body),
-    'onboarding',
-    'activating a school with no package did not open the onboarding sequence. A greyed '
-    + 'crest that does nothing is how a demonstration says the product only works for the '
-    + 'schools in the demonstration.',
-  );
-  check(
-    /Cluster|cluster/.test(body) && /Coordinates/.test(body),
-    'onboarding',
-    'the onboarding sequence did not arrive with the school identity already filled in.',
-  );
+  check(/Onboard/.test(body), 'onboarding', 'activating a school with no package did not open the onboarding sequence.');
+  check(/Cluster|cluster/.test(body) && /Coordinates/.test(body), 'onboarding', 'the onboarding sequence did not arrive with the school identity already filled in.');
+}
+// **AND ONBOARD IT.** Definition of Done criterion 2, on stage: the staged school's plan is
+// drawn from its package with no code that knows its name.
+{
+  const confirm = page.locator('.onboard__confirm').first();
+  if (await confirm.count() > 0 && await confirm.isEnabled()) {
+    await confirm.click();
+    await page.waitForTimeout(SETTLE_MS);
+    const openIt = page.locator('button', { hasText: 'Open on the dashboard' });
+    check(await openIt.count() === 1, 'onboarding', 'onboarding did not offer to open the school on the dashboard.');
+    if (await openIt.count() === 1) {
+      await openIt.click();
+      // The new school's registry arrives with its first report, one interval on, so the
+      // plan is waited for rather than expected in the same frame as the click.
+      const drew = await page.waitForSelector('.plan__block', { timeout: SETTLE_MS * 8 }).then(() => true, () => false);
+      check(drew, 'onboarding', 'the onboarded school’s site plan did not draw within a reporting interval.');
+      const title = await page.evaluate(() => document.querySelector('.navbar__title')?.textContent ?? '');
+      check(title === stagedName, 'onboarding', `the breadcrumb ends at "${title}", not the onboarded school.`);
+      notes.push(`onboarded ${stagedName} from the catalogue and drew its site plan`);
+    }
+  } else {
+    notes.push('the onboarding confirm was not enabled; the package may not be valid in this build');
+  }
 }
 
 // -------------------------------------------------------------- nothing printed a zero
@@ -519,24 +575,12 @@ await page.waitForTimeout(1_000);
 await open('?tab=operations');
 {
   const body = await text();
-  // A ZERO WHERE A WORD BELONGS. "0 open", "0 critical" and their kin are the shape this
-  // product refuses: an empty state says what it means.
   const zeros = body.match(/\b0 (open|critical|warning|overdue|devices|rooms)\b/g);
-  check(
-    zeros === null,
-    'operations',
-    `a zero is printed where an empty state should say what it means: ${zeros?.join(', ')}`,
-  );
+  check(zeros === null, 'operations', `a zero is printed where an empty state should say what it means: ${zeros?.join(', ')}`);
 }
 
 // ---------------------------------------------------------------------- report
 
-/**
- * **THE WALK DELIBERATELY VISITS LIVE WITHOUT AN API**, and a browser logs a failed fetch as
- * a console error. That is the walk exercising the failure path on purpose, not the product
- * misbehaving — the product's own answer to it is the sentence the live branch above checks
- * for. Everything else still has to be silent.
- */
 const realErrors = consoleErrors.filter(
   (e) => !/Failed to load resource|net::ERR_|\/api\//.test(e),
 );
@@ -567,6 +611,7 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `\nsmoke OK — four tabs, three altitudes, both themes, both data sources, the control `
-  + `board and the onboarding sequence, at ${BASE}, with no console error.`,
+  `\nsmoke OK — ${checks} checks: four tabs, four altitudes, a floor picked, a room inspected `
+  + 'and opened, both themes, both data sources, the control board in the panel and the '
+  + `onboarding of the staged school, at ${BASE}, with no console error.`,
 );

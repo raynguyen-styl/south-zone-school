@@ -233,35 +233,10 @@ export function deviceDetail({
 
   // --- the integration detail, for the reader who came for it ------------------------
   //
-  // **THE TOPIC LIVES HERE AND NOWHERE ELSE.** Its ordering rule is genuinely load-bearing —
-  // a topic names its school and building before its sensor type, which is why the portfolio
-  // consumes the estate through one subscription instead of forty-eight integrations — and
-  // an integrator will ask about it. A supervisor deciding whether a toilet block needs a
-  // plumber will not, and a string of that length beside every reading is the transport
-  // rendered as furniture.
-  //
-  // Closed by default, rather than absent, because the check has to be possible without
-  // asking us.
-  const integration = doc.createElement('details');
-  integration.className = 'detail__integration';
-  const summary = doc.createElement('summary');
-  summary.textContent = 'Integration detail';
-  integration.appendChild(summary);
-
-  const topic = doc.createElement('p');
-  topic.className = 'detail__topic';
-  topic.textContent = device.topic;
-  integration.appendChild(topic);
-
-  const shape = doc.createElement('p');
-  shape.className = 'detail__shape';
-  shape.textContent = 'Payload: an envelope carrying the device id, its room, its type, its '
-    + 'values, its missed-report count and the quality of the reading. School and building '
-    + 'come before the sensor type in the topic, which is what lets the whole estate be '
-    + 'consumed through one subscription.';
-  integration.appendChild(shape);
-
-  card.appendChild(integration);
+  // **NO TOPIC HERE.** The contract is stated once, behind a closed disclosure on the
+  // platform-health panel, where an integrator looks for it; every device's topic is that
+  // pattern with its identifiers filled in, so a copy on every card said nothing the pattern
+  // does not.
 
   return card;
 }

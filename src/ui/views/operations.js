@@ -160,9 +160,9 @@ export function mountOperations(host, {
       const open3d = doc.createElement('button');
       open3d.type = 'button';
       open3d.className = 'linkButton';
-      open3d.textContent = 'Open the twin';
+      open3d.textContent = 'Open on the dashboard';
       open3d.addEventListener('click', () => select({
-        tab: 'twin', school: r.campusId, block: null, room: null, device: null,
+        tab: 'dashboard', school: r.campusId, block: null, room: null, device: null,
       }));
       action.appendChild(open3d);
       tr.appendChild(action);
@@ -818,9 +818,12 @@ function alarmRow(doc, { alarm, send, select, compact }) {
   const trade = tradeForKind(alarm.kind);
   item.dataset.trade = trade;
 
-  item.appendChild(span(doc, 'alarmList__where', `${alarm.schoolName ?? alarm.campusId} · ${alarm.location}`));
+  // WHAT IS WRONG LEADS, AND WHERE IS ITS CONTEXT. A supervisor scanning the list is
+  // deciding what to do, and the condition is what decides it; the school and the room are
+  // the line under it. How bad, and whose trade, sit at the end of the row.
   item.appendChild(span(doc, 'alarmList__what', alarm.summary));
   item.appendChild(span(doc, 'alarmList__severity', alarm.stale ? 'NOT REPORTING' : alarm.severity));
+  item.appendChild(span(doc, 'alarmList__where', `${alarm.schoolName ?? alarm.campusId} · ${alarm.location}`));
   // THE TRADE IT WOULD BE DISPATCHED TO, so a supervisor scanning for what is theirs can do
   // it without reading every line.
   item.appendChild(tradeChip(doc, trade));
@@ -862,7 +865,7 @@ function alarmRow(doc, { alarm, send, select, compact }) {
   open.className = 'linkButton';
   open.textContent = 'Open the room';
   open.addEventListener('click', () => select({
-    tab: 'twin',
+    tab: 'dashboard',
     school: alarm.campusId,
     block: alarm.blockId,
     room: alarm.roomId,
@@ -976,7 +979,7 @@ function jobRow(doc, { job, now, send, select }) {
   open.className = 'linkButton';
   open.textContent = 'Open the room';
   open.addEventListener('click', () => select({
-    tab: 'twin', school: job.campusId, room: job.roomId, device: null,
+    tab: 'dashboard', school: job.campusId, room: job.roomId, device: null,
   }));
   actions.appendChild(open);
   item.appendChild(actions);

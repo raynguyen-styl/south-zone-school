@@ -72,9 +72,9 @@ const REQUIRED_PHRASES = [
   ['the estate map boundaries', 'URA Master Plan 2019'],
   ['the estate map crests', 'as published on MOE SchoolFinder'],
 
-  // THE SCHOOL TWIN. A real footprint with generated rooms inside it is the single most
+  // THE SCHOOL PLAN. A real footprint with generated rooms inside it is the single most
   // photographable thing in this product, and the sentence has to be in the photograph.
-  ['the school twin footprint', 'Building footprint from OpenStreetMap'],
+  ['the school plan footprint', 'Building footprint from OpenStreetMap'],
 
   // THE ANALYSIS TAB, WHERE THE NUMBERS BECOME MONEY. A simulated saving read as a metered
   // one is the most expensive misunderstanding this demonstration could leave in the room.
@@ -84,13 +84,13 @@ const REQUIRED_PHRASES = [
   // so, in front of the contractor who employs the real ones.
   ['the caretaker roster', 'not employees'],
 
-  // **THE COMPACT DISCLOSURE, WHICH IS THE ONE A READER ACTUALLY READS.** The paragraph
-  // became a chip when the standing prose came off the frame, and the chip is now the part
-  // of rule 1 that is on screen without interaction and in every screenshot. A build that
-  // keeps the long sentence and loses the clause has kept the audit and lost the
-  // disclosure, which is the wrong half to keep.
-  ['the compact demonstration clause', 'Generated in this browser'],
-  ['the compact live clause', 'Read from the API'],
+  // **THE CLOCK LINE'S STATE WORDS.** The chip came off the frame at Ray's direction; what
+  // is on screen without interaction is the data source's name in the clock line, and when
+  // the stream has stopped or has not yet reported, these two phrases after it. The name
+  // itself is a mode label the seam owns and is too short to grep for meaningfully; the
+  // browser walk in `qa/smoke.mjs` asserts it is in the document with nothing opened.
+  ['the stopped-stream word', 'stream stopped'],
+  ['the awaiting-first-report word', 'waiting for the first report'],
 ];
 
 /** Kept for the messages, which read better naming one thing. */

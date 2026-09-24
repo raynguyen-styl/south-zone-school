@@ -17,7 +17,7 @@
  * judges everything else by — which is what makes this a demonstration of the product rather
  * than of a button.
  *
- * **THE TARGET IS PICKED THE WAY THE TWIN DRILLS: SCHOOL, THEN SECTION, THEN DEVICE.** One
+ * **THE TARGET IS PICKED THE WAY THE DASHBOARD DRILLS: SCHOOL, THEN SECTION, THEN DEVICE.** One
  * flat list of every device in the estate was faster to build and is the exact failure the
  * target strip was meant to prevent — a presenter hunting a dropdown in front of a buyer
  * reads as somebody who does not know their own product. Three narrow choices are quicker
@@ -48,15 +48,17 @@ import { sensorTypeById } from '../data/taxonomy.js';
  * @param {Document} options.doc the document
  * @param {object} options.store the store
  * @param {(name: string, args: object) => Promise<object>} options.send sends a command
- * @param {() => object} [options.selection] what the twin currently has open
- * @param {() => void} options.onClose closes the drawer
+ * @param {() => object} [options.selection] what the dashboard currently has open
+ * @param {() => void} options.onClose closes the board
+ * @param {string|null} [options.inert] why the board can do nothing right now, or null when it can
  * @returns {HTMLElement} the board
  */
 export function mountControlBoard({
-  doc, store, send, onClose, selection = () => ({}),
+  doc, store, send, onClose, selection = () => ({}), inert = null,
 }) {
   const root = doc.createElement('section');
   root.className = 'board';
+  if (inert) root.dataset.inert = 'true';
 
   /** What has been fired this session, so the meter counts the truth. */
   const fired = new Set();
@@ -83,6 +85,18 @@ export function mountControlBoard({
   title.title = 'Every condition this platform can raise, derived from the twelve sensor '
     + 'types and the published threshold table. The rule engine does the judging; the board '
     + 'only changes what the sensor reports.';
+
+  // **INERT, AND SAYING WHY.** In the live source the readings come from the API and there is
+  // no generator here to drive, so every tile is disabled and this sentence says so. The
+  // board is still on screen: a missing control reads as a different product, and an
+  // evaluator who asks what those buttons were should be able to see them.
+  if (inert) {
+    const why = doc.createElement('p');
+    why.className = 'board__inert';
+    why.setAttribute('role', 'status');
+    why.textContent = inert;
+    root.appendChild(why);
+  }
 
   const meter = doc.createElement('p');
   meter.className = 'board__meter';
@@ -207,7 +221,7 @@ export function mountControlBoard({
     narrow.hidden = false;
     picker.disabled = false;
 
-    // **THE TARGET IS INHERITED FROM THE TWIN.** A presenter who has a room on screen and
+    // **THE TARGET IS INHERITED FROM THE DASHBOARD.** A presenter who has a room on screen and
     // opens the board should be pointing at that room already; making them find it again in
     // front of the buyer is the hunt this whole strip exists to prevent.
     if (target && !all.some((d) => d.topic === target.topic)) target = null;
@@ -502,7 +516,7 @@ export function mountControlBoard({
     button.dataset.fired = String(fired.has(scenario.id));
 
     const canFire = target ? firesAt(scenario, target) : false;
-    button.disabled = !canFire;
+    button.disabled = !canFire || Boolean(inert);
     // WHERE IT CANNOT FIRE, IT STAYS ON SCREEN AND SAYS WHY. A tile that disappears when
     // the wrong device is chosen makes the catalogue look smaller than it is, and a
     // presenter cannot answer a question about a capability they cannot see.

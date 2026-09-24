@@ -8,7 +8,7 @@
  * are audited to WCAG AA by `qa/wcag-contrast.mjs`.
  *
  * **THE SCENE HAS TO BE TOLD.** A three.js material holds a colour it was built with, so a
- * theme change that only swapped a CSS attribute would leave the twin in its midnight palette
+ * theme change that only swapped a CSS attribute would leave the plan in its midnight palette
  * on a white page. The change is announced and the scenes rebuild their palettes.
  *
  * @module ui/theme

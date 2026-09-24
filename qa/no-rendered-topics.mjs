@@ -30,13 +30,15 @@ const TOPIC = /styl\/fm\//;
 
 /** The surfaces a supervisor uses, none of which may print one. */
 const SURFACES = [
-  ['the estate', '/'],
+  ['the island', '/'],
   ['a school', '/?school=gan-eng-seng-school'],
-  ['a section', '/?school=gan-eng-seng-school&block=block-a'],
+  ['a block', '/?school=gan-eng-seng-school&block=block-a'],
+  ['a room', '/?school=gan-eng-seng-school&block=block-a&room=a1-01-corridor'],
   ['the installed device list', '/?tab=devices'],
-  ['the platform health table', '/?tab=devices&panel=health'],
+  ['the platform health panel, with its contract closed', '/?tab=devices&panel=health'],
   ['the work board', '/?tab=operations'],
   ['the analysis tab', '/?tab=analysis'],
+  ['the control board', '/?school=gan-eng-seng-school&panel=board'],
 ];
 
 const failures = [];
@@ -54,19 +56,9 @@ for (const [where, url] of SURFACES) {
   }
 }
 
-// --- and the control board, which is a drawer rather than an address -------------
-await page.goto(`${BASE}/?school=gan-eng-seng-school`, { waitUntil: 'load' });
+// --- and the control board after it has fired, so its log has a row to check ---------
+await page.goto(`${BASE}/?school=gan-eng-seng-school&panel=board`, { waitUntil: 'load' });
 await page.waitForTimeout(2500);
-// The board is a menu item now, and `<details>` toggles — so the menu is opened by state
-// rather than by clicking its summary, which would close it on a second pass.
-await page.evaluate(() => {
-  const menu = document.querySelector('.menu');
-  if (menu) menu.open = true;
-});
-await page.waitForTimeout(250);
-await page.click('.boardButton');
-await page.waitForTimeout(800);
-// Fire something, so the log has a row in it to check.
 const tile = await page.$('.board__group[data-working="true"] .tile:not([disabled])');
 if (tile) {
   await tile.click();
@@ -74,61 +66,51 @@ if (tile) {
 }
 const boardText = await page.evaluate(() => document.body.innerText);
 if (TOPIC.test(boardText)) {
-  failures.push(`the control board prints a topic: ${boardText.match(/styl\/fm\/\S*/)?.[0]}`);
+  failures.push(`the control board's log prints a topic: ${boardText.match(/styl\/fm\/\S*/)?.[0]}`);
 }
 
 // --- THE ONE PLACE IT MUST STILL BE REACHABLE -----------------------------------
 //
 // Closed by default, rather than absent, because a technical evaluator has to be able to
 // check the ordering rule without asking us. A product that hides its topic format has
-// something to hide.
-// Navigated rather than addressed, because a room id guessed in a gate is a gate that
-// fails when the package changes rather than when the product does.
-await page.goto(`${BASE}/?school=gan-eng-seng-school&block=block-a`, { waitUntil: 'load' });
-await page.waitForTimeout(3000);
-await page.click('.roomList li .roomList__button');
-await page.waitForTimeout(3000);
-let inspect = await page.$('.deviceList li .inspectButton');
-if (!inspect) {
-  // The first room in a section may be one the package did not instrument. Walk on until a
-  // room with a device is found, rather than declaring the product broken.
-  await page.goBack();
-  await page.waitForTimeout(2000);
-  const rooms = await page.$$('.roomList li .roomList__button');
-  for (const room of rooms.slice(0, 6)) {
-    await room.click();
-    await page.waitForTimeout(2500);
-    inspect = await page.$('.deviceList li .inspectButton');
-    if (inspect) break;
-    await page.goBack();
-    await page.waitForTimeout(1500);
-  }
-}
-if (!inspect) {
-  failures.push('a device cannot be inspected, so its topic is not reachable at all');
+// something to hide. It is the CONTRACT that is shown — the pattern with its segments named
+// — once, on the platform-health panel, which is the screen an integrator opens. The
+// per-device copy came off at Ray's direction; every device's topic is this pattern with its
+// identifiers filled in, so the pattern once verifies what a hundred topics did.
+await page.goto(`${BASE}/?tab=devices&panel=health`, { waitUntil: 'load' });
+await page.waitForTimeout(2500);
+const disclosure = await page.$('.healthList__contract > summary');
+if (!disclosure) {
+  failures.push('the platform-health panel carries no topic-contract disclosure, so the ordering rule cannot be verified on screen at all');
 } else {
-  await inspect.click();
-  await page.waitForTimeout(800);
-
   const beforeOpening = await page.evaluate(() => document.body.innerText);
   if (TOPIC.test(beforeOpening)) {
-    failures.push('the integration disclosure is open before it was asked for');
+    failures.push('the topic-contract disclosure is open before it was asked for');
   }
 
-  await page.click('.detail__integration summary');
+  await disclosure.click();
   await page.waitForTimeout(400);
   const afterOpening = await page.evaluate(() => document.body.innerText);
   if (!TOPIC.test(afterOpening)) {
     failures.push(
-      'the integration disclosure does not carry the topic, so the ordering rule cannot be '
-      + 'verified on screen at all',
+      'the topic-contract disclosure does not carry the pattern, so the ordering rule cannot '
+      + 'be verified on screen at all',
     );
   } else {
-    // AND IT IS A TOPIC THE CONTRACT WOULD RECOGNISE: school and building before the type.
-    const topic = afterOpening.match(/styl\/fm\/\S*/)?.[0] ?? '';
-    const segments = topic.split('/');
-    if (segments.length < 7 || segments[5] !== 'sensor') {
-      failures.push(`the disclosed topic does not match the contract: ${topic}`);
+    // AND IT IS THE CONTRACT: school and building before the type.
+    const pattern = afterOpening.match(/styl\/fm\/\S*/)?.[0] ?? '';
+    const segments = pattern.split('/');
+    const school = segments.indexOf('{schoolId}');
+    const building = segments.indexOf('{buildingId}');
+    const type = segments.indexOf('{type}');
+    if (!(school === 2 && building === 3 && type === segments.length - 1 && segments[type - 1] === 'sensor')) {
+      failures.push(`the pattern shown does not name school and building before the type: ${pattern}`);
+    }
+    if (!/\+\/#/.test(afterOpening)) {
+      failures.push('the disclosure does not name the wildcard the portfolio subscribes with');
+    }
+    if (!/[Pp]ayload/.test(afterOpening)) {
+      failures.push('the disclosure does not state the payload shape');
     }
   }
 }
@@ -147,6 +129,7 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `no-rendered-topics OK — ${SURFACES.length} operator surfaces and the control board print `
-  + 'no topic, and the integration disclosure still carries one that matches the contract.',
+  `no-rendered-topics OK — ${SURFACES.length} operator surfaces, the control board among them, print `
+  + 'no topic, and the topic-contract disclosure on the health panel still states the pattern '
+  + 'with school and building before the type.',
 );

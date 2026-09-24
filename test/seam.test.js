@@ -17,7 +17,7 @@ import { createLiveTransport } from '../src/app/transport/liveTransport.js';
 import { missingOperations, TRANSPORT_OPERATIONS } from '../src/app/transport/Transport.js';
 import { MODE, MODE_CHOICES, isMode, modeChoice } from '../src/app/transport/modes.js';
 import {
-  sourceSentence, sourceChip, carriesDisclosure, NO_SENSOR_INSTALLED,
+  sourceSentence, sourceWord, carriesDisclosure, NO_SENSOR_INSTALLED,
 } from '../src/app/source.js';
 import { STATUS } from '../src/platform/rollup.js';
 import { TABS, isTab, DEFAULT_TAB } from '../src/ui/tabs.js';
@@ -103,44 +103,54 @@ test('a stopped stream says so before it says anything else', () => {
     line.startsWith('The stream has stopped'),
     'the most important fact about a frozen screen was not the first thing it said',
   );
-  assert.match(sourceChip({
+  assert.match(sourceWord({
     mode: MODE.LIVE, connected: false, reported: true, host: 'h', depth: 'd',
-  }), /stream has stopped/);
+  }), /stream stopped/);
 });
 
 /**
- * The chip IS the disclosure now, rather than a summary sitting above one.
+ * The word in the clock line is what rule 1 leaves on screen without interaction.
  *
- * It used to name the mode and where it was connected — `Demo · in this browser` — while a
- * footer underneath carried the full sentence. That was one fact stated twice, in the two
- * regions that never leave the screen. The footer's sentence is now behind the chip, so the
- * chip has to carry what rule 1 requires on its own: who produced these numbers, and in live
- * which host served them.
- *
- * Which source is SELECTED is a different question, answered by the control in the rail
- * where a reader goes to change it. This test no longer asks the chip to answer it too.
+ * The chip and the paragraph came off the frame at Ray's direction; what remains in every
+ * screenshot is the name of the data source — and in live the host it is served by — in the
+ * line that already carries the clock. The full sentence is under the control in the session
+ * menu, and it still carries the phrase the build gate greps for.
  */
-test('the chip carries the disclosure, not a summary of it', () => {
+test('the clock line names the data source, and the host in live', () => {
   for (const choice of MODE_CHOICES) {
-    const chip = sourceChip({
+    const word = sourceWord({
       mode: choice.id, connected: true, reported: true, host: 'uat-host', depth: null,
     });
     assert.ok(
-      chip.includes(NO_SENSOR_INSTALLED),
-      `the ${choice.id} chip did not say that no sensor is installed`,
+      word.startsWith(choice.label),
+      `the ${choice.id} word does not lead with the source's name: "${word}"`,
     );
   }
-  assert.match(
-    sourceChip({ mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null }),
-    /generated in this browser/i,
-    'the demonstration chip did not name its producer',
+  // In the demonstration the browser composes the whole sentence and it carries the phrase
+  // the build gate greps for. In live the sentence is the API's own account of itself and
+  // arrives verbatim, so what is asserted here is the half the browser owns.
+  assert.ok(
+    carriesDisclosure(sourceSentence({
+      mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null,
+    })),
+    'the demonstration sentence does not say that no sensor is installed',
   );
   assert.match(
-    sourceChip({
+    sourceWord({
       mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: null,
     }),
     /uat-host/,
-    'the live chip did not name the host that served the readings',
+    'the live word did not name the host that served the readings',
+  );
+  assert.doesNotMatch(
+    sourceWord({ mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null }),
+    /·/,
+    'a demonstration source that is delivering carries a state it does not have',
+  );
+  assert.match(
+    sourceWord({ mode: MODE.DEMO, connected: true, reported: false, host: null, depth: null }),
+    /waiting for the first report/,
+    'a source that has not reported does not say so in the clock line',
   );
 });
 
@@ -264,14 +274,23 @@ test('the altitude is derived from the selection, never stored beside it', () =>
   );
 });
 
-test('going up an altitude keeps the school and drops the room', () => {
+test('going up an altitude keeps the school and drops the room, then the block', () => {
   const room = {
-    ...router.EMPTY, school: 's', block: 'block-a', room: 'r', device: 'd',
+    ...router.EMPTY, school: 's', block: 'block-a', level: '2', room: 'r', device: 'd',
   };
-  const school = router.up(room);
+  // Room -> block: the floor is kept, so the reader lands where they were.
+  const block = router.up(room);
+  assert.equal(block.school, 's');
+  assert.equal(block.block, 'block-a');
+  assert.equal(block.level, '2');
+  assert.equal(block.room, null);
+  assert.equal(block.device, null);
+  // Block -> school: the block and its floor go together.
+  const school = router.up(block);
   assert.equal(school.school, 's');
-  assert.equal(school.room, null);
-  assert.equal(school.device, null);
+  assert.equal(school.block, null);
+  assert.equal(school.level, null);
+  // School -> island.
   assert.equal(router.up(school).school, null);
 });
 

@@ -1,28 +1,25 @@
 /**
- * navbar.js — the band: where you are, what is wrong, and the three things you set once.
+ * navbar.js — the band: where you are, what is wrong, and the things you set once.
  *
- * **THREE REGIONS AND NOTHING ELSE.** The place on the left, the tally on the right, and one
- * menu for the settings. Identity moved to the dock, the scope sentence is gone, and the
- * source statement is in the strip at the foot of the content where every tab carries it.
+ * **THREE REGIONS AND NOTHING ELSE.** The breadcrumb on the left, the tally on the right,
+ * and one menu for the settings. Identity is in the dock; the scope sentence is gone; the
+ * data source is a word in the clock line at the foot of the content.
  *
- * **THE CRUMBS ARE HOW YOU GOT HERE AND THE TITLE IS WHERE YOU ARE**, and neither says
- * anything the screen below is already saying. The estate's title used to be a count of the
- * markers drawn directly beneath it and a restatement of the tally beside it; a section's
- * title repeated its own last crumb and then the device counts the panel row below already
- * carried. Both are the standing scope line under another name.
+ * **THE BREADCRUMB IS HOW YOU GOT HERE AND WHERE YOU ARE, IN ONE LINE.** Every ancestor of
+ * the place is a crumb that navigates; the place itself is the last crumb, marked current and
+ * set at the title's weight. It says nothing the screen below is already saying: no count,
+ * no device figure, no sentence of description.
  *
  * **THE TALLY IS AN INSTRUMENT CLUSTER, NOT A ROW OF LABELS.** Cells of one width, divided,
  * with the figure at the display step and its word beneath. The positions can be learned
  * once, so a reader walking in halfway through takes the estate's condition at a glance
  * instead of waiting for somebody to narrate it. A zero is never a cell.
  *
- * **THE THREE SETTINGS ARE BEHIND ONE MENU.** The data source, the control board and the
- * theme are chosen in the first minute and then left alone, and standing them permanently in
- * the frame spent the corner on controls nobody touches again. It also removes the last
- * duplicate: the source was stated twice, as a highlighted segment here and as a sentence in
- * the chip below. The chip is the copy that survives a screenshot, so the chip is the copy
- * that stays — and `qa/smoke.mjs` proves the source is still a word in the document without
- * anything being opened.
+ * **THE SETTINGS ARE BEHIND ONE MENU.** The data source — with the full sentence that
+ * describes it directly beneath, one interaction from every screen — the theme, and the
+ * attribution of what the product borrows. The control board is not here any more: it is an
+ * instrument rather than a setting, and it sits beside the place it fires at, on the
+ * dashboard's own panel.
  *
  * @module ui/navbar
  */
@@ -36,10 +33,9 @@ import { MODE_CHOICES } from '../app/transport/modes.js';
  * @param {Document} options.doc the document
  * @param {object} options.theme the theme control
  * @param {(mode: string) => void} options.onMode a data source was chosen
- * @param {() => void} options.onBoard the control board was asked for
  * @returns {object} the band
  */
-export function createNavbar({ doc, theme, onMode, onBoard }) {
+export function createNavbar({ doc, theme, onMode }) {
   const element = doc.createElement('header');
   element.className = 'navbar';
 
@@ -51,19 +47,14 @@ export function createNavbar({ doc, theme, onMode, onBoard }) {
   const crumbs = doc.createElement('nav');
   crumbs.className = 'navbar__crumbs';
   crumbs.setAttribute('aria-label', 'Where you are');
-  crumbs.hidden = true;
   where.appendChild(crumbs);
-
-  const title = doc.createElement('h1');
-  title.className = 'navbar__title';
-  where.appendChild(title);
 
   // --- what is wrong --------------------------------------------------------------
   const tally = doc.createElement('div');
   tally.className = 'navbar__tally';
   element.appendChild(tally);
 
-  // --- the three things you set once -----------------------------------------------
+  // --- the things you set once ------------------------------------------------------
   const session = doc.createElement('div');
   session.className = 'navbar__session';
   element.appendChild(session);
@@ -78,7 +69,7 @@ export function createNavbar({ doc, theme, onMode, onBoard }) {
   summary.className = 'menu__summary';
   summary.textContent = '☰';
   summary.setAttribute('aria-label', 'Session settings');
-  summary.title = 'Data source, control board and theme';
+  summary.title = 'Data source, theme, and the sources this screen draws from';
   menu.appendChild(summary);
 
   const panel = doc.createElement('div');
@@ -126,6 +117,14 @@ export function createNavbar({ doc, theme, onMode, onBoard }) {
     modeButtons.set(choice.id, button);
   }
 
+  // **THE FULL SENTENCE, UNDER THE CONTROL THAT CHANGES WHAT IT DESCRIBES.** One interaction
+  // from every screen, on every screen, and never worded here: the transport composes it
+  // and this only prints it.
+  const sourceText = doc.createElement('p');
+  sourceText.className = 'menu__note';
+  sourceText.setAttribute('aria-live', 'polite');
+  panel.appendChild(sourceText);
+
   const themes = setting('Theme');
   /** @type {Map<string, HTMLButtonElement>} */
   const themeButtons = new Map();
@@ -145,37 +144,41 @@ export function createNavbar({ doc, theme, onMode, onBoard }) {
   rule.className = 'menu__rule';
   panel.appendChild(rule);
 
-  // AN ACTION, NOT A SETTING, so it is a menu row rather than a third widget of the same
-  // shape as the two above it. It opens something; it does not hold a value.
-  const board = doc.createElement('button');
-  board.type = 'button';
-  board.className = 'menu__item boardButton';
-  const boardGlyph = doc.createElement('span');
-  boardGlyph.className = 'menu__glyph';
-  boardGlyph.setAttribute('aria-hidden', 'true');
-  boardGlyph.textContent = '▶';
-  const boardLabel = doc.createElement('span');
-  boardLabel.textContent = 'Control board';
-  const boardGo = doc.createElement('span');
-  boardGo.className = 'menu__go';
-  boardGo.setAttribute('aria-hidden', 'true');
-  boardGo.textContent = '›';
-  board.append(boardGlyph, boardLabel, boardGo);
-  board.addEventListener('click', () => {
-    menu.open = false;
-    onBoard();
-  });
-  panel.appendChild(board);
+  // **WHAT THIS SCREEN BORROWED, AND UNDER WHAT LICENCE.** OpenStreetMap's ODbL and the
+  // Singapore Open Data Licence both REQUIRE attribution, so this row is not decoration and
+  // cannot be removed by a layout decision. It came off the frame as a standing control at
+  // Ray's direction; a menu row is how every commercial mapping surface discharges the same
+  // obligation, and it is present on every screen because the menu is.
+  const credits = doc.createElement('details');
+  credits.className = 'menu__credits';
+  const creditsSummary = doc.createElement('summary');
+  creditsSummary.className = 'menu__item';
+  const creditsGlyph = doc.createElement('span');
+  creditsGlyph.className = 'menu__glyph';
+  creditsGlyph.setAttribute('aria-hidden', 'true');
+  creditsGlyph.textContent = '©';
+  const creditsLabel = doc.createElement('span');
+  creditsLabel.textContent = 'Sources and licences';
+  const creditsGo = doc.createElement('span');
+  creditsGo.className = 'menu__go';
+  creditsGo.setAttribute('aria-hidden', 'true');
+  creditsGo.textContent = '›';
+  creditsSummary.append(creditsGlyph, creditsLabel, creditsGo);
+  credits.appendChild(creditsSummary);
+  const creditsBody = doc.createElement('div');
+  creditsBody.className = 'menu__creditsBody';
+  creditsBody.setAttribute('aria-label', 'External sources');
+  credits.appendChild(creditsBody);
+  panel.appendChild(credits);
 
   return {
     element,
-    boardButton: board,
 
     /**
-     * Restates where the reader is.
+     * Restates where the reader is, as one breadcrumb.
      *
-     * The crumbs are the ANCESTORS of the place, never the place itself: a title that
-     * repeats its own last crumb has said one thing twice in two sizes.
+     * The ancestors navigate; the place is the last crumb, marked current. A place with no
+     * ancestors — the island, or another working area — is a breadcrumb of one.
      *
      * @param {object} place where they are
      * @param {Array<{label: string, onOpen: () => void}>} place.crumbs the ancestors
@@ -183,24 +186,25 @@ export function createNavbar({ doc, theme, onMode, onBoard }) {
      * @returns {void}
      */
     setPlace({ crumbs: trail = [], title: name = '' }) {
-      title.textContent = name;
       crumbs.replaceChildren();
-      crumbs.hidden = trail.length === 0;
-      trail.forEach((crumb, i) => {
+      for (const crumb of trail) {
         const node = doc.createElement('button');
         node.type = 'button';
         node.className = 'navbar__crumb';
         node.textContent = crumb.label;
         node.addEventListener('click', crumb.onOpen);
         crumbs.appendChild(node);
-        if (i < trail.length - 1) {
-          const sep = doc.createElement('span');
-          sep.className = 'navbar__crumbSep';
-          sep.setAttribute('aria-hidden', 'true');
-          sep.textContent = '›';
-          crumbs.appendChild(sep);
-        }
-      });
+        const sep = doc.createElement('span');
+        sep.className = 'navbar__crumbSep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '›';
+        crumbs.appendChild(sep);
+      }
+      const here = doc.createElement('h1');
+      here.className = 'navbar__title';
+      here.setAttribute('aria-current', 'page');
+      here.textContent = name;
+      crumbs.appendChild(here);
     },
 
     /**
@@ -213,6 +217,41 @@ export function createNavbar({ doc, theme, onMode, onBoard }) {
         const active = id === mode;
         button.setAttribute('aria-checked', String(active));
         button.dataset.active = String(active);
+      }
+    },
+
+    /**
+     * Restates the full source sentence, under the data-source control.
+     * @param {string} sentence the composed sentence
+     * @returns {void}
+     */
+    setSource(sentence) {
+      sourceText.textContent = sentence;
+    },
+
+    /**
+     * Lists what this screen borrowed, and under what licence.
+     * @param {Array<{what: string, source: string, licence: string}>} list the sources
+     * @param {Array<string>} provenance what the current screen generated inside them
+     * @returns {void}
+     */
+    setCredits(list, provenance) {
+      creditsBody.replaceChildren();
+      const dl = doc.createElement('dl');
+      dl.className = 'menu__creditsList';
+      for (const credit of list) {
+        const dt = doc.createElement('dt');
+        dt.textContent = credit.what;
+        const dd = doc.createElement('dd');
+        dd.textContent = `${credit.source} · ${credit.licence}`;
+        dl.append(dt, dd);
+      }
+      creditsBody.appendChild(dl);
+      for (const line of provenance.filter(Boolean)) {
+        const p = doc.createElement('p');
+        p.className = 'menu__provenance';
+        p.textContent = line;
+        creditsBody.appendChild(p);
       }
     },
 

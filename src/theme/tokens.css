@@ -573,6 +573,10 @@
    * button padding and 16px of rail padding is 172px. 176px leaves air rather than none.
    */
   --rail-w: 176px;
+  /* The dashboard's fixed side panel. A token because the stage's drawing, its floor
+     picker and the clock line all have to stop where the panel starts, and numbers that
+     must agree belong in one place. */
+  --dashboard-panel-w: min(30rem, 42vw);
   --header-h: 52px;
   /* The board grew a three-level picker and a working set, so the drawer grew with it. */
   --drawer-w: 31rem;

@@ -443,7 +443,35 @@ const DELIVERY_TEXT_PAIRS = [
   ['--text-tertiary', '--surface-card'],
 ];
 
+/**
+ * The plans, added when the scenes became drawings.
+ *
+ * **EVERY SEVERITY WORD ON A PLAN IS TEXT ON A SURFACE THE STYLESHEET CHOSE**, and two of
+ * those surfaces are new to this list: the slab a room or a block is drawn in, and the map
+ * land a corridor and the island are drawn in. A NORMAL room's word is the ok hue on the
+ * slab; a room with no report is the idle hue on it; a room's kind is secondary text on it.
+ * The tinted rooms reuse the status-on-tint pairs already measured above.
+ */
+const PLAN_TEXT_PAIRS = [
+  ['--text-primary', '--scene-slab'],
+  ['--text-secondary', '--scene-slab'],
+  ['--status-ok', '--scene-slab'],
+  ['--status-idle', '--scene-slab'],
+  ['--status-warn', '--scene-slab'],
+  ['--status-alarm', '--scene-slab'],
+  ['--status-stale', '--scene-slab'],
+  ['--text-primary', '--map-land'],
+  ['--text-secondary', '--map-land'],
+  ['--status-ok', '--map-land'],
+  ['--status-idle', '--map-land'],
+  // The word under a device icon, on the room's floor; the missed count in the stale hue.
+  ['--status-stale', '--scene-slab'],
+  // The board's inert notice: the warning hue on its own tint.
+  ['--status-warn', '--status-warn-bg'],
+];
+
 TEXT_PAIRS.push(
+  ...PLAN_TEXT_PAIRS,
   ...ENERGY_TEXT_PAIRS,
   ...WASHROOM_TEXT_PAIRS,
   ...DELIVERY_TEXT_PAIRS,

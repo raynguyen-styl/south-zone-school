@@ -23,7 +23,7 @@
  * GROUPED BY THE DECISION EACH ENABLES, NOT BY WIRING. This is easy to lose and
  * expensive to lose. A water-flow sensor at a riser and a leak sensor under a cistern
  * are the same physics and different decisions; a PIR in a corridor and a PIR in a
- * cubicle likewise. The campus twin colours its floor plan by domain — one plan, eight
+ * cubicle likewise. The dashboard colours its floor plan by domain — one plan, eight
  * lenses — and if the domains were wiring groups that lens would mean nothing to an
  * estates manager, who does not think in circuits.
  *
@@ -385,6 +385,16 @@ export const TOPIC_ROOT = 'styl/fm';
  * the topic ORDER rather than of anything clever downstream.
  */
 export const ROLLUP_WILDCARD = `${TOPIC_ROOT}/+/#`;
+
+/**
+ * The shape of a room telemetry topic, with its segments named.
+ *
+ * **THE ONE PLACE THE CONTRACT IS SHOWN ON SCREEN.** An integrator checks the ordering rule
+ * — school and building before the sensor type — against this pattern, behind a closed
+ * disclosure on the platform-health panel. Every device's topic is this pattern with its
+ * identifiers filled in, so the pattern once says what a hundred topics said.
+ */
+export const TELEMETRY_PATTERN = `${TOPIC_ROOT}/{schoolId}/{buildingId}/{roomId}/sensor/{type}`;
 
 /**
  * Whether a topic is reached by the estate subscription.
