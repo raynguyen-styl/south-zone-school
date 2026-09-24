@@ -86,55 +86,54 @@ the data layer SHALL assemble a topic by string concatenation.
 - **THEN** none are found, because a second place that builds topics is a second place
   that can drift from the contract
 
-### Requirement: A room drill-down displays its own topic
+### Requirement: The contract is stated once, on the platform-health panel, behind a closed disclosure
 
-The interface SHALL make a device's contract topic readable on screen, in the device's own
-detail, behind a disclosure that is closed by default and is labelled as integration detail.
-That disclosure SHALL also state the shape of the payload published on it. No other surface
-SHALL render a topic string: not the room panel, not a device list, not the control board's
-target or its record of what it fired, and not the platform health table.
+The interface SHALL make the topic contract readable on screen in exactly one place — a
+disclosure on the Devices working area's platform-health panel, closed by default and
+labelled as the topic contract — which SHALL state the telemetry pattern with its segments
+named, that a topic names its school and building before its sensor type, the wildcard the
+portfolio subscribes with, and the shape of the payload published on it. No other surface
+SHALL render a topic string or a topic pattern: not a device's detail, not the room panel,
+not a device list, not the control board's target or its record of what it fired, and not
+the health panel outside that disclosure.
 
-The purpose of showing a topic has never been operational. It is there so a technical
+The purpose of showing the contract has never been operational. It is there so a technical
 evaluator can check the ordering rule for themselves — that a topic names its school and its
 building before it names its sensor type, which is the whole reason the portfolio consumes
 the estate through `styl/fm/+/#` instead of through forty-eight point-to-point integrations.
-That purpose is fully served by one disclosure on the screen an integrator opens.
-
-What it was doing instead was appearing on four operational surfaces at once. A supervisor
-deciding whether a toilet block needs a plumber has no use for
-`styl/fm/{school}/{block}/{room}/sensor/air-quality`, and a string of that length beside
-every reading is the implementation rendered as furniture. It also actively works against the
-argument it exists to support: an evaluator who sees the topic everywhere reads a system that
-has leaked its transport into its interface, which is the opposite of the claim that the
-taxonomy is the product.
+One disclosure on the screen an integrator opens serves that purpose fully. The per-device
+copy came off at Ray's direction, and it was redundant: every device's topic is the same
+pattern with its identifiers filled in, so the pattern once says everything a hundred topics
+said.
 
 Closed by default, rather than absent, because the check has to be possible without asking
 us. An evaluator who has to request the topic format has found a product that is hiding it.
 
 #### Scenario: The contract is visible to an evaluator
 
-- **WHEN** a device's detail is opened and its integration disclosure is expanded
-- **THEN** its topic is displayed, so a technical evaluator can verify the ordering rule and
-  the rollup claim without having to ask
+- **WHEN** the platform-health panel is opened and its topic-contract disclosure is expanded
+- **THEN** the telemetry pattern is displayed with school and building before the sensor
+  type, the wildcard is named, and the payload shape is stated
 
 #### Scenario: The disclosure is closed until it is opened
 
-- **WHEN** a device's detail is opened
-- **THEN** the integration disclosure is present, labelled and closed, and no topic string is
-  in the document text until it is expanded
+- **WHEN** the platform-health panel is opened
+- **THEN** the disclosure is present, labelled and closed, and no topic pattern is in the
+  document text until it is expanded
 
-#### Scenario: The payload shape is stated beside the topic
+#### Scenario: No device carries an integration disclosure
 
-- **WHEN** the integration disclosure is expanded
-- **THEN** it states the shape of the payload published on that topic
+- **WHEN** any device's detail is opened
+- **THEN** no topic, no pattern and no integration disclosure is in it
 
 #### Scenario: No operational surface renders a topic
 
-- **WHEN** the room panel, the installed device list, the platform health table and the
-  control board are each rendered
+- **WHEN** the room panel, the installed device list, the platform-health panel with its
+  disclosure closed and the control board are each rendered
 - **THEN** no topic string appears in any of them
 
 #### Scenario: The build fails on a topic rendered outside the disclosure
 
-- **WHEN** a topic string is rendered by any surface other than the integration disclosure
+- **WHEN** a topic string or pattern is rendered by any surface other than the topic-contract
+  disclosure
 - **THEN** the build fails and names the surface

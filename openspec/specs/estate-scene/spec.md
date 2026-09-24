@@ -124,37 +124,6 @@ thirty seconds is the reading the buyer will remember when the first genuine gap
 - **WHEN** a school has a silent device and no reading outside a threshold
 - **THEN** the estate shows staleness rather than a severity the school has not crossed
 
-### Requirement: Markers keep their true ground positions, and only the catalogue is ever aggregated
-
-The estate SHALL place every marker at its school's real coordinates and SHALL NOT move a
-ground point to resolve an overlap. Where onboarded markers collide the estate SHALL
-separate their plates while their ground points stay fixed, and only markers for schools
-without a package SHALL be aggregated, grouped by the Ministry of Education's published
-clusters S1 to S7 with a count rather than by an arbitrary grid cell.
-
-An FM contractor bidding on these campuses knows where they are, so a marker nudged for
-legibility is a map that is wrong in the one way this audience can check by eye.
-Aggregating an onboarded school would hide which school is critical, which is the single
-thing the estate exists to show, and a cluster office is a grouping an estates manager
-already uses.
-
-#### Scenario: Two nearby onboarded schools stay separately readable
-
-- **WHEN** two onboarded schools a kilometre apart are shown at island zoom
-- **THEN** both are separately readable
-- **AND** both ground points are unchanged from their roster coordinates
-
-#### Scenario: The catalogue collapses, the onboarded schools do not
-
-- **WHEN** the camera is far enough that catalogue markers collide
-- **THEN** they collapse into groupings labelled S1 to S7 carrying a count
-- **AND** no onboarded marker is absorbed into a grouping
-
-#### Scenario: A grouping resolves back to its schools
-
-- **WHEN** the camera moves back below the aggregation distance
-- **THEN** each catalogue school is drawn again at its own coordinates
-
 ### Requirement: The ranked panel reads one derivation and names which ordering was measured
 
 The estate's ranked panel SHALL order onboarded schools by worst open condition, then
@@ -192,15 +161,17 @@ on screen in front of the buyer.
 
 The estate SHALL draw the island and every marker from data held in the build and SHALL NOT
 request a tile service, a basemap, a font or any other resource over the network. It SHALL
-state on screen that the planning-area boundaries are the 55 areas of the Urban
-Redevelopment Authority's Master Plan 2019, and that each crest is the school's own as
-published on the Ministry of Education's SchoolFinder and remains the property of that
-school.
+make reachable, in one interaction from the session menu, that the planning-area boundaries
+are the 55 areas of the Urban Redevelopment Authority's Master Plan 2019 published under the
+Singapore Open Data Licence, and that each crest is the school's own as published on the
+Ministry of Education's SchoolFinder and remains the property of that school.
 
-A demonstration that depends on venue wifi is a demonstration that can fail in the room,
-and a tile service also discloses the presenter's viewport to a third party for no benefit
-the pitch needs. The crests are real and are not ours, so showing them without their
-attribution would read as branding this product does not hold.
+A demonstration that depends on venue wifi is a demonstration that can fail in the room, and
+a tile service also discloses the presenter's viewport to a third party for no benefit the
+pitch needs. The crests are real and are not ours, so showing them without their attribution
+would read as branding this product does not hold. The attribution is a menu row rather than
+a standing line or a strip control, which is how every commercial mapping surface discharges
+the same obligation.
 
 #### Scenario: The estate renders with no network
 
@@ -209,68 +180,13 @@ attribution would read as branding this product does not hold.
 
 #### Scenario: Provenance is on the screen that uses it
 
-- **WHEN** the estate is on screen
-- **THEN** the boundary authority and the crest attribution are both readable without
-  interaction
+- **WHEN** the estate is on screen and the session menu's attribution row is activated
+- **THEN** the boundary authority, its licence and the crest attribution are all readable
 
 #### Scenario: A school with no crest file is not left blank
 
 - **WHEN** a school has no crest on disk
 - **THEN** a monogram is drawn in its place and the marker states that it is a monogram
-
-### Requirement: The estate survives a machine that refuses WebGL
-
-Where a WebGL context cannot be created, the estate SHALL mount a flat surface carrying the
-same markers, severity rings, severity words, legend, ranked panel, keyboard and selection
-behaviour, without the presenter choosing it, and SHALL name on screen which surface is
-being drawn.
-
-The estate is the establishing shot, so it is the first thing on screen and the first
-thing that can fail. The Build Brief's own words are the floor plan or 3D massing, which
-makes the flat surface a legitimate rendering of the product rather than a degraded one,
-and a borrowed laptop that refuses WebGL must not end the pitch in its first ten seconds.
-
-#### Scenario: The flat estate mounts by itself
-
-- **WHEN** a WebGL context cannot be created
-- **THEN** the flat estate mounts without any action by the presenter
-- **AND** every onboarded school still shows its severity word and its ring
-
-#### Scenario: Selection behaves identically on both surfaces
-
-- **WHEN** a school is selected on the flat estate
-- **THEN** the same school is handed on as it would be from the three-dimensional estate
-
-#### Scenario: The screen says which surface it is
-
-- **WHEN** the flat estate is mounted
-- **THEN** the screen names the surface being drawn rather than leaving it to be inferred
-
-### Requirement: Every camera movement can be switched off without losing anything
-
-The estate SHALL reduce every camera flight, crossfade and marker animation to zero
-duration when the viewer's system asks for reduced motion, and SHALL reach the same
-framing, the same selection and the same on-screen figures with the motion removed.
-
-Motion here is also navigation, so a viewer who cannot tolerate it would otherwise be
-unable to use the product at all. A projector dropping frames has the same effect on a
-presenter, and a flight that cannot be skipped is a flight the room waits through twice.
-
-#### Scenario: The opening flight is skipped
-
-- **WHEN** reduced motion is requested and the estate loads
-- **THEN** the estate is immediately in its framed position with no flight
-
-#### Scenario: Opening a school still works with no flight
-
-- **WHEN** reduced motion is requested and an onboarded school is selected
-- **THEN** the school opens with no flight and the same framing as with motion enabled
-
-#### Scenario: A camera preset arrives instantly
-
-- **WHEN** reduced motion is requested and a camera preset is invoked from the keyboard
-- **THEN** the camera is at the preset framing with no intermediate movement
-- **AND** no marker, severity word or count is lost
 
 ### Requirement: A school that cannot be opened says what is missing
 
@@ -302,61 +218,58 @@ is worth more here than a disabled marker that explains nothing.
 
 ### Requirement: A school's mass is pickable, and picking it does what picking its marker does
 
-Picking a school's geometry in the estate SHALL have the same effect as picking its marker:
-an onboarded school is selected, and a school with no package begins onboarding. No school
-SHALL be reachable only through its marker.
+Every school on the island SHALL be one control — its marker, its crest and its plate
+together — such that activating any part of it has one effect: an onboarded school is
+selected, and a school with no package begins onboarding. That control SHALL be reachable
+from a keyboard, and no school SHALL be reachable only through the panel beside the map.
 
-The marker is a label floating above the roof; the school is the thing on the ground with
-the crest on it. A reader points at the building. Wiring only the label meant that every
-click that missed a small piece of HTML did nothing at all, which reads as a scene that is
-decorative — the single most damaging thing an evaluator can conclude about a
-three-dimensional view, because it is the conclusion they are already half expecting.
+A reader points at the thing on the map. A click that lands beside a small piece of the
+marker and does nothing reads as a map that is decorative, which is the conclusion an
+evaluator is already half expecting.
 
 #### Scenario: Picking an onboarded school's mass opens it
 
-- **WHEN** an onboarded school's geometry is picked
-- **THEN** that school is selected, exactly as picking its marker would
+- **WHEN** any part of an onboarded school's marker — its crest, its ring or its plate — is
+  activated
+- **THEN** that school is selected and its site plan is drawn
 
 #### Scenario: Picking a school with no package begins onboarding
 
-- **WHEN** the geometry of a school under contract with no package is picked
-- **THEN** onboarding begins for that school, exactly as picking its marker would
+- **WHEN** any part of the marker of a school under contract with no package is activated
+- **THEN** onboarding begins for that school
 
 #### Scenario: Nothing is reachable only by its marker
 
-- **WHEN** every pickable thing in the estate is enumerated
-- **THEN** each has both a pickable body and a marker, and both lead to the same place
+- **WHEN** every school on the island is enumerated
+- **THEN** each is reachable both from its marker and from the panel beside the map, and both
+  lead to the same place
 
-### Requirement: Every altitude offers a way back to its establishing shot
+#### Scenario: Every school is reachable from a keyboard
 
-Each altitude SHALL offer a visible control that returns the camera to that altitude's
-establishing shot, without changing the selection. The control SHALL be present whether or
-not the camera has been moved.
+- **WHEN** the island is driven from a keyboard alone
+- **THEN** every school's marker can be focused and activated
 
-The camera stopped following every repaint so that a presenter could orbit a building for
-longer than one reporting interval. That fix removed the only thing that ever recentred the
-view, so a presenter who orbits away — or opens a section and wants the whole school back —
-has no way home but to leave the altitude and return to it, which loses their selection and
-their place.
+### Requirement: Markers keep their true ground positions, and the catalogue is drawn small
 
-It does not change the selection, because returning the camera and abandoning what you were
-looking at are two different intentions and a reader who wanted one and got both will not
-press it again.
+The estate SHALL place every marker at its school's real coordinates on the flat map and
+SHALL NOT move a ground point to resolve an overlap. Where onboarded markers collide the
+estate SHALL separate their plates while their ground points stay fixed. A marker for a
+school without a package SHALL be drawn smaller than an onboarded one and SHALL carry no
+plate, so that forty-six of them read as a roster rather than as forty-six claims.
 
-It is a control rather than a keystroke because a presenter's hands are on a trackpad in
-front of a room, and a keystroke nobody can see is not a feature in a pitch.
+An FM contractor bidding on these campuses knows where they are, so a marker nudged for
+legibility is a map that is wrong in the one way this audience can check by eye. Drawing the
+catalogue small rather than grouping it is what a fixed-scale map allows: with no camera there
+is no distance at which markers collide, so there is nothing to aggregate.
 
-#### Scenario: The estate returns to its establishing shot
+#### Scenario: Two nearby onboarded schools stay separately readable
 
-- **WHEN** the camera has been orbited at the estate and the control is activated
-- **THEN** the establishing shot of the estate is framed and the selection is unchanged
+- **WHEN** two onboarded schools a kilometre apart are shown on the island
+- **THEN** both plates are separately readable
+- **AND** both ground points are unchanged from their roster coordinates
 
-#### Scenario: A school returns to its whole-school shot with a section still open
+#### Scenario: The catalogue is small and the onboarded schools are not
 
-- **WHEN** a section is open, the camera has been moved, and the control is activated
-- **THEN** the whole school is framed, the section stays open and the selection is unchanged
-
-#### Scenario: The control is present before the camera has been moved
-
-- **WHEN** an altitude is first drawn
-- **THEN** the control is present and activating it leaves the frame where it already was
+- **WHEN** the island is drawn
+- **THEN** every school without a package is a small marker with no plate, and every
+  onboarded school is a larger marker with its plate
