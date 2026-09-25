@@ -9,7 +9,7 @@
  * integration detail.
  *
  * What it stopped being is a column. It used to appear on the room panel, on every device
- * row, on the platform health table and in the control board's target strip and firing log —
+ * row, on the platform health table (now removed) and in the control board's target strip and firing log —
  * five operational surfaces, none of whose readers has any use for it. It also worked
  * against the argument it exists to support: an evaluator who sees the transport everywhere
  * reads a system that has leaked its plumbing into its interface, which is the opposite of
@@ -35,7 +35,8 @@ const SURFACES = [
   ['a block', '/?school=gan-eng-seng-school&block=block-a'],
   ['a room', '/?school=gan-eng-seng-school&block=block-a&room=a1-01-corridor'],
   ['the installed device list', '/?tab=devices'],
-  ['the platform health panel, with its contract closed', '/?tab=devices&panel=health'],
+  ['the sensor-type catalogue, with its contract closed', '/?tab=devices&panel=types'],
+  ['the detail of one sensor type', '/?tab=devices&panel=types&inspect=washroom-air'],
   ['the work board', '/?tab=operations'],
   ['the analysis tab', '/?tab=analysis'],
   ['the control board', '/?school=gan-eng-seng-school&panel=board'],
@@ -74,14 +75,14 @@ if (TOPIC.test(boardText)) {
 // Closed by default, rather than absent, because a technical evaluator has to be able to
 // check the ordering rule without asking us. A product that hides its topic format has
 // something to hide. It is the CONTRACT that is shown — the pattern with its segments named
-// — once, on the platform-health panel, which is the screen an integrator opens. The
+// — once, at the head of the sensor-type catalogue, the sheet an integrator reads. The
 // per-device copy came off at Ray's direction; every device's topic is this pattern with its
 // identifiers filled in, so the pattern once verifies what a hundred topics did.
-await page.goto(`${BASE}/?tab=devices&panel=health`, { waitUntil: 'load' });
+await page.goto(`${BASE}/?tab=devices&panel=types`, { waitUntil: 'load' });
 await page.waitForTimeout(2500);
-const disclosure = await page.$('.healthList__contract > summary');
+const disclosure = await page.$('.typeCatalogue__contract > summary');
 if (!disclosure) {
-  failures.push('the platform-health panel carries no topic-contract disclosure, so the ordering rule cannot be verified on screen at all');
+  failures.push('the sensor-type catalogue carries no topic-contract disclosure, so the ordering rule cannot be verified on screen at all');
 } else {
   const beforeOpening = await page.evaluate(() => document.body.innerText);
   if (TOPIC.test(beforeOpening)) {
@@ -130,6 +131,6 @@ if (failures.length > 0) {
 
 console.log(
   `no-rendered-topics OK — ${SURFACES.length} operator surfaces, the control board among them, print `
-  + 'no topic, and the topic-contract disclosure on the health panel still states the pattern '
+  + 'no topic, and the topic-contract disclosure on the type catalogue still states the pattern '
   + 'with school and building before the type.',
 );

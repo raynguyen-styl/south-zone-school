@@ -205,6 +205,20 @@ export const LUX_FAULT_FRACTION = 0.2;
 export const DRAW_DEAD_FRACTION = 0.1;
 
 /**
+ * How a type judged by a rule rather than by one threshold is judged, in a sentence, keyed by
+ * type, for the screen that lists every limit.
+ *
+ * **COMPOSED FROM THE CONSTANTS THE RULE USES**, so the sentence on screen and the rule in
+ * `classifyLighting` cannot disagree.
+ */
+export const RULE_NOTES = Object.freeze({
+  'light-presence': 'Judged by a rule, not by a single threshold: a fitting scheduled on whose '
+    + `illuminance reads below ${LUX_FAULT_FRACTION * 100} per cent of its scheduled level is `
+    + `faulted — a lamp fault if its circuit draws at or below ${DRAW_DEAD_FRACTION * 100} per `
+    + 'cent of normal, a luminaire fault if it draws more. Build Brief §4.2 #1.',
+});
+
+/**
  * Draw below which a room is treated as electrically quiet, in watts.
  *
  * **NOT `DRAW_DEAD_FRACTION`, WHICH ANSWERS A DIFFERENT QUESTION.** That fraction compares

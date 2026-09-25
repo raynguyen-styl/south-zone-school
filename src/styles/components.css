@@ -966,11 +966,6 @@ tr:hover td { background: var(--surface-hover); }
   font-variant-numeric: tabular-nums;
 }
 
-.typeTable__privacy {
-  color: var(--status-stale);
-  font-size: var(--text-2xs);
-}
-
 .linkButton {
   font: inherit;
   font-size: var(--text-2xs);
@@ -1226,24 +1221,6 @@ tr:hover td { background: var(--surface-hover); }
   color: var(--text-tertiary);
 }
 
-.healthList {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-4);
-  margin: 0;
-  font-size: var(--text-xs);
-}
-
-.healthList dt {
-  color: var(--text-tertiary);
-}
-
-.healthList dd {
-  margin: 0;
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-}
-
 /* ------------------------------------------------------------------- board */
 
 .onboard__header {
@@ -1491,6 +1468,10 @@ tr:hover td { background: var(--surface-hover); }
   gap: var(--space-1);
 }
 
+/* The canvas fills its card and never widens it; the drawing is sized to the card in script. */
+.chart__canvas { display: block; width: 100%; }
+.analysis__section > .chart { min-width: 0; }
+
 .chart__caption h3 {
   font-size: var(--text-sm);
 }
@@ -1512,42 +1493,10 @@ tr:hover td { background: var(--surface-hover); }
   color: var(--text-secondary);
 }
 
-/*
- * SERIES ARE DISTINGUISHED BY A DASH PATTERN AS WELL AS A COLOUR, in the canvas and in the
- * legend, so a projector that flattens the palette does not flatten the meaning.
- */
-.chart__legendItem::before {
-  content: "———";
-  margin-inline-end: var(--space-1);
-  font-family: var(--font-mono);
-  color: var(--accent);
-}
-
-.chart__legendItem[data-series="1"]::before {
-  content: "– – –";
-  color: var(--energy-typical);
-}
-
-.chart__legendItem[data-series="2"]::before {
-  content: "· · ·";
-  color: var(--energy-high);
-}
-
-.chart__legendItem[data-series="3"]::before {
-  content: "–·–·";
-  color: var(--status-warn);
-}
-
 .chart__data summary {
   font-size: var(--text-2xs);
   color: var(--accent);
   cursor: pointer;
-}
-
-.analysis__money {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--space-3);
 }
 
 /* A ground and no outline: three figures side by side should read as one row of gauges. */
@@ -2397,7 +2346,7 @@ summary:focus-visible {
  * TWELVE GROUPS WITH THEIR COUNTS, NOT ONE TABLE OF EVERYTHING.
  *
  * A flat table answers "how many devices". Groups answer "twelve types, and here is where
- * each one goes", which is the claim the buyer came to check. The glyph and the measure come
+ * each one goes", which is the claim the buyer came to check. The mark and the measure come
  * off the taxonomy, so a thirteenth type cannot appear here without appearing there.
  */
 .typeGroups {
@@ -2421,12 +2370,6 @@ summary:focus-visible {
    "where does this one go" at a school that has not got one. */
 .typeHead[data-empty="true"] {
   opacity: 0.55;
-}
-
-.typeHead__glyph {
-  font-size: var(--text-xl);
-  line-height: 1;
-  color: var(--text-tertiary);
 }
 
 .typeHead__name {
@@ -2457,17 +2400,217 @@ summary:focus-visible {
   margin-inline-start: var(--space-3);
 }
 
+.typeHead__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 /*
- * THE AVOIDABLE SHARE, IN WORDS AS WELL AS IN COLOUR.
- *
- * A circuit lit in an empty room is money, not danger, so it has its own hue rather than the
- * alarm colour — and the word is here because this product never lets colour carry a meaning
- * on its own.
+ * A SENSOR TYPE, MARKED AS THE ROOM PLAN MARKS ITS DEVICES: the type's icon in a ring of the
+ * worst status among them, with the same count badges. One mark, one meaning, everywhere.
  */
-.chart__avoidable {
+.deviceMark {
+  position: relative;
+  flex: none;
+  display: inline-block;
+  width: var(--marker-head-device);
+  height: var(--marker-head-device);
+}
+.deviceMark .marker__disc { background: var(--surface-page); }
+.deviceMark[data-status="NO_DATA"] .marker__disc { border-style: dashed; }
+.deviceMark .badge { box-shadow: 0 0 0 2px var(--surface-card); }
+
+/* ------------------------------------------------------------ the type catalogue */
+
+/*
+ * THE TWELVE TYPES AND THE ONE OPENED. A list on the left grouped by the decision each type
+ * serves, the opened type's detail on the right; stacked on a narrow screen.
+ */
+.typeCatalogue {
+  display: grid;
+  grid-template-columns: minmax(16rem, 0.9fr) minmax(0, 1.6fr);
+  gap: var(--space-5);
+  align-items: start;
+  margin-block-start: var(--space-4);
+}
+
+.typeCatalogue__list { display: grid; gap: var(--space-4); }
+
+.typeCatalogue__domainName {
+  margin: 0 0 var(--space-1);
   font-size: var(--text-2xs);
-  color: var(--avoidable);
-  padding: var(--space-1) 0;
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.typeCatalogue__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.typeCatalogue__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.typeCatalogue__item:hover { background: var(--surface-hover); }
+.typeCatalogue__item[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.typeCatalogue__item:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.typeCatalogue__words { display: grid; gap: 1px; min-width: 0; }
+.typeCatalogue__name { font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.typeCatalogue__measures {
+  font-size: var(--text-2xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.typeCatalogue__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.typeDetail {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  position: sticky;
+  top: var(--space-3);
+}
+
+.typeDetail__head { display: flex; align-items: center; gap: var(--space-3); }
+.typeDetail__name { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.typeDetail__domain {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.typeDetail__decision { margin: 0; font-size: var(--text-sm); color: var(--text-primary); line-height: var(--leading-snug); }
+
+.typeDetail__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: var(--text-xs);
+}
+.typeDetail__facts dt { color: var(--text-tertiary); }
+.typeDetail__facts dd { margin: 0; color: var(--text-primary); }
+
+.typeDetail__privacy {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--status-stale);
+  background: var(--status-stale-bg);
+  color: var(--status-stale);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+}
+
+.typeDetail__subhead {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.typeDetail__note { margin: 0; font-size: var(--text-2xs); color: var(--text-secondary); line-height: var(--leading-snug); }
+.typeDetail .thresholdTable td:last-child { font-size: var(--text-2xs); color: var(--text-secondary); line-height: var(--leading-snug); }
+.typeDetail__go { justify-self: start; font-size: var(--text-2xs); }
+
+/* The contract sits at the head of the catalogue, above the list and the detail. */
+
+@media (max-width: 1100px) {
+  .typeCatalogue { grid-template-columns: 1fr; }
+  .typeDetail { position: static; }
+}
+
+/* --------------------------------------------------------------- the analysis */
+
+/*
+ * FIVE FIGURES AN OPERATOR COMPARES, THEN THE CHARTS THAT ARE THEIR EVIDENCE. A figure that
+ * belongs to the potential saving carries the avoidable hue as a rule along its top, so the
+ * colour a reader learns here is the colour of the saving on every bar below.
+ */
+.analysis__strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+.bigFigure { border-block-start: 3px solid var(--border-subtle); }
+.bigFigure[data-tone="avoidable"] { border-block-start-color: var(--avoidable); }
+.bigFigure__money {
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  line-height: var(--leading-snug);
+}
+.bigFigure__money .analysis__tariffInput {
+  inline-size: 4.5rem;
+  margin-inline: 2px;
+  padding: 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  background: var(--surface-sunken);
+}
+
+.analysis__section {
+  display: grid;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+}
+.analysis__sectionTitle { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.analysis__sectionHow { margin: 0; font-size: var(--text-2xs); color: var(--text-tertiary); }
+
+/* A legend of named swatches: the colour is never the only thing that says what a bar is. */
+.chart__legend { flex-wrap: wrap; row-gap: var(--space-1); }
+.chart__legendItem { display: inline-flex; align-items: center; gap: var(--space-2); }
+.chart__swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--swatch);
+}
+.chart__swatch[data-hatch="true"] {
+  background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--surface-card) 3px 4.5px);
+}
+
+.opportunityTable td:nth-child(4),
+.opportunityTable td:nth-child(5) {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ------------------------------------------------------------ session menu */
@@ -3086,30 +3229,30 @@ button.marker { cursor: pointer; }
 /* -------------------------------------------------------- the topic contract */
 
 /*
- * THE ONE PLACE THE TRANSPORT IS ON SCREEN. Closed until it is asked for, on the panel an
- * integrator opens; a closed disclosure is not in the document text, which is what keeps
+ * THE ONE PLACE THE TRANSPORT IS ON SCREEN. Closed until it is asked for, at the head of the
+ * type catalogue an integrator reads; a closed disclosure is not in the document text, which is what keeps
  * every operator surface free of it.
  */
-.healthList__contract {
-  margin-block-start: var(--space-4);
-  padding-block-start: var(--space-3);
-  border-block-start: 1px solid var(--border-subtle);
+.typeCatalogue__contract {
+  margin-block-start: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   font-size: var(--text-2xs);
-  max-width: 80ch;
 }
-.healthList__contract summary {
+.typeCatalogue__contract summary {
   cursor: pointer;
   color: var(--text-tertiary);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
 }
-.healthList__pattern {
+.typeCatalogue__pattern {
   margin: var(--space-2) 0 0;
   font-family: var(--font-mono);
   color: var(--text-primary);
   overflow-wrap: anywhere;
 }
-.healthList__contractNote {
+.typeCatalogue__contractNote {
   margin: var(--space-2) 0 0;
   color: var(--text-secondary);
   line-height: var(--leading-snug);

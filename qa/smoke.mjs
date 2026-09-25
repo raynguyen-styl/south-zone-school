@@ -653,12 +653,18 @@ await open('');
   );
 }
 
-// -------------------------------------------------------- devices and analysis scope
+// -------------------------------------------------------- devices and analysis
 
 await open('?tab=devices');
 {
+  // TWO PANELS: every device installed, and every type with its limits.
+  const panels = await page.evaluate(() => [...document.querySelectorAll('.ops__panelTab')].map((b) => b.dataset.panel));
+  check(panels.join(',') === 'installed,types', 'devices', `the Devices panels are ${panels.join(', ')}, not installed and types.`);
+  check((await page.locator('.ops__panels .scope').count()) === 0, 'devices', 'the school scope sits in the tab bar rather than on the installed list.');
   const options = await page.evaluate(() => [...document.querySelectorAll('.scope__picker option')].map((o) => o.textContent));
   check(options.length >= 3, 'devices', `the school scope offers ${options.length} options; expected all schools plus each onboarded one.`);
+  // EACH GROUP CARRIES THE ROOM PLAN'S MARK.
+  check((await page.locator('.typeHead .deviceMark .marker__icon').count()) === 12, 'devices', 'the installed groups do not each carry their type’s mark.');
   const chosen = await page.evaluate(() => {
     const select = document.querySelector('.scope__picker');
     const option = select?.options[1];
@@ -675,17 +681,60 @@ await open('?tab=devices');
   check((await page.locator('.stateWord').count()) >= 1, 'devices', 'the installed list carries no severity word.');
 }
 
+// A RETIRED PANEL OPENS THE INSTALLED LIST.
 await open('?tab=devices&panel=health');
+check(
+  (await page.locator('.ops__panelTab[data-panel="installed"][data-active="true"]').count()) === 1,
+  'devices',
+  'an address naming the retired health panel does not open the installed list.',
+);
+
+await open('?tab=devices&panel=types');
 {
-  check((await page.locator('.healthList__contract').count()) === 1, 'health', 'the topic contract is not stated on the health panel.');
-  const body = await text();
-  check(!/styl\/fm\//.test(body), 'health', 'the topic contract is open before it was asked for.');
+  check((await page.locator('.scope__picker').count()) === 0, 'types', 'the type catalogue carries a school scope.');
+  check((await page.locator('.typeCatalogue__item').count()) === 12, 'types', 'the catalogue does not list the twelve types.');
+  check((await page.locator('.typeCatalogue__item .deviceMark .marker__icon').count()) === 12, 'types', 'a type in the catalogue carries no mark.');
+  check((await page.locator('.typeCatalogue__contract').count()) === 1, 'types', 'the topic contract is not stated on the type catalogue.');
+  check(!/styl\/fm\//.test(await text()), 'types', 'the topic contract is open before it was asked for.');
+  await page.locator('.typeCatalogue__item[data-type="washroom-air"]').click();
+  await page.waitForTimeout(600);
+  check((await address()).includes('inspect=washroom-air'), 'types', 'opening a type did not carry it in the address.');
+  const detail = await page.evaluate(() => document.querySelector('.typeDetail')?.innerText ?? '');
+  check(/Washroom air-quality sensor/.test(detail), 'types', 'the opened type’s detail does not name it.');
+  check(/25 ppm/.test(detail) && /35 ppm/.test(detail) && /statute/i.test(detail), 'types', 'the ammonia limits and their authority are not in the type’s detail.');
+  check(/Read-only/.test(detail), 'types', 'the type’s detail does not say why its limits cannot be edited.');
+  check((await page.locator('.typeDetail input, .typeDetail select').count()) === 0, 'types', 'a control on the type’s detail could edit a limit.');
+  check(!/styl\/fm\//.test(detail), 'types', 'a type’s detail prints a topic.');
 }
 
 await open('?tab=analysis');
 {
   check((await page.locator('.scope__picker').count()) === 1, 'analysis', 'the analysis has no school scope.');
   check(!CAPTION.test(await text()), 'analysis', 'the analysis window still carries a generated-share note.');
+  check((await page.locator('.analysis__strip .bigFigure').count()) === 5, 'analysis', 'the analysis does not open with its five figures.');
+  // EVERY SCHOOL IN SCOPE: ONE COMPARISON CHART PER MEASURE, A BAR PER SCHOOL.
+  const titles = await page.evaluate(() => [...document.querySelectorAll('.chart h3')].map((h) => h.textContent));
+  check(
+    titles.length === 3 && titles.every((t) => /by school/.test(t)),
+    'analysis',
+    `with every school in scope the charts are ${titles.join(' | ')}, not three comparisons by school.`,
+  );
+  check((await page.locator('.chart__swatch[data-hatch="true"]').count()) >= 1, 'analysis', 'the avoidable draw is not hatched in the legend.');
+  // EVERY CHART STATES ITS WINDOW AND ITS REPORT COUNT.
+  const windows = await page.evaluate(() => [...document.querySelectorAll('.chart')].map((c) => c.querySelector('.chart__note')?.textContent ?? ''));
+  check(windows.length > 0 && windows.every((w) => /report/.test(w)), 'analysis', 'a chart does not state the window and the reports it was drawn from.');
+  const body = await text();
+  check(/Avoidable/.test(body) && /per kWh/.test(body), 'analysis', 'the potential saving is not named, or its money is not beside its tariff.');
+  // A SCHOOL'S ROW OPENS THAT SCHOOL.
+  await page.evaluate(() => document.querySelector('.chart .chart__data button')?.click());
+  await page.waitForTimeout(SETTLE_MS);
+  check((await address()).includes('school='), 'analysis', 'a school’s row on a comparison chart did not scope the tab to it.');
+  const schoolTitles = await page.evaluate(() => [...document.querySelectorAll('.chart h3')].map((h) => h.textContent));
+  check(
+    schoolTitles.length === 3 && schoolTitles.some((t) => /^Circuit draw at /.test(t)),
+    'analysis',
+    `one school in scope does not name its circuits: ${schoolTitles.join(' | ')}`,
+  );
 }
 
 await open('?tab=operations&panel=caretakers');
@@ -769,7 +818,8 @@ if (failures.length > 0) {
 
 console.log(
   `\nsmoke OK — ${checks} checks: four tabs, four altitudes zoomed through, a school, a room `
-  + 'and a device named on hover, a floor picked, a device opened, both themes, both data '
+  + 'and a device named on hover, a floor picked, a device opened, a sensor type opened, the '
+  + 'analysis comparing schools and then naming circuits, both themes, both data '
   + 'sources, the board narrowed to a room and fired, a figure in the band followed to its '
   + `room, and the onboarding of the staged school, at ${BASE}, with no console error.`,
 );

@@ -48,6 +48,15 @@ export const CLOSE_HOUR = 19;
 export const NOMINAL_LOAD = 0.82;
 
 /**
+ * The hours a draw seen now is priced over, for the analysis's potential saving.
+ *
+ * **A SCHOOL DAY, NOT A YEAR.** Annualising a snapshot is the single easiest way to produce a
+ * number that is off by an order of magnitude, and the room will ask how it was got. Ten hours
+ * is the lit part of a school day; the figure says it is a snapshot wherever it is shown.
+ */
+export const SAVING_HOURS = 10;
+
+/**
  * Whether a space is scheduled lit at this instant.
  *
  * Corridors and staircases stay lit an hour either side, because they are circulation and

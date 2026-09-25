@@ -212,10 +212,12 @@ gate that could be satisfied by a grep is a gate that will be.
 what is named, because OpenStreetMap's ODbL and the Singapore Open Data Licence are
 obligations a layout change must not be able to drop. `no-rendered-topics` proves the
 transport is on no operator surface and still reachable in one — the topic-contract
-disclosure on the platform-health panel — because a static gate can see what a module BUILDS,
-not what it prints. `smoke` walks the whole demonstration: four tabs, four altitudes zoomed
-through, the markers named on hover, both themes, both sources, the board narrowed to a room
-and fired, a figure in the band followed to its room, and the staged school onboarded.
+disclosure at the head of the Devices tab's sensor-type catalogue — because a static gate can
+see what a module BUILDS, not what it prints. `smoke` walks the whole demonstration: four
+tabs, four altitudes zoomed through, the markers named on hover, a sensor type opened, the
+analysis comparing schools and then naming one school's circuits, both themes, both sources,
+the board narrowed to a room and fired, a figure in the band followed to its room, and the
+staged school onboarded.
 
 `lint:undef` exists because vanilla ESM will not tell you about an undefined reference until
 the line executes, and a demonstration has screens a smoke test may not reach.

@@ -71,7 +71,7 @@ export function countsInWords(counts) {
  * @param {boolean} [options.dots] draw an empty dot per state rather than a figure (a device)
  * @returns {HTMLElement[]} the badges
  */
-function badgeNodes(doc, counts, { dots = false } = {}) {
+export function badgeNodes(doc, counts, { dots = false } = {}) {
   return badgesFor(counts).map((b) => {
     const node = doc.createElement('span');
     node.className = `badge badge--${b.key}${dots ? ' badge--dot' : ''}`;

@@ -2,15 +2,15 @@
  * charts.js — the drawing, in about two hundred lines and no dependency.
  *
  * **THE STACK RULES CLOSE THE DEPENDENCY LIST, AND A CHARTING LIBRARY IS THE COMMONEST WAY
- * THAT LIST GETS REOPENED.** Two chart types are needed here: a ranked bar and a series over
- * time. Both are a loop and a path. A library would bring a hundred kilobytes, its own
+ * THAT LIST GETS REOPENED.** Two chart types are needed here: stacked horizontal bars and a
+ * device's own readings over time. Both are a loop and a path. A library would bring a hundred kilobytes, its own
  * colour opinions — which would immediately violate the no-colour-literals rule — and an
  * accessibility story we would then have to audit.
  *
  * **EVERY CHART CARRIES A TABLE.** The canvas is the picture; the table beside it is the
  * data, in the document, where a screen reader reaches it and a reader who wants the number
  * rather than the shape can have it. That is also why a chart never depends on colour to
- * distinguish its series: each one is labelled.
+ * distinguish its series: each one is named in a legend.
  *
  * **A CHART WITH NOTHING IN IT SAYS SO.** An empty pair of axes reads as a chart that is
  * still loading, or worse as a real measurement of zero.
@@ -47,7 +47,13 @@ function surface(doc, host, height) {
   // reader that skips it loses nothing.
   canvas.setAttribute('aria-hidden', 'true');
   host.appendChild(canvas);
-  const width = host.clientWidth || 640;
+  // THE CONTENT BOX, NOT THE PADDING BOX: a canvas as wide as its card's padding box pushes
+  // the card past the column it sits in.
+  const style = doc.defaultView?.getComputedStyle(host);
+  const inset = style
+    ? (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
+    : 0;
+  const width = Math.max(240, (host.clientWidth || 640) - inset);
   const ratio = Math.min(doc.defaultView?.devicePixelRatio ?? 1, 2);
   canvas.width = width * ratio;
   canvas.height = height * ratio;
@@ -59,19 +65,37 @@ function surface(doc, host, height) {
 }
 
 /**
- * A ranked bar chart: one bar per row, largest first.
+ * Horizontal bars, each a stack of segments in declared series.
+ *
+ * **ONE CHART SHAPE FOR THE WHOLE ANALYSIS TAB.** A comparison across schools is a bar per
+ * school stacked by status, by avoidable and in-use draw, or by how a room differs from its
+ * booking; a ranked list of circuits is the same chart with a bar per circuit. A single series
+ * is a stack of one.
+ *
+ * **THE JUDGEMENT GOES ON THE MARK.** Where a series is avoidable draw it is drawn in its own
+ * hue and hatched, so the potential saving is on the bar a reader is looking at rather than in
+ * a caption underneath it — and the hatch, the legend's words and the table carry it for a
+ * projector that flattens the palette.
+ *
+ * **A ROW OPENS WHAT IT NAMES**, from the canvas under the pointer and from the table's Open
+ * button, which is the keyboard's way in.
  *
  * @param {object} options options
  * @param {Document} options.doc the document
  * @param {HTMLElement} options.host where it goes
  * @param {string} options.title what it shows
  * @param {string} options.valueAxis what the bars measure, with its unit
- * @param {string} options.note the window and report count it was drawn from
- * @param {Array<{label: string, value: number, detail?: string, onOpen?: Function}>} options.rows the rows
+ * @param {string} [options.orderNote] how the rows are ordered, stated on screen
+ * @param {string} [options.note] the window and report count, or any other qualification
+ * @param {Array<{key: string, label: string, token: string, hatch?: boolean}>} options.series the series, in stacking order
+ * @param {Array<{label: string, values: Record<string, number>, trailing?: string, detail?: string, onOpen?: Function}>} options.rows the rows, in the order drawn
+ * @param {string} [options.emptyText] what an empty chart says
+ * @param {(n: number) => string} [options.format] how a value is written
  * @returns {HTMLElement} the chart
  */
-export function barChart({
-  doc, host, title, valueAxis, note, rows, avoidable = false,
+export function stackedBars({
+  doc, host, title, valueAxis, orderNote = '', note = '', series, rows, emptyText,
+  format = formatNumber,
 }) {
   const figure = doc.createElement('figure');
   figure.className = 'chart';
@@ -84,8 +108,7 @@ export function barChart({
   caption.appendChild(h);
   const axis = doc.createElement('p');
   axis.className = 'chart__axis';
-  axis.textContent = `Bars: ${valueAxis}. Ordered largest first.`
-    + (avoidable ? ' The whole of each bar is avoidable.' : '');
+  axis.textContent = `Bars: ${valueAxis}.${orderNote ? ` ${orderNote}` : ''}`;
   caption.appendChild(axis);
   if (note) {
     const p = doc.createElement('p');
@@ -95,66 +118,82 @@ export function barChart({
   }
   figure.appendChild(caption);
 
+  // THE LEGEND NAMES EVERY COLOUR, so no series is carried by its hue alone.
+  const legend = doc.createElement('ul');
+  legend.className = 'chart__legend';
+  for (const s of series) {
+    const item = doc.createElement('li');
+    item.className = 'chart__legendItem';
+    const swatch = doc.createElement('span');
+    swatch.className = 'chart__swatch';
+    swatch.style.setProperty('--swatch', `var(--${s.token})`);
+    if (s.hatch) swatch.dataset.hatch = 'true';
+    swatch.setAttribute('aria-hidden', 'true');
+    item.append(swatch, s.label);
+    legend.appendChild(item);
+  }
+  figure.appendChild(legend);
+
   if (rows.length === 0) {
-    // NOT AN EMPTY AXIS PAIR. An empty chart reads as still-loading, or as a measurement
-    // of zero, and neither is what is being said.
+    // NOT AN EMPTY AXIS PAIR. An empty chart reads as still-loading, or as a measurement of
+    // zero, and neither is what is being said.
     const empty = doc.createElement('p');
     empty.className = 'empty';
-    empty.textContent = 'Nothing in this window. No reading has been received that this '
-      + 'chart could be drawn from.';
+    empty.textContent = emptyText ?? 'Nothing in this window. No reading has been received that '
+      + 'this chart could be drawn from.';
     figure.appendChild(empty);
     return figure;
   }
 
-  const ordered = [...rows].sort((a, b) => b.value - a.value);
-  const drawn = ordered.slice(0, MAX_BARS);
-  if (ordered.length > drawn.length) {
+  const total = (r) => series.reduce((n, s) => n + (r.values[s.key] ?? 0), 0);
+  const drawn = rows.slice(0, MAX_BARS);
+  if (rows.length > drawn.length) {
     const capped = doc.createElement('p');
     capped.className = 'chart__note';
-    capped.textContent = `Showing the ${drawn.length} largest of ${ordered.length}. The rest `
-      + 'are in the table below; nothing has been dropped.';
+    capped.textContent = `Showing the first ${drawn.length} of ${rows.length}. The rest are in `
+      + 'the table below; nothing has been dropped.';
     caption.appendChild(capped);
   }
 
-  // **A RANKED BAR CHART WHOSE BARS ARE UNLABELLED IS A PICTURE OF SOME NUMBERS.** The first
-  // version drew twenty-five anonymous bars, which told a reader the shape of the
-  // distribution and nothing whatever about which circuit to go and look at. The gutter is a
-  // fraction of the width rather than a fixed figure, so it holds on a projector too.
-  const height = Math.max(120, drawn.length * 26 + PAD.top + PAD.bottom);
+  const step = 28;
+  const height = Math.max(90, drawn.length * step + PAD.top + PAD.bottom);
   const s = surface(doc, figure, height);
-
   if (s) {
     const palette = readPalette(doc);
-    const { ctx, width } = s;
-    const max = Math.max(...drawn.map((r) => r.value), 1);
-    const left = Math.min(260, width * 0.42);
-    const plotW = width - left - PAD.right - 56;
+    const { canvas, ctx, width } = s;
+    const max = Math.max(...drawn.map(total), 1);
+    const left = Math.min(240, width * 0.34);
+    const trailingW = Math.min(170, width * 0.2);
+    const plotW = Math.max(40, width - left - trailingW - PAD.right);
     const barH = 16;
-    const step = (height - PAD.top - PAD.bottom) / drawn.length;
 
     ctx.strokeStyle = palette['border-subtle'];
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(left, PAD.top);
     ctx.lineTo(left, height - PAD.bottom);
-    ctx.lineTo(width - PAD.right, height - PAD.bottom);
+    ctx.lineTo(left + plotW, height - PAD.bottom);
     ctx.stroke();
 
     ctx.font = '11px ui-monospace, monospace';
     ctx.textBaseline = 'middle';
+    const hatch = hatchPattern(doc, ctx, palette['surface-card']);
 
     drawn.forEach((r, i) => {
       const mid = PAD.top + i * step + step / 2;
-      const w = (r.value / max) * plotW;
-      // **THE JUDGEMENT GOES ON THE MARK, NOT IN A CAPTION UNDERNEATH IT.** Stating the
-      // avoidable share only in a sentence below the chart asks the reader to carry a number
-      // back up to a shape, and that is the step at which a room stops following — on the
-      // one figure a buyer will repeat to their own board.
-      //
-      // Its own hue, never the alarm colour: a circuit lit in an empty room is money, not
-      // danger, and painting it red on a chart a buyer may photograph overstates it.
-      ctx.fillStyle = avoidable ? palette.avoidable : palette.accent;
-      ctx.fillRect(left, mid - barH / 2, Math.max(1, w), barH);
+      let x = left;
+      for (const ser of series) {
+        const v = r.values[ser.key] ?? 0;
+        if (v <= 0) continue;
+        const w = (v / max) * plotW;
+        ctx.fillStyle = palette[ser.token];
+        ctx.fillRect(x, mid - barH / 2, Math.max(1, w), barH);
+        if (ser.hatch && hatch) {
+          ctx.fillStyle = hatch;
+          ctx.fillRect(x, mid - barH / 2, Math.max(1, w), barH);
+        }
+        x += w;
+      }
 
       ctx.fillStyle = palette['text-secondary'];
       ctx.textAlign = 'right';
@@ -162,144 +201,62 @@ export function barChart({
 
       ctx.fillStyle = palette['text-primary'];
       ctx.textAlign = 'left';
-      ctx.fillText(formatNumber(r.value), left + Math.max(1, w) + 6, mid);
+      ctx.fillText(clip(ctx, r.trailing ?? format(total(r)), trailingW - 8), x + 6, mid);
     });
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = palette['text-tertiary'];
     ctx.fillText('0', left, height - PAD.bottom + 6);
+
+    // THE ROW UNDER THE POINTER OPENS WHAT IT NAMES.
+    const rowAt = (event) => {
+      const y = event.offsetY - PAD.top;
+      const i = Math.floor(y / step);
+      return y >= 0 && i >= 0 && i < drawn.length ? drawn[i] : null;
+    };
+    canvas.addEventListener('mousemove', (event) => {
+      canvas.style.cursor = rowAt(event)?.onOpen ? 'pointer' : 'default';
+    });
+    canvas.addEventListener('click', (event) => rowAt(event)?.onOpen?.());
   }
 
-  figure.appendChild(table(doc, ['', valueAxis, ''], ordered.map((r) => [
-    r.label, formatNumber(r.value), r.detail ?? '',
-  ]), ordered));
-
-  // IT IS STILL NEVER COLOUR ALONE. The word and the total are in the document, for the same
-  // reason every severity carries its word.
-  if (avoidable) {
-    const word = doc.createElement('p');
-    word.className = 'chart__avoidable';
-    word.textContent = `Avoidable: ${formatNumber(ordered.reduce((n, r) => n + r.value, 0))}`
-      + ' in total, and every bar above is avoidable in full.';
-    figure.appendChild(word);
-  }
+  figure.appendChild(table(
+    doc,
+    ['', ...series.map((ser) => ser.label), valueAxis, ''],
+    rows.map((r) => [
+      r.label,
+      ...series.map((ser) => (r.values[ser.key] ? format(r.values[ser.key]) : '—')),
+      r.trailing ?? format(total(r)),
+      r.detail ?? '',
+    ]),
+    rows,
+  ));
   return figure;
 }
 
 /**
- * A series over time.
- *
- * @param {object} options options
- * @param {Document} options.doc the document
- * @param {HTMLElement} options.host where it goes
- * @param {string} options.title what it shows
- * @param {string} options.valueAxis what the line measures, with its unit
- * @param {string} options.timeAxis what the horizontal axis is
- * @param {string} options.note the window and report count
- * @param {Array<{label: string, points: Array<[number, number]>}>} options.series the series
- * @returns {HTMLElement} the chart
+ * A diagonal hatch in the card's own ground, laid over a series that must read without its
+ * colour.
+ * @param {Document} doc the document
+ * @param {CanvasRenderingContext2D} ctx the chart's context
+ * @param {string} ink the hatch's colour, from a token
+ * @returns {CanvasPattern|null} the pattern
  */
-export function lineChart({ doc, host, title, valueAxis, timeAxis, note, series }) {
-  const figure = doc.createElement('figure');
-  figure.className = 'chart';
-  host.appendChild(figure);
-
-  const caption = doc.createElement('figcaption');
-  caption.className = 'chart__caption';
-  const h = doc.createElement('h3');
-  h.textContent = title;
-  caption.appendChild(h);
-  const axis = doc.createElement('p');
-  axis.className = 'chart__axis';
-  axis.textContent = `Vertical: ${valueAxis}. Horizontal: ${timeAxis}.`;
-  caption.appendChild(axis);
-  if (note) {
-    const p = doc.createElement('p');
-    p.className = 'chart__note';
-    p.textContent = note;
-    caption.appendChild(p);
-  }
-  figure.appendChild(caption);
-
-  const withPoints = series.filter((s) => s.points.length > 0);
-  if (withPoints.length === 0) {
-    const empty = doc.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = 'No history yet. This chart is drawn only from reports that have '
-      + 'actually arrived, so it stays empty until they do.';
-    figure.appendChild(empty);
-    return figure;
-  }
-
-  const height = 200;
-  const s = surface(doc, figure, height);
-
-  if (s) {
-    const palette = readPalette(doc);
-    const { ctx, width } = s;
-    const all = withPoints.flatMap((x) => x.points);
-    const minX = Math.min(...all.map((p) => p[0]));
-    const maxX = Math.max(...all.map((p) => p[0]));
-    const minY = Math.min(...all.map((p) => p[1]), 0);
-    const maxY = Math.max(...all.map((p) => p[1]), 1);
-    const plotW = width - PAD.left - PAD.right;
-    const plotH = height - PAD.top - PAD.bottom;
-    const x = (v) => PAD.left + ((v - minX) / (maxX - minX || 1)) * plotW;
-    const y = (v) => PAD.top + plotH - ((v - minY) / (maxY - minY || 1)) * plotH;
-
-    ctx.strokeStyle = palette['border-subtle'];
-    ctx.beginPath();
-    ctx.moveTo(PAD.left, PAD.top);
-    ctx.lineTo(PAD.left, height - PAD.bottom);
-    ctx.lineTo(width - PAD.right, height - PAD.bottom);
-    ctx.stroke();
-
-    // SERIES ARE DISTINGUISHED BY DASH PATTERN AS WELL AS COLOUR, so a projector that
-    // flattens the palette does not flatten the meaning.
-    const dashes = [[], [6, 4], [2, 3], [9, 3, 2, 3]];
-    withPoints.forEach((line, i) => {
-      ctx.strokeStyle = [palette.accent, palette['energy-typical'], palette['energy-high'],
-        palette['status-warn']][i % 4];
-      ctx.setLineDash(dashes[i % dashes.length]);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      line.points.forEach((p, k) => {
-        if (k === 0) ctx.moveTo(x(p[0]), y(p[1]));
-        else ctx.lineTo(x(p[0]), y(p[1]));
-      });
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = palette['text-tertiary'];
-    ctx.font = '11px ui-monospace, monospace';
-    ctx.textBaseline = 'top';
-    ctx.fillText(formatNumber(maxY), 6, PAD.top);
-    ctx.fillText(formatNumber(minY), 6, height - PAD.bottom - 10);
-  }
-
-  const legend = doc.createElement('ul');
-  legend.className = 'chart__legend';
-  withPoints.forEach((line, i) => {
-    const item = doc.createElement('li');
-    item.className = 'chart__legendItem';
-    item.dataset.series = String(i);
-    item.textContent = line.label;
-    legend.appendChild(item);
-  });
-  figure.appendChild(legend);
-
-  figure.appendChild(table(
-    doc,
-    ['Series', 'Points', 'Latest'],
-    withPoints.map((line) => [
-      line.label,
-      String(line.points.length),
-      formatNumber(line.points[line.points.length - 1][1]),
-    ]),
-  ));
-  return figure;
+function hatchPattern(doc, ctx, ink) {
+  const tile = doc.createElement('canvas');
+  tile.width = 6;
+  tile.height = 6;
+  const t = tile.getContext('2d');
+  if (!t) return null;
+  t.strokeStyle = ink;
+  t.globalAlpha = 0.55;
+  t.lineWidth = 1.5;
+  t.beginPath();
+  t.moveTo(0, 6);
+  t.lineTo(6, 0);
+  t.stroke();
+  return ctx.createPattern(tile, 'repeat');
 }
 
 /**
