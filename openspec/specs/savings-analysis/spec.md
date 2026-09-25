@@ -58,55 +58,6 @@ not theirs.
 - **WHEN** a saving is stated
 - **THEN** it is stated in energy units, with the monetary equivalent secondary
 
-### Requirement: The analysis names the school and the circuit specifically enough to act on
-
-The analysis tab SHALL attribute waste to a named school, block and circuit rather than to an
-estate-wide total alone, SHALL divide every chart by school so that each school's contribution
-is readable on its own, and SHALL order what it shows by the size of the avoidable figure.
-
-"The estate wastes eleven per cent" is a fact nobody can act on. "This corridor circuit at
-this school draws its full rating through the night" is a work order. The brief's whole
-argument for instrumentation is that the platform localises waste, so an analysis that only
-totals it is arguing the opposite case.
-
-Dividing by school is the same argument one level up. A single bar chart mixing every
-school's circuits answers *which circuit* and not *which school*, and *which school* is the
-question the buyer is holding — they run forty-eight of them and they are deciding where to
-send somebody tomorrow. It is also the shape that scales: a chart that is legible for two
-schools and illegible for twelve has quietly conceded that this is a two-school
-demonstration.
-
-#### Scenario: Waste is attributed to a circuit
-
-- **WHEN** the energy analysis is rendered
-- **THEN** each row names the school, the block and the circuit it is about
-
-#### Scenario: Every chart is divided by school
-
-- **WHEN** more than one school is onboarded
-- **THEN** each chart presents each school's figures as its own grouping, named, rather than
-  interleaving them in one series
-
-#### Scenario: One school's figures can be read alone
-
-- **WHEN** a school's grouping is read
-- **THEN** its own total and its own rows are legible without subtracting another school's
-
-#### Scenario: The ordering is by avoidable energy
-
-- **WHEN** rows are ordered
-- **THEN** the largest avoidable figure is first, and the ordering rule is stated on screen
-
-#### Scenario: A row opens the place it names
-
-- **WHEN** a row is activated
-- **THEN** the twin tab opens at the room that row is about
-
-#### Scenario: A school with nothing avoidable says so
-
-- **WHEN** an onboarded school has no avoidable draw in the window
-- **THEN** its grouping states that rather than drawing a bar of zero
-
 ### Requirement: Utilisation is compared against the timetable and is never raised as an alarm
 
 The analysis tab SHALL compare counted occupancy against the timetabled use of a room, SHALL
@@ -155,23 +106,20 @@ who spots either assumption stops believing the energy figures too.
 
 ### Requirement: Charts are drawn without a charting library and stay readable without colour
 
-Every chart SHALL be drawn with the platform's own drawing code rather than a third-party
-charting dependency, SHALL label its axes with units, and SHALL distinguish its series by more
-than colour. Where a chart distinguishes avoidable from unavoidable quantity, it SHALL carry
-that distinction on the marks themselves and SHALL label the avoidable portion in words as
-well as in colour.
+Every chart SHALL be drawn with the platform's own drawing code on a canvas rather than a
+third-party charting dependency, SHALL label its axes with units, SHALL carry a legend naming
+each series beside its colour, and SHALL distinguish its series by more than colour. Where a
+chart distinguishes avoidable from unavoidable quantity, it SHALL carry that distinction on the
+marks themselves — the avoidable portion in its own hue and hatched, the draw in a timetabled
+room in a neutral hue — and SHALL label the avoidable portion in words as well as in colour.
+A status chart SHALL use the severity colours with their words; a utilisation chart SHALL NOT
+use a severity colour.
 
 The stack rules close the dependency list, and a charting library is the most common way that
-list gets reopened. The legibility rule is the same one the rest of the product follows: a
-projector that flattens the palette must not flatten the meaning.
-
-Colouring the avoidable portion on the bar puts the judgement where the quantity is. Stating
-it only in a caption underneath asks the reader to carry a number from a sentence back up to
-a shape, which is the step at which a room stops following — and the avoidable share is the
-one figure on this tab the buyer will repeat to their own board.
-
-It is still never colour alone. The avoidable portion carries its word and its figure, for
-the same reason every severity does.
+list gets reopened. Colouring the avoidable portion on the bar puts the judgement where the
+quantity is, which is the potential saving Ray asked to see at a glance (25 September 2026).
+It is still never colour alone: the hatch, the legend's words and the figures in the table
+carry the same distinction.
 
 #### Scenario: No charting dependency is added
 
@@ -181,8 +129,8 @@ the same reason every severity does.
 #### Scenario: Avoidable quantity is marked on the chart itself
 
 - **WHEN** a chart shows draw of which some part is avoidable
-- **THEN** the avoidable part is distinguished on the mark rather than only in a note beneath
-  it
+- **THEN** the avoidable part is drawn in its own hue with a hatch on the mark, and the
+  legend names it
 
 #### Scenario: The avoidable portion is labelled in words
 
@@ -192,7 +140,8 @@ the same reason every severity does.
 #### Scenario: Series are distinguishable without colour
 
 - **WHEN** a chart carries more than one series
-- **THEN** each series is labelled, and the labelling does not depend on colour alone
+- **THEN** each series is named in the legend and in the chart's table, and the avoidable
+  series also carries a hatch
 
 #### Scenario: Axes carry units
 
@@ -209,7 +158,8 @@ the same reason every severity does.
 The Analysis working area SHALL offer a control that scopes it to all onboarded schools or
 to one of them, SHALL read and write that scope through the one selection the address
 carries, SHALL compute every figure, chart and window note from the scoped readings alone,
-and SHALL state the scope beside the figures. The exported report SHALL carry the scope it
+and SHALL state the scope beside the figures. With every school in scope the charts compare
+the schools; with one in scope they describe it. The exported report SHALL carry the scope it
 was exported under.
 
 A saving stated across two schools is not the saving either school's estates manager asked
@@ -220,13 +170,14 @@ the wrong one.
 #### Scenario: Scoping to one school
 
 - **WHEN** one onboarded school is chosen in the scope control
-- **THEN** the avoidable-energy figure, the money figure, the walk figure and every chart are
-  computed from that school's readings only, and the heading names the school
+- **THEN** the figure strip and every chart are computed from that school's readings only,
+  and the heading names the school
 
 #### Scenario: All schools
 
 - **WHEN** the scope is set to all schools
-- **THEN** the figures and charts cover every onboarded school and the heading says so
+- **THEN** the figures cover every onboarded school, the charts compare them one row per
+  school, and the heading says so
 
 #### Scenario: The export names its scope
 
@@ -257,3 +208,77 @@ in the clock line.
 
 - **WHEN** a report is exported
 - **THEN** the file states the period aggregated and the tariff applied
+
+### Requirement: Across every school the analysis compares schools; within one it names the circuit
+
+With every onboarded school in scope, the analysis tab SHALL present each measure as one
+comparison chart with one row per school — device status by school, potential saving by
+school, and rooms against their timetable by school — and SHALL NOT repeat a chart for each
+school. It SHALL name the largest single opportunities across the estate in a table that
+states the school, the block and the room of each. With one school in scope, it SHALL
+attribute draw to a named circuit, block and room, ordered by the avoidable figure. A row
+SHALL open the place it names: a school row scopes the tab to that school, and a circuit or
+room row opens that room on the Dashboard.
+
+Ray's direction of 25 September 2026: with every school selected an operator scrolled a stack
+of near-identical charts and could not compare schools at all. The comparison is the
+question — *which school first* — and the circuit is the answer within one; "the estate
+wastes eleven per cent" is still a fact nobody can act on.
+
+#### Scenario: All schools compares schools
+
+- **WHEN** the scope is every onboarded school
+- **THEN** each chart holds one row per school, named, and no chart is drawn per school
+
+#### Scenario: The largest opportunities are named down to the room
+
+- **WHEN** the scope is every onboarded school and some draw is avoidable
+- **THEN** a table names the largest opportunities with each one's school, block and room,
+  largest first, and each opens its room
+
+#### Scenario: One school names its circuits
+
+- **WHEN** one school is in scope
+- **THEN** its circuits are drawn by name, the largest avoidable first, and the ordering rule
+  is stated on screen
+
+#### Scenario: A school row narrows the scope
+
+- **WHEN** a school's row on a comparison chart is activated
+- **THEN** the tab is scoped to that school
+
+#### Scenario: A school with nothing avoidable says so
+
+- **WHEN** an onboarded school has no avoidable draw in the window
+- **THEN** its row states that rather than drawing a bar of zero
+
+### Requirement: The tab opens with the figures an operator compares
+
+The analysis tab SHALL open, for the schools in scope, with a strip of figures computed from
+the held readings: the potential saving in kilowatt-hours over a school day with its money at
+the reader's tariff beneath it and the tariff control beside it, the share of current circuit
+draw that is avoidable, the number of rooms used differently from their timetable, the number
+of dispensers and bins due a visit, and the morning walk avoided with its assumption. A figure
+with nothing to count SHALL say so in words rather than printing a zero.
+
+These are the five figures an estates manager repeats: what it would save, how much of the
+draw is waste, where the timetable is wrong, what housekeeping must do today, and the walk the
+platform replaces. Stating them first, for the scope on screen, is what makes the charts
+beneath them evidence rather than decoration.
+
+#### Scenario: The strip follows the scope
+
+- **WHEN** the scope changes from all schools to one
+- **THEN** every figure in the strip is recomputed from that school's readings
+
+#### Scenario: Money sits under the energy it prices
+
+- **WHEN** the potential saving is stated
+- **THEN** its kilowatt-hours are stated first and its money beneath, beside the tariff and
+  its unit
+
+#### Scenario: Nothing to count says so
+
+- **WHEN** no circuit is drawing in an empty room
+- **THEN** the saving figure states that in words, and no zero kilowatt-hours or zero dollars
+  is printed

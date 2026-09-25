@@ -7,68 +7,6 @@ they believe the map.
 
 ## Requirements
 
-### Requirement: Every registered device at a school is one row in one list
-
-The platform SHALL present, for the school in the current selection, one row per device in
-that school's registry, grouped by sensor type with each group stating that type's glyph,
-what it measures and how many devices it holds. Each row SHALL state where the device is,
-its latest reading with its unit, the band that reading falls in, its state as a severity
-word, the quality of that reading and its count of missed reports. No row SHALL state the
-topic the device publishes on. The list SHALL be built from the school's registry and SHALL
-NOT hold a device, a room or a school identifier written into a view module.
-
-A buyer with an estate in their head is asking whether this platform knows their devices or
-only draws a picture of a building. A room panel answers for one room at a time; a list of
-every device is what turns the taxonomy from a claim on a slide into something an evaluator
-can count. Building it from the registry is also what keeps Definition of Done criterion 2
-true: a school that onboards as data appears here with no view edited.
-
-Grouping by sensor type is what makes the list argue for the taxonomy rather than merely
-satisfy it. One flat table of everything answers *how many devices*; twelve groups with their
-counts answer *twelve types, and here is where each one goes*, which is the claim the buyer
-came to check. The glyph comes from the taxonomy, so a thirteenth type cannot appear here
-without appearing there.
-
-The topic left the row because a column of topic strings across an entire estate is the
-implementation printed as furniture. It remains, once, in a device's own detail, behind a
-disclosure the integrator who asked for it will open.
-
-#### Scenario: The row count equals the registry
-
-- **WHEN** a school whose package registers a known number of devices is selected
-- **THEN** the list holds exactly that many rows, with no device absent and none invented
-
-#### Scenario: The list is grouped by sensor type with counts
-
-- **WHEN** the list is rendered
-- **THEN** each group is headed by a sensor type from the taxonomy, carrying its glyph, its
-  measure and the count of devices in it, and the counts sum to the row count
-
-#### Scenario: Every row carries the topic its device publishes on
-
-- **WHEN** each device's integration disclosure is expanded from its detail
-- **AND** the topic it states is compared against the topic the taxonomy builds for that
-  device
-- **THEN** they are identical, and every one of them is matched by the estate wildcard
-  `styl/fm/+/#`
-- **AND** no topic appears on the row itself
-
-#### Scenario: No topic is printed in the list
-
-- **WHEN** the list is rendered in full or filtered
-- **THEN** no topic string appears in it
-
-#### Scenario: A type with no device installed says so rather than showing a zero
-
-- **WHEN** a sensor type the taxonomy declares has no device at the selected school
-- **THEN** the group states that none is installed, rather than printing a count of zero
-
-#### Scenario: No school, room or device identifier is written into the view
-
-- **WHEN** the modules that render the list are searched for identifiers
-- **THEN** none is found, and the build gate that forbids a school identifier outside the
-  data layer passes
-
 ### Requirement: Selecting a device row and selecting a room in the twin are one selection
 
 Activating a row SHALL frame and open the room that holds that device in the school twin,
@@ -155,70 +93,36 @@ one is meant is the difference between a screen that reassures and a screen that
 
 ### Requirement: Every threshold is shown read-only with its authority and its published basis
 
-The thresholds view SHALL present each threshold with its warning level, its alarm level,
-its clear band, its authority classification and the sentence giving its basis, SHALL express
-a sustain requirement as a number of reports and a staleness tolerance as a number of missed
-reports, and SHALL NOT offer any control that edits a threshold. It SHALL state on screen why
-the figures are not editable, and SHALL take every figure from the published threshold data
-rather than from a figure typed into the view.
+Each sensor type's detail SHALL present every threshold the type is judged against with its
+warning level, its alarm level, its clear band, its authority classification and the sentence
+giving its basis, SHALL express a staleness tolerance as a number of missed reports, and SHALL
+NOT offer any control that edits a threshold. It SHALL state why the figures are not editable,
+and SHALL take every figure from the published threshold data rather than from a figure typed
+into the view. A discrete type SHALL state its declared states and that its severity comes
+from the threshold table.
 
 "Where does that number come from?" is the question that decides whether the rest of the
 screen is believed. A statutory exposure limit such as the long-term and short-term ammonia
 levels is not the operator's to move, and an editable field that changes nothing downstream
-is worse than no field at all, because the buyer will discover it is theatre after they have
-trusted it. Naming the authority on each row is what lets a reader tell a law from a standard
-from a rule we chose.
+is worse than no field at all. Naming the authority on each row is what lets a reader tell a
+law from a standard from a rule we chose.
 
 #### Scenario: No figure is retyped
 
-- **WHEN** every figure in the thresholds view is compared against the published threshold
-  data
+- **WHEN** every figure in a type's detail is compared against the published threshold data
 - **THEN** each one matches, and no threshold figure appears as a literal in a view module
 
 #### Scenario: A statutory row names its authority and its basis
 
-- **WHEN** a row whose authority is statutory is read
+- **WHEN** a limit whose authority is statutory is read in a type's detail
 - **THEN** it states that authority and the sentence that gives the published basis of its
   figures
 
 #### Scenario: Nothing on the screen edits a threshold
 
-- **WHEN** the controls on the thresholds view are enumerated
+- **WHEN** the controls on a type's detail are enumerated
 - **THEN** none of them changes a threshold value
-- **AND** the screen states why the figures are read-only
-
-### Requirement: The System view states the monitoring platform's own health in words
-
-The System view SHALL state, as text rather than by indicator colour alone, the mode the
-platform is running in, the source line as the transport describes it, the state of the event
-stream with the number of heartbeats missed, where the rule engine is running, and how deep
-the retained history is. It SHALL show the count of active alarms and the count of open work
-orders as two separately labelled figures and SHALL NOT display their sum.
-
-A buyer is being asked to trust a monitoring platform, and a monitoring platform that cannot
-report its own condition is asking for trust it has not earned. Stating the depth of history
-in words is also what stops an in-memory window being read as a database. A single combined
-figure would conflate an alarm with a work order in precisely the place a reader would take
-the number as authoritative, which is Definition of Done criterion 4 lost on the one screen
-that claims to be the system's own account of itself.
-
-#### Scenario: A lost stream is stated, not implied
-
-- **WHEN** the event stream has missed enough heartbeats to be considered lost
-- **THEN** the view states that the stream is disconnected and the number of heartbeats
-  missed, and no figure on screen is presented as current
-
-#### Scenario: The two counts are never summed
-
-- **WHEN** the active alarms and the open work orders are displayed
-- **THEN** they appear as two separately labelled figures, and no figure on the view equals
-  their sum
-
-#### Scenario: History held in memory says so
-
-- **WHEN** the platform is running with no history database configured
-- **THEN** the view states the depth as the number of reports held in memory rather than
-  naming a database
+- **AND** the detail states why the figures are read-only
 
 ### Requirement: Every device has a detail that answers the next question
 
@@ -405,16 +309,16 @@ sensor, which the platform cannot do and must not appear to.
 
 ### Requirement: The installed list follows a school scope
 
-The Devices working area SHALL offer a control that scopes it to all onboarded schools or to
-one of them, SHALL read and write that scope through the one selection the address carries
-so that the school open on the Dashboard is the school the list shows, SHALL apply the scope
-to the installed list, its type groupings and its counts, and SHALL state the scope in the
-list's heading. The control SHALL offer only schools that are onboarded and SHALL name them
-from the roster, never from a literal.
+The Installed panel SHALL offer, beside the list it narrows, a control that scopes it to all
+onboarded schools or to one of them, SHALL read and write that scope through the one
+selection the address carries so that the school open on the Dashboard is the school the list
+shows, SHALL apply the scope to the list, its type groupings and its counts, and SHALL state
+the scope in the list's heading. The control SHALL appear on the Installed panel only, SHALL
+offer only schools that are onboarded and SHALL name them from the roster, never from a
+literal.
 
-Two schools' devices interleaved in one table read as one school's, and a reader who wanted
-the other one had to scroll for it. A scope shared through the selection means one question
-— *which school am I looking at* — has one answer across the product.
+Two schools' devices interleaved in one table read as one school's. A scope control above a
+panel it does nothing to reads as a filter that is broken, which is why it sits with the list.
 
 #### Scenario: Scoping to one school
 
@@ -437,3 +341,85 @@ the other one had to scroll for it. A scope shared through the selection means o
 
 - **WHEN** the Devices module is searched for a school identifier or name
 - **THEN** none is found, and every name offered came from the roster
+
+#### Scenario: The scope is offered on the installed list only
+
+- **WHEN** the type catalogue is open
+- **THEN** no school scope control is on screen, and the catalogue counts every onboarded
+  school
+
+### Requirement: Every registered device is one row in one list, grouped under its type's mark
+
+The Installed panel SHALL present one row per device in the scoped schools' registries,
+grouped by sensor type in the taxonomy's order, with each group headed by that type's mark —
+the icon the room plan draws for it, in a ring coloured by the worst status among the group's
+devices, with the room plan's count badges — its name, what it measures and how many devices
+it holds. Each row SHALL state where the device is, its latest reading with its unit, its
+state as a severity word and its reporting state. No row SHALL state a topic. The list SHALL
+be built from the registries and SHALL NOT hold a device, a room or a school identifier
+written into a view module.
+
+A buyer with an estate in their head is asking whether this platform knows their devices or
+only draws a picture of a building. Twelve groups with their counts answer *twelve types, and
+here is where each one goes*. Heading each group with the mark the room plan uses means a
+reader who has seen a device in a room recognises its group here without reading.
+
+#### Scenario: The row count equals the registry
+
+- **WHEN** a school whose package registers a known number of devices is in scope
+- **THEN** the list holds exactly that many rows, with no device absent and none invented
+
+#### Scenario: Each group carries the room plan's mark
+
+- **WHEN** the list is rendered
+- **THEN** each group is headed by its type's icon in a status ring with the count badges, the
+  same icon the room plan draws for a device of that type, and the group counts sum to the
+  row count
+
+#### Scenario: No topic is printed in the list
+
+- **WHEN** the list is rendered in full or filtered
+- **THEN** no topic string appears in it
+
+#### Scenario: A type with no device installed says so rather than showing a zero
+
+- **WHEN** a sensor type the taxonomy declares has no device in scope
+- **THEN** the group states that none is installed, rather than printing a count of zero
+
+### Requirement: Sensor types and their limits are one catalogue, and a type opens its detail
+
+The Devices working area SHALL offer the sensor types as one catalogue — every type the
+taxonomy declares, grouped by its domain, each carrying its mark, its name, what it measures
+and how many are installed across the onboarded schools — and activating a type SHALL open
+its detail beside the catalogue without leaving it: what it measures, its unit or its declared
+states, how often it reports, after how many missed reports it is declared silent, the room
+kinds it is installed in, the decision it enables, its privacy basis where it has one, how
+many are installed and in what state, and every limit it is judged against. The type whose
+detail is open SHALL be carried in the address. There SHALL be no separate thresholds panel.
+
+Ray's direction of 25 September 2026: two tables about the same twelve things made a reader
+look a type up twice. One catalogue with a detail answers *what is this sensor, where does it
+go, and what is it judged against* in one place.
+
+#### Scenario: Activating a type opens its detail
+
+- **WHEN** a type in the catalogue is activated
+- **THEN** its detail opens beside the catalogue with its facts and its limits, and the
+  address carries that type
+
+#### Scenario: A type opens cold
+
+- **WHEN** the application is opened at an address naming the catalogue and a type
+- **THEN** that type's detail is open
+
+#### Scenario: Twelve types, eight domains
+
+- **WHEN** the catalogue is rendered
+- **THEN** it lists every type the taxonomy declares, grouped under every domain, and a
+  thirteenth type cannot appear without being declared in the taxonomy
+
+#### Scenario: There is no thresholds panel and no health panel
+
+- **WHEN** the Devices panels are enumerated
+- **THEN** they are the installed list and the type catalogue, and an address naming a
+  retired panel opens the installed list
