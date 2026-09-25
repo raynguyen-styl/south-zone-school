@@ -264,6 +264,9 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
       }
 
       const verdict = platform.apply(cmd);
+      // A CHANGE TO A SCHOOL'S STRUCTURE ANSWERS WITH THE SCHOOL, described exactly as the
+      // schools installed at boot were, so the screen redraws it in the same frame.
+      if (verdict.ok && verdict.registry) verdict.registry = describeSchool(verdict.campusId);
       if (verdict.ok && verdict.events) {
         const at = cmd.at;
         for (const e of verdict.events) {

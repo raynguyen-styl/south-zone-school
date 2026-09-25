@@ -208,6 +208,12 @@ export const COMMAND = Object.freeze({
   STEP: 'step',
   /** Onboard a validated school package. */
   ONBOARD: 'onboard',
+  /** Fit a device of a type the room does not yet hold. */
+  ADD_DEVICE: 'addDevice',
+  /** Change a device's label or settings. Its type and room are its identity. */
+  EDIT_DEVICE: 'editDevice',
+  /** Take a device out. Its alarm clears through the rule engine on the next report. */
+  REMOVE_DEVICE: 'removeDevice',
 });
 
 /** @type {ReadonlySet<string>} */

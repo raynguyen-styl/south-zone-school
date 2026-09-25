@@ -2898,6 +2898,128 @@ summary:focus-visible {
   stroke-linejoin: round;
 }
 
+/* ------------------------------------------------------------ managing a room's devices */
+
+/*
+ * EDIT AND REMOVE BESIDE EACH DEVICE, ADD UNDER THE LIST. The row keeps its two columns; the
+ * controls sit in a narrow third, and a removal's confirmation takes the row's full width
+ * beneath it, so nothing is removed by a single stray press.
+ */
+.deviceList li { flex-wrap: wrap; }
+/* The row takes what the controls leave, so the controls stay beside it rather than under it. */
+.deviceList li > .deviceList__button { flex: 1 1 0; }
+/* The name, its label and what it measures stack in the first column; the reading and its word in
+   the second; a privacy note spans both. Otherwise a long measure squeezes the name to a letter. */
+.deviceList__measures { grid-column: 1; }
+.deviceList__privacy { grid-column: 1 / -1; }
+.deviceList .deviceList__value { max-width: 13rem; text-align: end; }
+.deviceList__controls { flex: none; }
+
+.deviceList__controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-block-end: 1px solid var(--border-subtle);
+}
+.deviceList__controls .linkButton { font-size: var(--text-2xs); text-align: start; }
+
+.deviceList__label {
+  grid-column: 1;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+}
+
+.deviceList__confirm {
+  flex-basis: 100%;
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-1) var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--status-alarm);
+  border-radius: var(--radius-md);
+  background: var(--status-alarm-bg);
+}
+.deviceList__confirmText { margin: 0; font-size: var(--text-xs); color: var(--text-primary); line-height: var(--leading-snug); }
+
+.deviceList li.deviceList__editing { display: block; }
+.deviceList__add { justify-self: start; margin-block-start: var(--space-2); font-size: var(--text-xs); }
+
+.deviceEditor {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+.deviceEditor__title { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.deviceEditor__note { margin: 0; font-size: var(--text-xs); color: var(--text-secondary); }
+
+.deviceEditor__settings { display: grid; gap: var(--space-3); }
+.deviceEditor__settings:empty { display: none; }
+
+.deviceEditor__field { display: grid; gap: var(--space-1); }
+.deviceEditor__label {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.deviceEditor__hint { font-size: var(--text-2xs); color: var(--text-tertiary); }
+
+.deviceEditor__input {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+}
+.deviceEditor__input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.deviceEditor__number {
+  max-width: 12rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A REFUSAL, IN THE PLATFORM'S OWN WORDS, where the change was attempted. */
+.deviceEditor__error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--status-alarm);
+  background: var(--status-alarm-bg);
+  color: var(--status-alarm);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+.deviceEditor__error[hidden] { display: none; }
+
+.deviceEditor__actions { display: flex; align-items: center; gap: var(--space-3); }
+.deviceEditor__submit {
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  cursor: pointer;
+}
+.deviceEditor__submit:disabled { opacity: 0.5; cursor: default; }
+.deviceEditor__submit:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.deviceEditor__submit--danger { background: var(--status-alarm); color: var(--text-inverse); }
+
 /* ---------------------------------------------------------------- the markers */
 
 /*

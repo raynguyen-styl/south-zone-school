@@ -26,6 +26,7 @@ import { CARETAKERS, caretakerById } from '../data/caretakers.js';
 import { visitsFor, movedTo } from '../data/schedule.js';
 import { PLANNER_ACTOR } from '../data/plannedWork.js';
 import { buildRegistry } from './registry.js';
+import { addDevice, editDevice, removeDevice } from './devices.js';
 import { readingFor, stateOf, WINDOW } from './telemetry.js';
 import { conditionKind, conditionsFrom, sustainFor } from './rules.js';
 import { isStale, staleCondition } from './staleness.js';
@@ -95,12 +96,44 @@ export function createPlatform({ seed, intervalMs, startMs }) {
     // affect any school's readings — and so the third school cannot move the first's.
     streams.set(campusId, streamFor(`${campusId}:telemetry`, seed));
 
+    reconcile(campusId, registry);
+
+    visits.set(campusId, visitsFor({
+      campusId,
+      registry,
+      fromMs: startMs - CALENDAR_DAYS_BACK * DAY_MS,
+      toMs: startMs + CALENDAR_DAYS_FORWARD * DAY_MS,
+    }));
+
+    return registry;
+  }
+
+  /**
+   * Makes the held state match a school's registry: a new device gets an entry with no
+   * reading, an edited one keeps its history under its new record, and a removed one goes —
+   * with anything the control board had armed on its topic.
+   *
+   * **KEYED BY TOPIC, NOT BY DEVICE ID.** A device id is unique within its school by design —
+   * the same room number exists at dozens of schools — so a map keyed by id silently merges
+   * them, and a scenario aimed at one washroom fires at every school with a washroom in the
+   * same position. The topic is the only globally unique identifier in this system, which is
+   * what the topic contract exists to guarantee.
+   *
+   * @param {string} campusId the school
+   * @param {Readonly<object>} registry its registry
+   * @returns {void}
+   */
+  function reconcile(campusId, registry) {
+    const topics = new Set();
     for (const device of registry.devices) {
-      // KEYED BY TOPIC, NOT BY DEVICE ID. A device id is unique within its school by
-      // design — the same room number exists at dozens of schools — so a map keyed by id
-      // silently merges them, and a scenario aimed at one washroom fires at every school
-      // with a washroom in the same position. The topic is the only globally unique
-      // identifier in this system, which is what the topic contract exists to guarantee.
+      topics.add(device.topic);
+      const held = byTopic.get(device.topic);
+      if (held) {
+        held.device = device;
+        continue;
+      }
+      // NOTHING IS INVENTED FOR A DEVICE THAT HAS NOT REPORTED. It holds no value at all until
+      // its first report, which is the same shape criterion 3 requires of one gone quiet.
       byTopic.set(device.topic, {
         device,
         missedReports: 0,
@@ -112,15 +145,11 @@ export function createPlatform({ seed, intervalMs, startMs }) {
         silenced: false,
       });
     }
-
-    visits.set(campusId, visitsFor({
-      campusId,
-      registry,
-      fromMs: startMs - CALENDAR_DAYS_BACK * DAY_MS,
-      toMs: startMs + CALENDAR_DAYS_FORWARD * DAY_MS,
-    }));
-
-    return registry;
+    for (const [topic, held] of byTopic) {
+      if (held.device.campusId !== campusId || topics.has(topic)) continue;
+      byTopic.delete(topic);
+      deviations.delete(topic);
+    }
   }
 
   /**
@@ -514,6 +543,32 @@ export function createPlatform({ seed, intervalMs, startMs }) {
         case 'onboard': {
           const registry = install(args.campusId, args.pkg);
           return { ok: true, campusId: args.campusId, registry };
+        }
+
+        // **A SCHOOL'S DEVICES AFTER ONBOARDING.** Added, edited or removed through the same
+        // door as every other write, validated here so both hosts refuse the same things. A
+        // removed device's alarm is not cleared here: its condition stops being reported, and
+        // the next sync clears it — only the rule engine closes an alarm. No work order moves.
+        case 'addDevice':
+        case 'editDevice':
+        case 'removeDevice': {
+          const campusId = args?.campusId;
+          const registry = registries.get(campusId);
+          if (!registry) {
+            return {
+              ok: false,
+              sentence: 'That school is not onboarded, so it has no device to change. Onboard it '
+                + 'first.',
+            };
+          }
+          const change = { addDevice, editDevice, removeDevice }[name];
+          const out = change(registry, args);
+          if (!out.ok) return out;
+          registries.set(campusId, out.registry);
+          reconcile(campusId, out.registry);
+          return {
+            ok: true, campusId, registry: out.registry, device: out.device,
+          };
         }
 
         default:

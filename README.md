@@ -57,6 +57,21 @@ It is the same file in both, and `qa/platform-purity.mjs` fails the build if it 
 being. A test boots it from a browser-shaped harness and a Node-shaped one and asserts
 byte-identical alarm sequences over a simulated day.
 
+### A room's devices
+
+At room altitude, the side panel adds, edits and removes the room's devices in any school that
+is online, whether installed or onboarded on stage. Each change is a platform command, like an
+acknowledgement, and it is checked by whichever host applies it: one device per type per room,
+because that is what the topic contract can name; a label of at most forty characters; and only
+the settings `src/data/registry.js` declares for that type, within its bounds. A refusal comes
+back in words.
+
+**A change lives where the platform lives.** In Demo, that is this browser's session. In Live,
+it is the API process, which tells every connected screen on `styl/fm/$sys/registry`. Nothing is
+written back to a school's package under `src/data/packages/`, so a reload in Demo or an API
+restart in Live returns a school to its package. In Live the commands are writes, so they fail
+closed without `SZS_WRITE_TOKEN` ([DEPLOY.md](DEPLOY.md)).
+
 ### The control board
 
 Not a script. **32 scenarios derived from the twelve sensor types and the published

@@ -468,6 +468,10 @@ const PLAN_TEXT_PAIRS = [
   ['--status-stale', '--surface-raised'],
   // The band's list: what, where, and the way to Operations.
   ['--accent', '--surface-raised'],
+  // A device's removal waiting for confirmation: the question on the alarm tint, and the
+  // editor's fields and hints on the raised card.
+  ['--text-primary', '--status-alarm-bg'],
+  ['--text-secondary', '--surface-raised'],
   // The board's inert notice: the warning hue on its own tint.
   ['--status-warn', '--status-warn-bg'],
 ];

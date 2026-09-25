@@ -199,6 +199,13 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
           return;
         }
         if (!isEnvelope(parsed)) return;
+        // A SCHOOL'S STRUCTURE CHANGED — onboarded, or a device added, edited or removed, from
+        // this screen or another. The announcement names the school; the structure is asked
+        // for, so every open screen draws what the API now holds.
+        const changed = parsed.kind === KIND.SYS ? parsed.body?.registry : null;
+        if (typeof changed === 'string' && changed.length > 0) {
+          json(`/api/school/${encodeURIComponent(changed)}`).then(onDescribe).catch(() => {});
+        }
         bus.publish(parsed);
       };
 

@@ -27,7 +27,9 @@
 import { createServer } from 'node:http';
 import process from 'node:process';
 
-import { alarmTopicFor, workOrderTopicFor } from '../src/data/taxonomy.js';
+import {
+  alarmTopicFor, SYSTEM_SCHOOL_ID, systemTopicFor, workOrderTopicFor,
+} from '../src/data/taxonomy.js';
 import { createPlatform } from '../src/platform/platform.js';
 import { installedPlans, installPlan, isInstalled, packageFor } from '../src/data/packages/index.js';
 import { campusById, campusForPlan, planIdFor } from '../src/data/roster.js';
@@ -172,6 +174,36 @@ function emit(event, payload) {
  */
 function envelopeOf(spec) {
   return { ...spec, source: PRODUCER, emittedAtMs: Date.now() };
+}
+
+/**
+ * A school's structure as a client describes it: its registry and its maintenance year.
+ * @param {string} campusId the school
+ * @returns {object} the description
+ */
+function describeSchool(campusId) {
+  return { ...platform.registryOf(campusId), visits: platform.visits(campusId) };
+}
+
+/**
+ * Tells every connected client that a school's structure changed, so each fetches it again.
+ *
+ * **ON THE PLATFORM'S OWN CHANNEL.** A second screen that went on drawing a device somebody had
+ * removed would be drawing a sensor that no longer exists; the announcement names the school
+ * and nothing else, and each client asks for the structure itself.
+ *
+ * @param {string} campusId the school
+ * @param {number} at the instant of the command
+ * @returns {void}
+ */
+function announceStructure(campusId, at) {
+  emit('sys', envelopeOf({
+    kind: 'sys',
+    topic: systemTopicFor('registry'),
+    at: Number.isFinite(at) ? at : Date.now(),
+    schoolId: SYSTEM_SCHOOL_ID,
+    body: { registry: campusId },
+  }));
 }
 
 /**
@@ -351,7 +383,8 @@ function refusedCommands() {
   ];
   if (WRITES_DISABLED || !WRITE_TOKEN) {
     refused.push('acknowledge', 'raiseWorkOrder', 'advanceWorkOrder', 'assignWorkOrder',
-      'moveVisit', 'silenceDevice', 'resumeDevice', 'onboard');
+      'moveVisit', 'silenceDevice', 'resumeDevice', 'onboard',
+      'addDevice', 'editDevice', 'removeDevice');
   }
   return refused;
 }
@@ -621,7 +654,12 @@ const server = createServer(async (req, res) => {
             actor: cmd.actor ?? 'unknown',
           }]).catch((err) => log('could not record the install', err.message));
         }
-        json(res, 200, { ok: out.ok, campusId: cmd.args.campusId });
+        if (out.ok) announceStructure(cmd.args.campusId, cmd.at);
+        json(res, 200, {
+          ok: out.ok,
+          campusId: cmd.args.campusId,
+          registry: out.ok ? describeSchool(cmd.args.campusId) : undefined,
+        });
         return;
       }
 
@@ -645,6 +683,15 @@ const server = createServer(async (req, res) => {
             body: { event: e.status, workOrder: e.workOrder },
           }));
         }
+      }
+      // A CHANGE TO A SCHOOL'S STRUCTURE answers the sender with the school and tells every
+      // other client to fetch it again.
+      if (out.ok && out.registry) {
+        announceStructure(out.campusId, cmd.at);
+        json(res, 200, {
+          ok: true, campusId: out.campusId, device: out.device, registry: describeSchool(out.campusId),
+        });
+        return;
       }
       json(res, 200, { ok: out.ok, sentence: out.sentence });
       return;

@@ -226,6 +226,15 @@ export function createStore({ bus, receivedAt = null }) {
      */
     describe(registry) {
       registries.set(registry.campusId, registry);
+      // A DEVICE THE STRUCTURE NO LONGER CARRIES LEAVES NOTHING BEHIND. A removed sensor's
+      // last reading would otherwise go on being counted, charted and summed as if it existed.
+      const topics = new Set(registry.devices.map((d) => d.topic));
+      for (const [topic, held] of devices) {
+        if (held.campusId === registry.campusId && !topics.has(topic)) {
+          devices.delete(topic);
+          history.delete(topic);
+        }
+      }
       announce();
     },
 

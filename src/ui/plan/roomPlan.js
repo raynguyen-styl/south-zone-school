@@ -131,10 +131,12 @@ export function buildRoomPlan({
         selected: pin.device.id === selected,
         card: {
           name: pin.type.label,
-          meta: room.label,
+          // THE OPERATOR'S NAME FOR IT, where it has one, before the room it is in.
+          meta: [pin.device.label, room.label].filter(Boolean).join(' · '),
           lines: [reading],
         },
-        label: `${pin.type.label}. ${shown}. ${STATUS_WORDS[status]}. Select it.`,
+        label: `${pin.type.label}${pin.device.label ? `, ${pin.device.label}` : ''}. ${shown}. `
+          + `${STATUS_WORDS[status]}. Select it.`,
       });
     }
   }

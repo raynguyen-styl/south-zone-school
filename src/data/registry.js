@@ -181,6 +181,55 @@ export const EXPECTED_LUX = Object.freeze({
   staircase: 150,
   'plant-room': 200,
   'refuse-point': 100,
+  default: 200,
+});
+
+/** The longest label a device may carry, in characters. Enough for "East cubicle bank". */
+export const DEVICE_LABEL_MAX = 40;
+
+/**
+ * What an operator can change about an installed device, per sensor type.
+ *
+ * **ONLY WHAT REACHES A READING OR A RULE.** A circuit's rating sets its limits and its draw; a
+ * lighting circuit's rating and scheduled illuminance decide whether a lamp has failed; a room's
+ * capacity sets a people counter's crowding limit and a washroom's cubicle count. A setting that
+ * changed nothing downstream would be an editable field that is theatre. A device's TYPE and its
+ * ROOM are not here: together they name its topic, so changing either is a removal and an
+ * addition.
+ *
+ * **CAPACITY IS THE ROOM'S.** The room carries it for the analysis's timetable comparison and
+ * every device in the room carries a copy for its thresholds, so a change to it is applied to
+ * the room and to every device in it at once (`scope: 'room'`).
+ *
+ * Bounds are wide enough for any school's plant and narrow enough to refuse a typo that would
+ * put a circuit's limit at a megawatt.
+ *
+ * @type {Readonly<Record<string, ReadonlyArray<Readonly<{key: string, label: string, unit: string, min: number, max: number, scope: 'device'|'room', fallback: number}>>>>}
+ */
+export const DEVICE_SETTINGS = Object.freeze({
+  'circuit-energy': Object.freeze([
+    Object.freeze({
+      key: 'ratedW', label: 'Circuit rating', unit: 'W', min: 100, max: 100000, scope: 'device', fallback: RATED_W.default,
+    }),
+  ]),
+  'light-presence': Object.freeze([
+    Object.freeze({
+      key: 'ratedW', label: 'Lighting circuit rating', unit: 'W', min: 100, max: 100000, scope: 'device', fallback: RATED_W.default,
+    }),
+    Object.freeze({
+      key: 'expectedLux', label: 'Scheduled illuminance', unit: 'lx', min: 50, max: 2000, scope: 'device', fallback: EXPECTED_LUX.default,
+    }),
+  ]),
+  'people-count': Object.freeze([
+    Object.freeze({
+      key: 'capacity', label: 'Room capacity', unit: 'people', min: 1, max: 2000, scope: 'room', fallback: 30,
+    }),
+  ]),
+  'cubicle-occupancy': Object.freeze([
+    Object.freeze({
+      key: 'capacity', label: 'Cubicles', unit: 'cubicles', min: 1, max: 40, scope: 'room', fallback: 4,
+    }),
+  ]),
 });
 
 /**

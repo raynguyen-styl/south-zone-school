@@ -44,6 +44,7 @@ import { buildRoomPlan } from '../plan/roomPlan.js';
 import { badgeRow, countsInWords } from '../plan/markers.js';
 import { animateChange, reducedMotion, relativeRect } from '../plan/motion.js';
 import { deviceDetail } from '../deviceDetail.js';
+import { deviceEditor } from '../deviceEditor.js';
 import { mountControlBoard } from '../controlBoard.js';
 
 /** The panel's two tabs. The first is the default and is not written to the address. */
@@ -151,6 +152,15 @@ export function mountDashboard(host, {
   let current = null;
   /** The plan on its way out, while its animation runs. */
   let leaving = null;
+
+  /**
+   * The device editor open in a room's panel, if any: its room, the device it edits (null to
+   * add one) and its form. Held here so it outlives the repaints a report brings.
+   * @type {{roomId: string, deviceId: string|null, element: HTMLElement}|null}
+   */
+  let editor = null;
+  /** The removal waiting for confirmation, and the refusal if one came back. */
+  let confirming = null;
 
   /**
    * Removes a plan and stops its overlay following the window.
@@ -489,12 +499,17 @@ export function mountDashboard(host, {
     }
     picker.hidden = true;
     const devices = registry.devices.filter((d) => d.roomId === room.id);
+    // THE EDITOR BELONGS TO ONE ROOM, AND A PENDING REMOVAL TO ONE DEVICE.
+    if (editor && editor.roomId !== room.id) editor = null;
+    if (confirming && !devices.some((d) => d.id === confirming.deviceId)) confirming = null;
+
     const corridor = registry.rooms.find((r) => r.blockId === room.blockId && r.level === room.level
       && r.kind === 'corridor' && r.id !== room.id) ?? null;
     const readingOf = (topic) => store.deviceAt(topic);
     const statusOf = (topic, type) => store.statusOf(topic, type);
     draw(
-      `room:${s.school}:${room.id}`,
+      // THE ROOM'S DEVICES ARE PART OF WHAT IS DRAWN: one added or taken out redraws the plan.
+      `room:${s.school}:${room.id}:${devices.map((d) => `${d.id}=${d.label ?? ''}`).join(',')}`,
       {
         altitude: ALTITUDE.ROOM, school: s.school, block: room.blockId, level: room.level, room: room.id,
       },
@@ -511,6 +526,10 @@ export function mountDashboard(host, {
       { readingOf, statusOf, selectedDevice: s.device },
     );
 
+    // **WHILE THE READER IS TYPING, THE PANEL IS LEFT ALONE.** A report arrives every few
+    // seconds; rebuilding the panel under a focused field would take the field away mid-word.
+    if (editor?.element.contains(doc.activeElement)) return;
+
     const node = rolled.rooms.get(room.id) ?? null;
     const body = [placeCard(doc, {
       title: room.label,
@@ -518,9 +537,7 @@ export function mountDashboard(host, {
         + (room.capacity ? ` · seats ${room.capacity}` : ''),
       node,
       quiet: devices.length === 0 ? 'Not instrumented' : null,
-      note: devices.length === 0
-        ? 'Phase one reached the spaces that drive the morning walk.'
-        : `${devices.length} devices`,
+      note: devices.length === 0 ? 'No device is fitted in this room yet.' : `${devices.length} devices`,
     })];
 
     // **DETAIL FOR A DEVICE, WHATEVER ITS STATUS.** A product where only the broken things
@@ -539,25 +556,178 @@ export function mountDashboard(host, {
       }));
     }
 
+    body.push(heading(doc, 'Devices', devices.length === 0 ? 'none fitted' : `${devices.length} · worst first`));
+    const installed = devices.map((d) => d.type);
     if (devices.length > 0) {
-      body.push(heading(doc, 'Devices', `${devices.length} · worst first`));
       const list = doc.createElement('ul');
       list.className = 'deviceList';
       const rows = devices
         .map((d) => ({ device: d, status: store.statusOf(d.topic, d.type) }))
         .sort((a, b) => rank(b.status) - rank(a.status));
       for (const { device, status } of rows) {
-        list.appendChild(deviceRow(doc, {
+        if (editor?.deviceId === device.id) {
+          const li = doc.createElement('li');
+          li.className = 'deviceList__editing';
+          li.appendChild(editor.element);
+          list.appendChild(li);
+          continue;
+        }
+        const item = deviceRow(doc, {
           device,
           status,
           store,
           selected: device.id === s.device,
           select,
-        }));
+        });
+        item.appendChild(deviceControls(device, room, installed));
+        if (confirming?.deviceId === device.id) item.appendChild(removalStrip(device, room));
+        list.appendChild(item);
       }
       body.push(list);
     }
+
+    // ADDING A DEVICE: the form in place of the control that opened it.
+    if (editor && editor.deviceId === null) {
+      body.push(editor.element);
+    } else {
+      const add = doc.createElement('button');
+      add.type = 'button';
+      add.className = 'linkButton deviceList__add';
+      add.textContent = '+ Add a device';
+      add.setAttribute('aria-label', `Add a device to ${room.label}`);
+      add.addEventListener('click', () => openEditor(room, null, installed));
+      body.push(add);
+    }
     panelBody.replaceChildren(...body);
+  }
+
+  /**
+   * Opens the editor for a room: adding a device, or editing one.
+   * @param {object} room the room
+   * @param {object|null} device the device to edit, or null to add one
+   * @param {string[]} installed the types the room holds
+   * @returns {void}
+   */
+  function openEditor(room, device, installed) {
+    const campusId = selection().school;
+    const built = deviceEditor(doc, {
+      mode: device ? 'edit' : 'add',
+      room,
+      device,
+      installed,
+      onSubmit: async (change) => {
+        const verdict = device
+          ? await send('editDevice', {
+            campusId, deviceId: device.id, label: change.label, settings: change.settings,
+          })
+          : await send('addDevice', {
+            campusId, roomId: room.id, type: change.type, label: change.label, settings: change.settings,
+          });
+        if (verdict?.ok) {
+          editor = null;
+          // A NEW DEVICE IS SELECTED, so its detail — no report yet — is what the reader sees.
+          if (!device && verdict.device) select({ device: verdict.device.id, inspect: null });
+          else render();
+        }
+        return verdict;
+      },
+      onCancel: () => {
+        editor = null;
+        render();
+      },
+    });
+    editor = { roomId: room.id, deviceId: device?.id ?? null, element: built.element };
+    confirming = null;
+    render();
+    built.element.querySelector('select, input')?.focus();
+  }
+
+  /**
+   * A device's Edit and Remove controls, beside its row.
+   * @param {object} device the device
+   * @param {object} room its room
+   * @param {string[]} installed the types the room holds
+   * @returns {HTMLElement} the controls
+   */
+  function deviceControls(device, room, installed) {
+    const type = sensorTypeById(device.type);
+    const box = doc.createElement('div');
+    box.className = 'deviceList__controls';
+    const edit = doc.createElement('button');
+    edit.type = 'button';
+    edit.className = 'linkButton';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit the ${type.label}`);
+    edit.addEventListener('click', () => openEditor(room, device, installed));
+    const remove = doc.createElement('button');
+    remove.type = 'button';
+    remove.className = 'linkButton deviceList__remove';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', `Remove the ${type.label}`);
+    remove.addEventListener('click', () => {
+      confirming = { deviceId: device.id, sentence: null };
+      editor = null;
+      render();
+    });
+    box.append(edit, remove);
+    return box;
+  }
+
+  /**
+   * The confirmation a removal waits for.
+   * @param {object} device the device
+   * @param {object} room its room
+   * @returns {HTMLElement} the strip
+   */
+  function removalStrip(device, room) {
+    const type = sensorTypeById(device.type);
+    const strip = doc.createElement('div');
+    strip.className = 'deviceList__confirm';
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', `Confirm removing the ${type.label}`);
+    const ask = doc.createElement('p');
+    ask.className = 'deviceList__confirmText';
+    // WHAT REMOVING DOES, BEFORE IT IS DONE: the device stops, its alarm closes through the
+    // rule engine, and no work order moves — a work order is not an alarm.
+    ask.textContent = `Remove the ${type.label.toLowerCase()}${device.label ? ` (${device.label})` : ''} `
+      + `from ${room.label}? It stops reporting now, and any alarm it raised clears on the next `
+      + 'report. Work orders are not changed.';
+    strip.appendChild(ask);
+    if (confirming?.sentence) {
+      const refused = doc.createElement('p');
+      refused.className = 'deviceEditor__error';
+      refused.setAttribute('role', 'alert');
+      refused.textContent = confirming.sentence;
+      strip.appendChild(refused);
+    }
+    const yes = doc.createElement('button');
+    yes.type = 'button';
+    yes.className = 'deviceEditor__submit deviceEditor__submit--danger';
+    yes.textContent = 'Remove';
+    yes.addEventListener('click', async () => {
+      const verdict = await send('removeDevice', { campusId: selection().school, deviceId: device.id });
+      if (!verdict?.ok) {
+        confirming = { deviceId: device.id, sentence: verdict?.sentence ?? 'That device was not removed.' };
+        render();
+        return;
+      }
+      confirming = null;
+      if (selection().device === device.id) select({ device: null });
+      else render();
+    });
+    const no = doc.createElement('button');
+    no.type = 'button';
+    no.className = 'linkButton';
+    no.textContent = 'Keep it';
+    no.addEventListener('click', () => {
+      confirming = null;
+      render();
+    });
+    const actions = doc.createElement('div');
+    actions.className = 'deviceEditor__actions';
+    actions.append(yes, no);
+    strip.appendChild(actions);
+    return strip;
   }
 
   // --- the board -----------------------------------------------------------------------
@@ -770,6 +940,8 @@ function deviceRow(doc, {
   button.addEventListener('click', () => select({ device: device.id, inspect: null }));
 
   button.appendChild(text(doc, 'deviceList__name', type.label));
+  // THE OPERATOR'S NAME FOR IT, where it has one.
+  if (device.label) button.appendChild(text(doc, 'deviceList__label', device.label));
   button.appendChild(text(doc, 'deviceList__measures', type.measures));
 
   const value = doc.createElement('span');

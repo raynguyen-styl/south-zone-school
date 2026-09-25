@@ -122,29 +122,7 @@ export function buildRegistry({ campusId, pkg, seed }) {
     const spec = roomKind(room.kind);
     room.instrumented = true;
     instrumented += 1;
-
-    for (const type of spec.types) {
-      // Throws for a type the taxonomy does not know, at construction rather than at first
-      // publish: a device the taxonomy cannot place renders as a blank marker, and a blank
-      // marker looks exactly like a healthy quiet one.
-      sensorTypeById(type);
-      const id = `${room.id}-${type}`;
-      assertIdentifier(id, 'device id');
-      devices.push(Object.freeze({
-        id,
-        campusId,
-        blockId: room.blockId,
-        roomId: room.id,
-        kind: room.kind,
-        type,
-        capacity: room.capacity,
-        ratedW: RATED_W[room.kind] ?? RATED_W.default,
-        expectedLux: EXPECTED_LUX[room.kind] ?? 200,
-        topic: topicFor({
-          schoolId: campusId, buildingId: room.blockId, roomId: room.id, type,
-        }),
-      }));
-    }
+    for (const type of spec.types) devices.push(deviceFor({ campusId, room, type }));
   }
 
   for (const room of rooms) Object.freeze(room);
@@ -167,6 +145,47 @@ export function buildRegistry({ campusId, pkg, seed }) {
      * happened.
      */
     provenance: pkg.provenance,
+  });
+}
+
+/**
+ * One device, as the registry holds it — at install and when an operator adds one later.
+ *
+ * **ONE CONSTRUCTOR FOR BOTH**, so a device commissioned on the day of the demonstration is the
+ * same shape as one derived from the package: the same identifier rule, the same topic, the same
+ * defaults for the room's kind.
+ *
+ * @param {object} spec what to build
+ * @param {string} spec.campusId the school
+ * @param {object} spec.room the room it is fitted in
+ * @param {string} spec.type its sensor type
+ * @param {string|null} [spec.label] what the operator calls it, if anything
+ * @param {Record<string, number>} [spec.settings] device-scoped settings overriding the kind's defaults
+ * @returns {Readonly<Device>} the device
+ */
+export function deviceFor({
+  campusId, room, type, label = null, settings = {},
+}) {
+  // Throws for a type the taxonomy does not know, at construction rather than at first
+  // publish: a device the taxonomy cannot place renders as a blank marker, and a blank
+  // marker looks exactly like a healthy quiet one.
+  sensorTypeById(type);
+  const id = `${room.id}-${type}`;
+  assertIdentifier(id, 'device id');
+  return Object.freeze({
+    id,
+    campusId,
+    blockId: room.blockId,
+    roomId: room.id,
+    kind: room.kind,
+    type,
+    label: label || null,
+    capacity: room.capacity,
+    ratedW: settings.ratedW ?? RATED_W[room.kind] ?? RATED_W.default,
+    expectedLux: settings.expectedLux ?? EXPECTED_LUX[room.kind] ?? EXPECTED_LUX.default,
+    topic: topicFor({
+      schoolId: campusId, buildingId: room.blockId, roomId: room.id, type,
+    }),
   });
 }
 

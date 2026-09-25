@@ -88,7 +88,7 @@ export function deviceDetail({
   card.appendChild(head);
 
   card.appendChild(line(doc, 'detail__where', [
-    block?.label, room?.label, type.measures,
+    device.label, block?.label, room?.label, type.measures,
   ].filter(Boolean).join(' · ')));
 
   // --- 2. what it reads ------------------------------------------------------------

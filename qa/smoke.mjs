@@ -464,6 +464,42 @@ await altitudeChecks('the block', true);
   check((await address()).includes('device='), 'the room', 'activating a device did not select it.');
   check((await page.locator('.detail .detail__glyph').count()) === 1, 'the room', 'a selected device shows no detail.');
 
+  // THE ROOM'S DEVICES ARE MANAGED FROM ITS PANEL: add one, edit it, take it out.
+  {
+    const rows = () => page.locator('.deviceList .deviceList__button').count();
+    const fitted = await rows();
+    const pins = await page.locator('.marker--device').count();
+    await page.locator('.deviceList__add').click();
+    await page.waitForTimeout(300);
+    check((await page.locator('.deviceEditor').count()) === 1, 'the room', 'Add a device opened no form.');
+    await page.locator('.deviceEditor input[name="label"]').fill('Smoke check');
+    await page.locator('.deviceEditor__submit').click();
+    await page.waitForTimeout(900);
+    check((await rows()) === fitted + 1, 'the room', 'an added device is not in the room’s list.');
+    check((await page.locator('.marker--device').count()) === pins + 1, 'the room', 'an added device is not on the room plan.');
+    check((await address()).includes('device='), 'the room', 'an added device was not selected.');
+
+    await page.locator('.deviceList li', { hasText: 'Smoke check' }).locator('button', { hasText: 'Edit' }).click();
+    await page.waitForTimeout(300);
+    await page.locator('.deviceEditor input[name="label"]').fill('Smoke check, edited');
+    await page.locator('.deviceEditor__submit').click();
+    await page.waitForTimeout(900);
+    check(
+      (await page.locator('.deviceList li', { hasText: 'Smoke check, edited' }).count()) === 1,
+      'the room',
+      'an edited device does not carry its new label.',
+    );
+
+    await page.locator('.deviceList li', { hasText: 'Smoke check, edited' }).locator('button', { hasText: 'Remove' }).click();
+    await page.waitForTimeout(300);
+    check((await page.locator('.deviceList__confirm').count()) === 1, 'the room', 'removing a device did not ask first.');
+    await page.locator('.deviceList__confirm button', { hasText: /^Remove$/ }).click();
+    await page.waitForTimeout(900);
+    check((await rows()) === fitted, 'the room', 'a removed device is still in the room’s list.');
+    check((await page.locator('.marker--device').count()) === pins, 'the room', 'a removed device is still on the room plan.');
+    notes.push('added a device to a room, edited its label and removed it');
+  }
+
   // A crumb navigates, and zooms back out: the level crumb returns to the floor.
   await page.locator('.navbar__crumb').nth(3).click();
   await page.waitForTimeout(SETTLE_MS);
@@ -818,7 +854,8 @@ if (failures.length > 0) {
 
 console.log(
   `\nsmoke OK — ${checks} checks: four tabs, four altitudes zoomed through, a school, a room `
-  + 'and a device named on hover, a floor picked, a device opened, a sensor type opened, the '
+  + 'and a device named on hover, a floor picked, a device opened, added, edited and removed, a '
+  + 'sensor type opened, the '
   + 'analysis comparing schools and then naming circuits, both themes, both data '
   + 'sources, the board narrowed to a room and fired, a figure in the band followed to its '
   + `room, and the onboarding of the staged school, at ${BASE}, with no console error.`,
