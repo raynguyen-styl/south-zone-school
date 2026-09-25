@@ -105,16 +105,18 @@ npm run push        # pushes the branch you are on to origin, then to github
 
 ### Which branch the host runs
 
-**`szs-twin-rebuild`.** `main` on both remotes is still at `d9e6edf` (21 September 2026),
-behind every change since, so the host tracks the working branch until the merge request
-lands (decided 25 September 2026). Push from `szs-twin-rebuild`, because `npm run push`
-sends the branch you are on and the host only sees the branch it tracks.
+**`szs-twin-rebuild`, never `main`** (decided 25 September 2026). `main` on both remotes is
+still at `d9e6edf` (21 September 2026), behind every change since, and is not deployed
+anywhere. Push from `szs-twin-rebuild`, because `npm run push` sends the branch you are on
+and the host only sees the branch it tracks.
 
-When the merge request is merged, move the host to `main` once, then update this section
-and the table at the top:
+**The mirror's default branch is still `main`.** So a `git clone` without
+`-b szs-twin-rebuild`, or this file read on the GitHub front page, gets the stale `main` and
+its old runbook. Always clone with `-b`, and check before building:
 
 ```bash
-cd /data/south-zone-schools && git fetch && git switch main && git pull --ff-only
+cd /data/south-zone-schools && test "$(git branch --show-current)" = szs-twin-rebuild \
+  && echo "on szs-twin-rebuild" || echo "WRONG BRANCH: git switch szs-twin-rebuild"
 ```
 
 ### First-time setup
