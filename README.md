@@ -90,15 +90,20 @@ what to click, what to say, and where the answer to every question is on screen.
 
 ```bash
 cp env.example .env          # once; the only file that differs between local and prod
+sh db/clickhouse/provision.sh backend-clickhouse-1   # once; see below
 docker compose up -d --build
 ```
 
 Then **http://localhost:8300**.
 
-One compose file for both deployments. `COMPOSE_PROFILES=local` adds ClickHouse and a seeder
-so Live mode has a store to read on a laptop; production leaves it empty and gets the page
-and the API alone, with the API running an in-memory window and the screen stating that
-depth rather than implying a database.
+One compose file for both deployments, and no database of its own. The API joins the
+platform network `solace-pubsub-geo-filtering_backend` and keeps Live's history in a `szs`
+database on the ClickHouse it finds there as `clickhouse`: bibo-bus's local one on a laptop,
+which needs bibo-bus's backend up with its `local` profile, and the shared one on the UAT
+host. `provision.sh` creates that database and its user once per machine. Empty
+`SZS_CLICKHOUSE_URL` and the API runs an in-memory window instead, and the screen states
+that depth rather than implying a database. `docker compose run --rm seed` writes a few days
+of marked history into an empty store.
 
 `npm run dev` remains the inner loop for editing the frontend, and is not how the
 demonstration is run.
@@ -144,6 +149,6 @@ onboard the third school and walk it in both themes before calling anything done
 | `src/platform/plan/` | The cutters, the furniture and the device placement: pure geometry. |
 | `src/ui/` | Four tabs and the control board. No school is named here. |
 | `api/` | The API, hosting the same platform module. |
-| `db/clickhouse/` | The schema, with its retention declared in it. |
+| `db/clickhouse/` | The schema, with its retention declared in it; `provision.sh`, which puts it and its user on an existing ClickHouse; the seeder. |
 | `qa/` | The gates. |
 | `openspec/` | Behaviour, specified before it was built. |

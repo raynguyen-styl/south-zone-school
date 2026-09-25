@@ -5,10 +5,12 @@
 # deployment that needs a second compose file is a deployment where the thing you tested is
 # not the thing you shipped, and the difference shows up on the day it matters.
 #
-# **PROFILES DECIDE WHICH SERVICES RUN.** `COMPOSE_PROFILES=local` brings up ClickHouse and
-# its seeder alongside the web and the API. Production leaves the variable empty and gets the
-# web and the API alone, pointed at whatever store its `.env` names — or at none, in which
-# case the API runs with an in-memory window and the screen says so.
+# **NO DATABASE OF ITS OWN.** The API joins the platform network
+# `solace-pubsub-geo-filtering_backend` and reaches `clickhouse:8123` there: bibo-bus's local
+# ClickHouse on a laptop, the atlantic stack's shared one on the UAT host. Same network name,
+# same address, so `.env` differs only in the password. `db/clickhouse/provision.sh` creates
+# this stack's database and user on either, once. With no store address the API runs an
+# in-memory window and the screen says so.
 #
 # **NO BUILD ARGUMENTS ANYWHERE, AND THE LIST IS CLOSED AT ZERO.** Anything passed to a
 # browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
@@ -64,6 +66,11 @@ services:
     image: szs-facilities-api
     container_name: szs-facilities-api
     restart: unless-stopped
+    # The project network, where the web proxies to it, and the platform network, where the
+    # store is. The web joins only the first.
+    networks:
+      - default
+      - platform
     # NOT PUBLISHED. The API is reachable only through the web container's proxy, on the
     # compose network. Publishing it would put the write routes on the host's interface,
     # and they are protected by an envelope rather than by authentication.
@@ -79,7 +86,7 @@ services:
       # where `docker history` cannot show them and no bundle can carry them.
       SZS_CLICKHOUSE_URL: "${SZS_CLICKHOUSE_URL:-}"
       SZS_CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
-      SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-default}"
+      SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-szs_api}"
       SZS_CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"
       SZS_WRITE_TOKEN: "${SZS_WRITE_TOKEN:-}"
       SZS_ALLOWED_ORIGINS: "${SZS_ALLOWED_ORIGINS:-}"
@@ -95,60 +102,19 @@ services:
       retries: 3
       start_period: 10s
 
-  # --------------------------------------------------------- the store, locally
+  # ----------------------------------------------------------- history, on request
   #
-  # **BEHIND A PROFILE, AND THE PROFILE IS THE POINT.** This is a development convenience so
-  # that Live mode has a store to read on a laptop. It is NOT deployed to the shared host:
-  # that host runs fifty containers on fifteen gigabytes and does not have a spare gigabyte
-  # for a column store serving one demonstration. On the shared host the API runs with an
-  # in-memory window and the screen states that depth rather than implying a database.
+  # Writes a plausible past into the store so a trend card has something to draw the first
+  # time somebody opens Live. Runs once, only when asked for by name:
   #
-  # DEPLOY.md names this profile as the one that must never run there.
-  clickhouse:
-    profiles: ["local"]
-    image: clickhouse/clickhouse-server:24.8-alpine
-    container_name: szs-clickhouse
-    restart: unless-stopped
-    environment:
-      CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
-      CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-default}"
-      CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"
-      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-    volumes:
-      - clickhouse-data:/var/lib/clickhouse
-      # Run once, on an empty data directory. The schema is idempotent anyway, because a
-      # developer will run it by hand.
-      - ./db/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    # NO PORT MAPPING, in either profile. The store is reachable from the API over the
-    # compose network and from nowhere else. A developer who wants a SQL prompt uses
-    # `docker compose exec clickhouse clickhouse-client`, which needs no open port.
-    expose:
-      - "8123"
-    ulimits:
-      nofile:
-        soft: 262144
-        hard: 262144
-    deploy:
-      resources:
-        limits:
-          memory: 2g
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 12
-      start_period: 20s
-
-  # -------------------------------------------------------- history, locally
-  #
-  # Writes a plausible past into the local store so a trend card has something to draw the
-  # first time somebody opens Live on a laptop. Runs once and exits.
+  #   docker compose run --rm seed
   #
   # **IT REFUSES A POPULATED STORE AND IT MARKS EVERY ROW IT WRITES.** A seeder that appends
   # on every `up` gives you five copies of Tuesday; a seeded row that cannot be told from a
-  # received one is history nobody can trust.
+  # received one is history nobody can trust. Against the shared instance that refusal is
+  # what makes it safe to run at all.
   seed:
-    profiles: ["local"]
+    profiles: ["seed"]
     build:
       context: .
       dockerfile: Dockerfile.api
@@ -159,13 +125,19 @@ services:
     environment:
       SZS_CLICKHOUSE_URL: "${SZS_CLICKHOUSE_URL:-http://clickhouse:8123}"
       SZS_CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
-      SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-default}"
+      SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-szs_api}"
       SZS_CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"
       SZS_SEED: "${SZS_SEED:-7}"
       SZS_SEED_DAYS: "${SZS_SEED_DAYS:-3}"
-    depends_on:
-      clickhouse:
-        condition: service_healthy
+    networks:
+      - default
+      - platform
 
-volumes:
-  clickhouse-data:
+networks:
+  # **THE PLATFORM'S NETWORK, NOT OURS.** bibo-bus's stack created it on the laptop and the
+  # solace stack on the UAT host; the same literal name is in bibo-bus's compose file. It is
+  # external, so this stack never creates it and `docker compose down` here never removes it.
+  # A machine without it: `docker network create solace-pubsub-geo-filtering_backend`.
+  platform:
+    external: true
+    name: solace-pubsub-geo-filtering_backend

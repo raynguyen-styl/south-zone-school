@@ -1,7 +1,8 @@
 # Deploying south-zone-schools
 
-**Two containers on the shared host, and a third that must never run there.** A static
-bundle behind nginx, and a small Node API beside it. No broker, no identity provider.
+**Two containers on the shared host, and a database on the platform's own ClickHouse.** A
+static bundle behind nginx, and a small Node API beside it. No broker, no identity provider,
+no database server of its own.
 
 | | |
 |---|---|
@@ -9,24 +10,25 @@ bundle behind nginx, and a small Node API beside it. No broker, no identity prov
 | Host port | **8300** — from Build Brief §5, **not yet measured on the host**. See *Port allocation*. |
 | Containers | `szs-facilities-web` (nginx, 8080) and `szs-facilities-api` (node, 8401) |
 | Published to the host | **the web container only.** The API is reachable through nginx's `/api/` proxy, on the compose network, and from nowhere else. |
+| Store | the shared `clickhouse` on the platform network `solace-pubsub-geo-filtering_backend`: database **`szs`**, user **`szs_api`**. See *The database*. |
 | Source on the host | a clone of the GitHub mirror at `/data/south-zone-schools`, on branch **`szs-twin-rebuild`** — see *Which branch the host runs* |
 | Shared reverse proxy | **no change required** — see *Routing* |
 | TLS | terminated at the load balancer. The containers serve plain HTTP. |
 | Public hostname | **open question** — see *Routing* |
 
-> ### The `local` compose profile must never run on this host
+> ### No database server of our own
 >
-> It brings up ClickHouse, which wants a gigabyte and a persistent volume. That machine runs
-> on the order of **fifty containers on fifteen gigabytes**, and a column store serving one
-> demonstration is not a reasonable thing to put on it.
+> The host already runs a shared ClickHouse, the atlantic stack's `clickhouse`, on the
+> platform network `solace-pubsub-geo-filtering_backend`. The API joins that network and
+> keeps its history in a database of its own there, `szs`, as a user that can only read and
+> append in it. It is the arrangement `smartbuddy` and `bibo-bus` already use on this box.
 >
-> **`COMPOSE_PROFILES` must be empty in the host's `.env`**, and the deploy commands below
-> pass no `--profile`. With no store configured the API runs an in-memory window and the
-> screen states that depth honestly rather than implying a database — which is the intended
-> production configuration, not a degraded one.
+> The laptop mirrors it: bibo-bus's local ClickHouse sits on a network of the same name, so
+> the store address is `http://clickhouse:8123` in both places and the two `.env` files
+> differ in the password and little else.
 >
-> `docker compose ps` on the host should show **two** services. If it shows `clickhouse`,
-> somebody copied a developer's `.env`; stop it and fix the file.
+> `docker compose ps` on the host shows **two** services, `api` and `web`. There is no
+> database container in this stack to start by mistake.
 
 > **Never memorise the VM address.** The host takes a new public IP when it restarts. Get
 > today's address from whoever owns the environment; do not paste one from an old runbook.
@@ -54,9 +56,15 @@ invisible to every gate and obvious within ten seconds of opening the page.
 
 ```bash
 cp env.example .env
+sh db/clickhouse/provision.sh backend-clickhouse-1   # once: szs on bibo-bus's local ClickHouse
 docker compose up -d --build
 SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run verify:served
 ```
+
+That needs bibo-bus's backend up with its local ClickHouse (`COMPOSE_PROFILES=local` in
+*its* `.env`); `docker ps` names the container, and `backend-clickhouse-1` is the default.
+It also needs the platform network, which bibo-bus's README creates once per machine:
+`docker network create solace-pubsub-geo-filtering_backend`.
 
 `npm ci --dry-run` is not optional politeness. The `Dockerfile` uses `npm ci`, which is
 strict about the lockfile, and a mismatch fails several minutes into a build on a
@@ -170,32 +178,72 @@ chmod 600 ~/.git-credentials                   # plaintext on disk; lock it down
 Read-only, revocable on its own, and it expires — so a forgotten UAT box stops being a
 standing grant.
 
-**4. The host's `.env`.** Start from `env.example` and change four lines. Replace
+**4. The host's `.env`.** Start from `env.example` and change two lines. Replace
 `<PUBLIC_NAME>` with the name people will open it by — the hostname once one exists, or
-`<vm-ip>:8300` until then — because it is printed in the clock line after *Live*.
+`<vm-ip>:8300` until then — because it is printed in the clock line after *Live*. The store
+address, `http://clickhouse:8123`, is already right.
 
 ```bash
 cd /data/south-zone-schools
 cp env.example .env
 sed -i \
-  -e 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' \
-  -e 's/^SZS_CLICKHOUSE_URL=.*/SZS_CLICKHOUSE_URL=/' \
   -e 's/^SZS_HTTP_PORT=.*/SZS_HTTP_PORT=8300/' \
   -e 's/^SZS_PUBLIC_NAME=.*/SZS_PUBLIC_NAME=<PUBLIC_NAME>/' \
   .env
 chmod 600 .env
-grep -E '^(COMPOSE_PROFILES|SZS_HTTP_PORT|SZS_PUBLIC_NAME|SZS_CLICKHOUSE_URL|SZS_DISABLE_WRITES)=' .env
+grep -E '^(SZS_HTTP_PORT|SZS_PUBLIC_NAME|SZS_CLICKHOUSE_URL|SZS_CLICKHOUSE_USER|SZS_DISABLE_WRITES)=' .env
 ```
 
 `SZS_WRITE_TOKEN` stays empty, so every write fails closed. See *The write door*.
 
-**5. Build and start**, when the host is quiet:
+**5. The database.** Once per host, and see *The database* below for what it does:
+
+```bash
+docker ps --filter name=^clickhouse$ --format '{{.Names}} {{.Status}}'   # the shared instance
+docker network ls --format '{{.Name}}' | grep -x solace-pubsub-geo-filtering_backend
+sh db/clickhouse/provision.sh clickhouse
+```
+
+**6. Build and start**, when the host is quiet:
 
 ```bash
 docker compose build && docker compose up -d --no-deps
 ```
 
+**7. History, if you want some on the first day.** Optional. It writes three days of
+readings, every row marked seeded and simulated, and refuses if the store already holds any:
+
+```bash
+docker compose run --rm seed
+```
+
 Then *Verifying a deploy*.
+
+### The database
+
+`db/clickhouse/provision.sh <container>` gives this stack its claim on a ClickHouse it does
+not own, and nothing more:
+
+- **the `szs` database** and the tables `init.sql` declares: readings kept 30 days, daily
+  aggregates, alarms and work orders kept 400 days, and the onboarding log;
+- **a `szs_api` user** allowed SELECT and INSERT on `szs.*` and nothing else, and at most
+  1 GB of memory for any one query, so this stack cannot touch another demo's database or
+  starve the instance.
+
+It runs `clickhouse-client` **inside that ClickHouse container, as the admin the container
+was started with**, so nobody types the instance's admin password and it never enters this
+checkout. It generates this stack's password into `.env` when that line is empty or still the
+placeholder, prints no password, and ends by connecting as `szs_api` to prove the one in
+`.env` works. Running it again changes nothing, which also makes it the fix when the API
+logs an authentication error: it brings the user's password back in line with `.env`.
+
+**It is somebody else's instance.** Tell whoever owns the atlantic stack that `szs` and
+`szs_api` are there, the way `smartbuddy` and `bibo-bus` are. To remove this stack from it
+entirely, as that admin:
+
+```bash
+docker exec -it clickhouse sh -c 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" -q "DROP DATABASE szs; DROP USER szs_api"'
+```
 
 ### Replacing an earlier copy on the host
 
@@ -210,10 +258,10 @@ docker ps -a --filter name=szs- --format '{{.Names}}\t{{.Status}}\t{{.Image}}'
 ```
 
 **A clone of the mirror** needs only `git fetch && git switch szs-twin-rebuild`. Then
-compare its `.env` with step 4, and build.
+compare its `.env` with step 4, run step 5, and build.
 
 **Anything else** is replaced. Stop this project's containers, move the copy aside, and
-clone in its place — steps 3 to 5:
+clone in its place — steps 3 to 6:
 
 ```bash
 cd /data/south-zone-schools && docker compose down    # this project's containers only
@@ -271,11 +319,13 @@ cd /data/south-zone-schools
 git log --oneline -1                           # what is running, by commit
 docker compose ps                              # exactly two, api and web, both Up (healthy)
 curl -sI http://127.0.0.1:8300/ | head -3      # expect 200, text/html
-curl -s http://127.0.0.1:8300/api/health; echo # through nginx: "ok":true, "schools":2, "store":"none"
+curl -s http://127.0.0.1:8300/api/health; echo # through nginx: "ok":true, "schools":2, "store":"reachable"
 ```
 
-`"store":"none"` is the check that the `local` profile is not running and no store is
-configured. Anything else means the `.env` is a developer's.
+`"store":"reachable"` is the check that the API found the shared ClickHouse and signed in.
+`"unreachable"` is the network or the password: `docker compose logs api` says which, and
+re-running `provision.sh clickhouse` fixes the second. `"none"` means `SZS_CLICKHOUSE_URL` is
+empty and the API is holding an in-memory window.
 
 **A 200 here means what it says, and that is deliberate.** `nginx.conf` has **no
 single-page fallback** — this application routes on query parameters and nothing reads
@@ -342,9 +392,9 @@ for a projector that is not ours.
    and changes nothing.
 
 Reload before leaving it for somebody else. In Demo, onboarding, device changes and raised
-work orders are session state and go with the reload. In Live on this host they are the
-API's memory, because there is no store to log an onboarding in; `docker compose restart api`
-returns it to the packages.
+work orders are session state and go with the reload. In Live, an onboarding is logged in
+the store and survives `docker compose restart api`; device changes are the API's memory and
+do not. With no store configured, an onboarding lasts until the API restarts too.
 
 ---
 
@@ -440,10 +490,11 @@ The variables that matter on this host:
 
 | Variable | On this host | Why |
 |---|---|---|
-| `COMPOSE_PROFILES` | **empty** | See the warning at the top. Anything else brings up ClickHouse. |
 | `SZS_HTTP_PORT` | `8300` | Override if the survey shows it taken. |
 | `SZS_PUBLIC_NAME` | the public hostname, or `<vm-ip>:8300` until one exists | It is printed on screen after *Live*, so it should be a name somebody in the room would recognise. |
-| `SZS_CLICKHOUSE_URL` | **empty** | No store here. The API runs an in-memory window and says so. |
+| `SZS_CLICKHOUSE_URL` | `http://clickhouse:8123` | The shared instance, by its name on the platform network. The same value as on a laptop. |
+| `SZS_CLICKHOUSE_USER` | `szs_api` | Created by `provision.sh`. |
+| `SZS_CLICKHOUSE_PASSWORD` | written by `provision.sh` | Generated on the host, in `.env` only. Never typed, never printed. |
 | `SZS_WRITE_TOKEN` | **empty** — see below | Empty means every write route fails closed. |
 | `SZS_DISABLE_WRITES` | `1` when parked | The kill switch, for a demonstration left somewhere public between meetings. |
 
@@ -548,10 +599,10 @@ measures them.**
 |---|---|---|---|
 | `szs-facilities-web` | 256 MiB | 4–40 MiB | nginx serving a static bundle. Comparable demos on this host sit at 0.00 % CPU. |
 | `szs-facilities-api` | 512 MiB | **not measured** | It holds two schools' registries and a rolling window of readings in memory, and ticks once every ten minutes. |
-| `szs-clickhouse` | 2 GiB | — | **Does not run here.** See the warning at the top. |
+| `szs` on the shared `clickhouse` | 1 GB per query | small | Two schools reporting every ten minutes. Readings expire after 30 days, aggregates and ledgers after 400. |
 
-The API opens no broker session, needs no identity client, joins no shared network and adds
-no proxy route. With no store configured it makes no outbound connection at all.
+The API opens no broker session, needs no identity client and adds no proxy route. It joins
+one shared network, the platform's, for its store; the web container does not.
 
 **The cost is the build, not the runtime.** Two images now rather than one.
 

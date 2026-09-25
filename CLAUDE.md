@@ -154,6 +154,7 @@ on the second half until it is.
 
 ```bash
 cp env.example .env
+sh db/clickhouse/provision.sh backend-clickhouse-1   # once per machine; `clickhouse` on the host
 docker compose up -d --build
 ```
 
@@ -162,10 +163,13 @@ them is `.env`.** Not a second file, not an override, not a branch — a deploym
 a second compose file is a deployment where the thing you tested is not the thing you
 shipped, and the difference shows up on the day it matters.
 
-Four services, and a profile decides which of them run. `COMPOSE_PROFILES=local` brings up
-`web`, `api`, `clickhouse` and its `seed`; production leaves the variable empty and gets
-`web` and `api` alone, pointed at whatever store its `.env` names — or at none, in which case
-the API holds an in-memory window and the screen says so.
+**No database of its own.** `web` and `api` run everywhere; the API also joins the platform
+network `solace-pubsub-geo-filtering_backend` and keeps Live's history in a `szs` database on
+whichever `clickhouse` is there — bibo-bus's local one on a laptop, the shared one on the UAT
+host — as a `szs_api` user that can only read and insert in `szs`. `db/clickhouse/provision.sh`
+creates both once per machine, as that instance's own admin inside its container. With
+`SZS_CLICKHOUSE_URL` empty the API holds an in-memory window and the screen says so. The
+`seed` service runs only by name: `docker compose run --rm seed`.
 
 **No image takes a build argument and the list is closed at zero.** Anything passed to a
 browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
