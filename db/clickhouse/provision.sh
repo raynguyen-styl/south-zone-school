@@ -48,8 +48,19 @@ fi
 
 user="$(value SZS_CLICKHOUSE_USER)"
 user="${user:-szs_api}"
+# **ONLY A USER OF OUR OWN.** The ALTER USER below resets a password, so a name that is
+# already somebody else's — `default`, the instance's admin, another demo's — would lock that
+# stack out of a shared instance. Every name this script may touch starts with szs_.
 case "$user" in
-  *[!a-z0-9_]* | [0-9]*)
+  szs_*) ;;
+  *)
+    echo "provision: SZS_CLICKHOUSE_USER is '$user'. It must start with szs_ (szs_api by" >&2
+    echo "           default), so this script can never change another stack's user." >&2
+    exit 1
+    ;;
+esac
+case "$user" in
+  *[!a-z0-9_]*)
     echo "provision: SZS_CLICKHOUSE_USER must be lower-case letters, digits and _." >&2
     exit 1
     ;;
