@@ -145,7 +145,8 @@ for that action. Preserve unrelated user work.
 to the VPN-only GitLab and has to pull from somewhere. Name the GitLab repository, branch
 and commit in anything written outside this checkout; never name the mirror there.
 
-`npm run push` sends to both, GitLab first. The mirror may not be configured in a given
+`npm run push` sends the branch you are on to both, GitLab first; the UAT host tracks
+`szs-twin-rebuild` until its merge request lands. The mirror may not be configured in a given
 checkout — [`DEPLOY.md`](./DEPLOY.md) says how to add it, and `npm run push` fails loudly
 on the second half until it is.
 

@@ -177,6 +177,43 @@ Cannot start before 7.1 and 7.4 have answers.
       last unticked box in the repository, and it is the reason the light theme exists.
       Carry it forward if no projector is available, and say so rather than ticking it.
 
+## Closed on 25-Sep-2026 — superseded, archived without syncing its specs
+
+This change planned **one static container** reached by a git clone **or** a tarball over
+`scp`. What ships now is two containers, the page and the API, from one compose file
+(`openspec/specs/one-compose-deployment`), and the host reaches the source one way only: a
+clone of the GitHub mirror, tracking `szs-twin-rebuild`. `DEPLOY.md` was rewritten on this
+date to say so, and the tarball path was removed from it.
+
+**Its delta specs are not synced**, because the central requirement, a self-contained
+static image with no other service, is no longer true. What in them still holds is either
+already in the specs or carried by a file:
+
+- the disclosure asserted inside the image build → `source-disclosure`, *The disclosure is
+  proved present in the built script, inside the image build*;
+- no build arguments → `one-compose-deployment`, *No image takes a build argument…*;
+- honest 404s, cache headers, memory limits, the aarch64 note, verification that does not
+  rest on a status code, rollback scoped to this service, nothing added to shared
+  infrastructure → `nginx.conf`, `docker-compose.yml` and `DEPLOY.md`, unchanged in substance.
+- **no longer true:** `qa/smoke.mjs` does not build first and has no `--dev` flag. It drives
+  whatever `SZS_SMOKE_BASE` points at, the preview of `dist/` by default.
+
+Where each open item went:
+
+- **7.2 the hostname** → `DEPLOY.md`, *The hostname is an open question*. Still Vincent's
+  or the environment owner's.
+- **7.3 who runs the deploy** → answered: Ray runs the host steps; `DEPLOY.md` is a
+  runbook, not a handover.
+- **7.4 port 8300** → `DEPLOY.md`, *Port allocation*: first command on the host, recorded
+  with its date.
+- **7.5 Dispatch as a morning plan** → still open, and not a deployment question. Raise it
+  with Vincent against the Operations tab.
+- **7.6 can the host reach `origin`** → answered, no: `ssh -T git@git.styl.solutions` does
+  not resolve from the VM. Hence the mirror.
+- **8.1–8.7 the deploy** → `DEPLOY.md`, *First-time setup*, *Verifying a deploy* and
+  *Manual smoke check*.
+- **8.8 the projector** → still `szs-project-foundation` 7.8.
+
 ## Recorded on 18-Sep-2026, closing out the rehearsal work
 
 - **`DEPLOY.md` had gone stale and was corrected.** It promised "12 gates, 234 unit tests"

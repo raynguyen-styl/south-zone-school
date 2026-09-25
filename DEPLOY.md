@@ -9,7 +9,7 @@ bundle behind nginx, and a small Node API beside it. No broker, no identity prov
 | Host port | **8300** — from Build Brief §5, **not yet measured on the host**. See *Port allocation*. |
 | Containers | `szs-facilities-web` (nginx, 8080) and `szs-facilities-api` (node, 8401) |
 | Published to the host | **the web container only.** The API is reachable through nginx's `/api/` proxy, on the compose network, and from nowhere else. |
-| Repo path on host | `/data/south-zone-schools` |
+| Source on the host | a clone of the GitHub mirror at `/data/south-zone-schools`, on branch **`szs-twin-rebuild`** — see *Which branch the host runs* |
 | Shared reverse proxy | **no change required** — see *Routing* |
 | TLS | terminated at the load balancer. The containers serve plain HTTP. |
 | Public hostname | **open question** — see *Routing* |
@@ -42,9 +42,10 @@ Run all of it locally. The build on the host is the slowest part of this process
 worst place to discover a problem.
 
 ```bash
-npm ci --dry-run   # lockfile drift fails HERE rather than inside the image build
-npm run verify     # 18 gates, then the test suite
-npm run build && npm run smoke   # drives the BUILT bundle in a real browser
+npm ci --dry-run          # lockfile drift fails HERE rather than inside the image build
+npm run verify            # 18 gates, then the test suite
+npm run build && npm run preview      # serves dist/ on 4173; leave it running
+npm run verify:served     # in a second terminal: 3 browser gates against the BUILT bundle
 ```
 
 Better still, bring the whole thing up locally first and walk it. `npm run verify` passing
@@ -53,60 +54,69 @@ invisible to every gate and obvious within ten seconds of opening the page.
 
 ```bash
 cp env.example .env
-COMPOSE_PROFILES=local docker compose up -d --build
-SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke
+docker compose up -d --build
+SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run verify:served
 ```
 
 `npm ci --dry-run` is not optional politeness. The `Dockerfile` uses `npm ci`, which is
 strict about the lockfile, and a mismatch fails several minutes into a build on a
 four-core shared host.
 
-`npm run smoke` **builds first and drives the bundle**, not the dev server. That matters
-here: the dev server serves unbundled ES modules off `src/`, so a check that passed there
-was never a statement about what deploys. The summary line says which one it drove — if it
-says `the DEV server`, somebody passed `--dev` and the run tells you nothing about a
-deploy.
+`npm run smoke` **drives whatever `SZS_SMOKE_BASE` points at** — the preview of `dist/` on
+4173 by default, or a deployment. It never starts a server and never reads `src/`, so what
+it passes is what ships.
 
 ---
 
 ## Getting the source onto the host
 
-**The host's route to GitLab was the open question in an earlier version of this runbook.
-It has been answered, and the answer is no.** The git server is behind the VPN and the VM
-is not on it:
+**The host cannot reach GitLab.** The git server is behind the VPN and the VM is not on it:
 
 ```
 $ ssh -T git@git.styl.solutions
 ssh: Could not resolve hostname git.styl.solutions: Name or service not known
 ```
 
-So the host cannot clone `origin`, and it never will from where it sits. The repository is
-mirrored to a **private GitHub repo** that the VM *can* reach, and the host deploys by
-pulling from the mirror. The sibling demos on this VM do the same, for the same reason.
+So the repository is mirrored to a **private GitHub repo** that the VM *can* reach, and the
+host clones it over HTTPS and deploys by pulling. The sibling demos on this VM do the same,
+for the same reason.
+
+**This is the only way the source reaches the host.** An earlier version of this runbook
+also offered a tarball copied over `scp`. It was removed on 2026-09-25: a tarball leaves no
+history on the host, so the box cannot say which commit it is running and cannot roll back
+by revision. If the host cannot reach GitHub, fix that rather than copying files onto it.
 
 | Remote | Role |
 |---|---|
 | `origin` | `git@git.styl.solutions:presales-prototypes/atlantic-platform/south-zone-schools.git` — **the process of record.** Name this one, and a commit on it, in anything written outside this checkout. |
-| `github` | A private mirror. It exists for exactly one reason: the VM has to pull from somewhere. Never cite it as the source. |
+| `github` | `https://github.com/raynguyen-styl/south-zone-school.git` — a private mirror. It exists for exactly one reason: the VM has to pull from somewhere. Never cite it as the source. |
 
 ```bash
-npm run push        # pushes to origin, then github
+npm run push        # pushes the branch you are on to origin, then to github
 ```
 
-**`origin/main` is what gets mirrored, so a stale `origin/main` deploys stale code.**
-Pushing the branch is not enough — the branch sat on the remote for four days while
-`origin/main` still pointed at 17-Sep, which would have put a prototype on the host with
-none of the current work in it.
+### Which branch the host runs
+
+**`szs-twin-rebuild`.** `main` on both remotes is still at `d9e6edf` (21 September 2026),
+behind every change since, so the host tracks the working branch until the merge request
+lands (decided 25 September 2026). Push from `szs-twin-rebuild`, because `npm run push`
+sends the branch you are on and the host only sees the branch it tracks.
+
+When the merge request is merged, move the host to `main` once, then update this section
+and the table at the top:
+
+```bash
+cd /data/south-zone-schools && git fetch && git switch main && git pull --ff-only
+```
 
 ### First-time setup
 
-**1. The mirror.** Create a private, empty GitHub repo — private because this is
-pre-award material for a named MOE cluster and `ideation/` carries the brief it was
-written against. Then:
+**1. The mirror**, once per checkout. The GitHub repo is private because this is pre-award
+material for a named MOE cluster and `ideation/` carries the brief it was written against.
 
 ```bash
-git remote add github git@github.com:raynguyen-styl/south-zone-school.git
-git push github main
+git remote add github https://github.com/raynguyen-styl/south-zone-school.git
+git push github szs-twin-rebuild
 ```
 
 Until that remote exists, `npm run push` fails on the second half. That is deliberate: it
@@ -121,20 +131,36 @@ deploys, with an expiry date. On GitHub: Settings → Developer settings → Fin
 tokens → resource owner `raynguyen-styl`, *Only select repositories*,
 **Contents: Read-only**.
 
-```bash
-# On the host, once for every repo it will ever pull.
-curl -sI https://github.com | head -1          # confirm the host can reach it
+**If the box already pulls a sibling demo, it already holds a token.** Edit that token on
+GitHub and add `south-zone-school` to its repositories rather than making a second one: the
+`store` helper keeps one credential per host, so a second token for `github.com` replaces
+the first and breaks the sibling's next pull.
 
+```bash
+# On the host. Look; do not print the credential file.
+curl -sI https://github.com | head -1          # expect HTTP/2 200
+git config --global credential.helper          # "store" if a sibling demo set it up
+ls -l ~/.git-credentials                       # present and -rw------- if so
+```
+
+Only if nothing is set up yet:
+
+```bash
 git config --global credential.helper store
 git config --global user.name  "uat-deploy"
 git config --global user.email "uat-deploy@styl.solutions"
 ```
 
-The token is entered once, at the first clone, and stored for the rest:
+**Never put a personal account SSH key on that box**: anyone with `ec2-user` would gain
+write access to every repo you own, and it is a shared machine.
+
+**3. The clone.** The mirror is named `south-zone-school`, singular; clone it into the
+plural path so every command in this runbook works as written.
 
 ```bash
 cd /data
-git clone https://github.com/raynguyen-styl/south-zone-school.git
+git clone -b szs-twin-rebuild https://github.com/raynguyen-styl/south-zone-school.git south-zone-schools
+#   Asked only if no stored credential covers this repo:
 #   Username: raynguyen-styl
 #   Password: <the token, not the account password>
 
@@ -142,39 +168,78 @@ chmod 600 ~/.git-credentials                   # plaintext on disk; lock it down
 ```
 
 Read-only, revocable on its own, and it expires — so a forgotten UAT box stops being a
-standing grant. **Never put a personal account SSH key on that box**: anyone with
-`ec2-user` would gain write access to every repo you own, and it is a shared machine.
+standing grant.
 
-### Why the clone, and not `scp` of a tarball
-
-An earlier version of this runbook offered `git archive | scp` as a co-equal path. It
-works, and it is what you fall back to if GitHub is unreachable from the host — but it is
-strictly worse and the cost is specific: **there is no `git log` on the host, so rollback
-by revision is not available.** A clone lets the box answer "what is running here?" for
-itself, and makes the rollback target a commit hash rather than whichever tarball somebody
-remembered to keep.
-
-If you do fall back to it:
+**4. The host's `.env`.** Start from `env.example` and change four lines. Replace
+`<PUBLIC_NAME>` with the name people will open it by — the hostname once one exists, or
+`<vm-ip>:8300` until then — because it is printed in the clock line after *Live*.
 
 ```bash
-# Local
-git archive --format=tar.gz -o /tmp/szs.tar.gz HEAD          # ~200 KB
-scp /tmp/szs.tar.gz ec2-user@<vm-ip>:/tmp/
-
-# On the host
-mkdir -p /data/south-zone-schools && cd /data/south-zone-schools
-tar xzf /tmp/szs.tar.gz
+cd /data/south-zone-schools
+cp env.example .env
+sed -i \
+  -e 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' \
+  -e 's/^SZS_CLICKHOUSE_URL=.*/SZS_CLICKHOUSE_URL=/' \
+  -e 's/^SZS_HTTP_PORT=.*/SZS_HTTP_PORT=8300/' \
+  -e 's/^SZS_PUBLIC_NAME=.*/SZS_PUBLIC_NAME=<PUBLIC_NAME>/' \
+  .env
+chmod 600 .env
+grep -E '^(COMPOSE_PROFILES|SZS_HTTP_PORT|SZS_PUBLIC_NAME|SZS_CLICKHOUSE_URL|SZS_DISABLE_WRITES)=' .env
 ```
 
-`git archive HEAD` exports committed state only, so uncommitted work will not be in it —
-the right default, but it has surprised people.
+`SZS_WRITE_TOKEN` stays empty, so every write fails closed. See *The write door*.
+
+**5. Build and start**, when the host is quiet:
+
+```bash
+docker compose build && docker compose up -d --no-deps
+```
+
+Then *Verifying a deploy*.
+
+### Replacing an earlier copy on the host
+
+Earlier versions of this runbook put the source on the host as a tarball, and the first
+version of this demo ran as one container, `szs-facilities-web`. If `/data/south-zone-schools`
+already exists, find out what it is before touching it:
+
+```bash
+cd /data/south-zone-schools
+git remote -v 2>/dev/null || echo "not a clone"
+docker ps -a --filter name=szs- --format '{{.Names}}\t{{.Status}}\t{{.Image}}'
+```
+
+**A clone of the mirror** needs only `git fetch && git switch szs-twin-rebuild`. Then
+compare its `.env` with step 4, and build.
+
+**Anything else** is replaced. Stop this project's containers, move the copy aside, and
+clone in its place — steps 3 to 5:
+
+```bash
+cd /data/south-zone-schools && docker compose down    # this project's containers only
+docker ps -a --filter name=szs-                       # expect nothing
+cd /data && mv south-zone-schools south-zone-schools.old
+```
+
+If `docker compose down` finds no compose file, remove the containers by name —
+`docker rm -f szs-facilities-web` — and nothing else. The new services reuse that name, so
+`up` fails while the old container exists.
+
+**Delete the old copy once the new one has passed its verification**, not before:
+
+```bash
+rm -rf /data/south-zone-schools.old
+```
+
+The rebuild retags `szs-facilities-web`, leaving the old image untagged. Leave it:
+`docker image prune` acts on every project's images on this host, not only this one's.
 
 ---
 
 ## Every deploy
 
 ```bash
-# laptop
+# laptop, on szs-twin-rebuild
 npm run push
 
 # host
@@ -202,18 +267,21 @@ No command in this document targets another container, and none should.
 ## Verifying a deploy
 
 ```bash
-docker ps --filter name=szs-facilities-web      # expect Up (healthy)
-curl -sI http://127.0.0.1:8300/ | head -3       # expect 200, text/html
+cd /data/south-zone-schools
+git log --oneline -1                           # what is running, by commit
+docker compose ps                              # exactly two, api and web, both Up (healthy)
+curl -sI http://127.0.0.1:8300/ | head -3      # expect 200, text/html
+curl -s http://127.0.0.1:8300/api/health; echo # through nginx: "ok":true, "schools":2, "store":"none"
 ```
+
+`"store":"none"` is the check that the `local` profile is not running and no store is
+configured. Anything else means the `.env` is a developer's.
 
 **A 200 here means what it says, and that is deliberate.** `nginx.conf` has **no
 single-page fallback** — this application routes on query parameters and nothing reads
 `location.pathname`, so there is no route to fall back to. A request for a missing file
-therefore returns a real 404.
-
-That is the opposite of the golden baseline, whose SPA fallback makes a missing file return
-200 with the application shell, and whose runbook needs a paragraph of warnings about it.
-Confirm the property holds rather than trusting this paragraph:
+therefore returns a real 404. Confirm the property holds rather than trusting this
+paragraph:
 
 ```bash
 # Control: a path that definitely does not exist. Expect 404. If this returns 200 with
@@ -229,8 +297,15 @@ curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' \
   http://127.0.0.1:8300/assets/<the-js-file-from-above>
 ```
 
-Note what the container's health check does **not** prove: nginx answering on `/` does not
+Note what the containers' health checks do **not** prove: nginx answering on `/` does not
 mean the assets are there. That is why the asset checks above are separate.
+
+From a laptop, the same address through an SSH tunnel, if the port is not open to you:
+
+```bash
+ssh -i <KEY.pem> -L 8300:127.0.0.1:8300 ec2-user@<vm-ip>
+# then http://localhost:8300
+```
 
 Then open it in a browser and walk the manual check.
 
@@ -238,41 +313,38 @@ Then open it in a browser and walk the manual check.
 
 ## Manual smoke check
 
-Seven steps. Step 1 is the one that matters most. Do it in **both themes** — `T` cycles dark,
-light, system — because the light theme exists for a projector that is not ours.
+Eight steps. Step 1 is the one that matters most. Do it in **both themes** — the session
+menu (☰, top right) carries *Light theme* and *Dark theme* — because the light theme exists
+for a projector that is not ours.
 
-1. **The data source is named**, in the clock line at the foot of every screen: *Demo*,
-   or *Live* and the host. If it is missing, **take the demo down.** Its absence turns a
-   prototype into a misrepresentation, and it is the only property here whose failure could
-   not be explained away afterwards. The captions that used to say "generated" came off on
-   purpose (24 September 2026); the word did not. The image build asserts the source
-   sentence too (`qa/disclosure.mjs` runs inside it).
-2. **The portfolio ranks 48 campuses** and the header reads *"48 campuses under this FM
-   contract across South Zone"*. The four scripted faults are at the top: the toilet leak
-   at Gan Eng Seng, the held-open plant-room door at Bartley, the silent sensor at Radin
-   Mas, the burnt lamps at Ang Mo Kio.
-3. **A chip in the alert band opens the room it names.** Click the ammonia chip; it lands
-   on the washroom floor plan with that room selected.
-4. **Acknowledge an alarm and watch it not clear.** It records an actor and a timestamp and
-   stays CRITICAL. Then close the work order beside it: the alarm is still there. That is
-   DoD 4, and it is the thing a technical evaluator checks first.
-5. **Housekeeping raises a round onto the cleaning route.** Press *Raise the round*, then
-   go to Dispatch and pick the cleaning trade: the stops are there with a consumable refill
-   pack on the manifest.
-6. **Savings shows no money until a rate is typed.** The rate field is empty and nothing in
-   any currency is on screen. Type `0.28` and the arithmetic appears with its own inputs
-   beside it.
+1. **The data source is named**, in the clock line at the foot of every screen: *Demo* at
+   the plain address, and *Live* followed by `SZS_PUBLIC_NAME` at `?mode=live`. If the word
+   is missing, **take the demo down.** Its absence turns a prototype into a
+   misrepresentation, and it is the only property here whose failure could not be explained
+   away afterwards. The captions that used to say "generated" came off on purpose
+   (24 September 2026); the word did not. The image build asserts the source sentence too
+   (`qa/disclosure.mjs` runs inside it).
+2. **The island draws all 48 schools of the roster**, and two carry badges: Gan Eng Seng
+   School and Gan Eng Seng Primary School. Every other school is drawn as a school, with no
+   badge and no status. Hovering a crest names the school.
+3. **The four altitudes zoom.** A school opens its site plan, a block its floors, a room its
+   plan, each with the zoom; the breadcrumb zooms back out.
+4. **A figure in the band opens its list, and an item opens its room.** Critical, Warning,
+   Work open and Overdue.
+5. **The control board fires.** Side panel → *Control board*, narrow it to a room, fire a
+   tile: the room takes the severity the tile promised.
+6. **An acknowledged alarm does not clear**, and closing a work order does not clear an
+   alarm. That is the thing a technical evaluator checks first.
+7. **Radin Mas Primary School onboards.** At the island, pick it from *Under contract, not
+   instrumented*, where it is first and marked *Staged*, and confirm: its site plan draws. In one of its rooms, add a device, edit its label, remove it.
+8. **Live refuses writes in words.** At `?mode=live`, try to acknowledge an alarm or add a
+   device: with `SZS_WRITE_TOKEN` empty the screen answers *"No write token is configured…"*
+   and changes nothing.
 
-7. **The basis disclosures are shut, and they open.** Savings shows one line reading
-   *"Basis and assumptions (5)"* rather than five paragraphs. Open it with the keyboard —
-   Tab to it and press Enter — and five notes appear; Escape closes it. **The count in the
-   label is the check:** it is the only on-screen evidence that those sentences were folded
-   rather than dropped, so a label with no count where one is expected means the notes are
-   gone, not tidy. Methodology may be behind a control; step 1's data-source word never
-   may.
-
-Reload before leaving it for somebody else — the onboarding form and any raised work orders
-are session state and do not persist.
+Reload before leaving it for somebody else. In Demo, onboarding, device changes and raised
+work orders are session state and go with the reload. In Live on this host they are the
+API's memory, because there is no store to log an onboarding in; `docker compose restart api`
+returns it to the packages.
 
 ---
 
@@ -283,13 +355,16 @@ The image is rebuilt from the checkout, so rolling back is a checkout and a rebu
 ```bash
 cd /data/south-zone-schools
 git log --oneline -5
-git checkout <previous-good-sha>
+git checkout <previous-good-sha>               # leaves the branch; pulls stop until you return
 docker compose build && docker compose up -d --no-deps
 ```
 
-**This requires the clone.** If the source arrived as a tarball there is no history on the
-host — keep the previous archive and re-extract it. That asymmetry is the main reason the
-mirror is worth setting up.
+Back to the branch once the fix is pushed:
+
+```bash
+git switch szs-twin-rebuild && git pull --ff-only \
+  && docker compose build && docker compose up -d --no-deps
+```
 
 There is no image registry and no tagged release, so rollback takes a rebuild (minutes)
 rather than a container restart (seconds). Acceptable for a demo; worth knowing before you
@@ -358,13 +433,8 @@ whatever the name turns out to be.
 ## Configuration
 
 **`.env` is the only file that differs between a laptop and this host**, which is the point:
-what you tested is what you shipped. Copy `env.example`, edit it, and never add a second
-compose file or an override.
-
-```bash
-cp env.example .env
-docker compose up -d --build
-```
+what you tested is what you shipped. Step 4 of *First-time setup* writes the host's; never
+add a second compose file or an override.
 
 The variables that matter on this host:
 
@@ -372,16 +442,16 @@ The variables that matter on this host:
 |---|---|---|
 | `COMPOSE_PROFILES` | **empty** | See the warning at the top. Anything else brings up ClickHouse. |
 | `SZS_HTTP_PORT` | `8300` | Override if the survey shows it taken. |
-| `SZS_PUBLIC_NAME` | the public hostname | It is printed on screen in the source sentence, so it should be a name somebody in the room would recognise. |
+| `SZS_PUBLIC_NAME` | the public hostname, or `<vm-ip>:8300` until one exists | It is printed on screen after *Live*, so it should be a name somebody in the room would recognise. |
 | `SZS_CLICKHOUSE_URL` | **empty** | No store here. The API runs an in-memory window and says so. |
-| `SZS_WRITE_TOKEN` | **see below** | Empty means every write route fails closed. |
+| `SZS_WRITE_TOKEN` | **empty** — see below | Empty means every write route fails closed. |
 | `SZS_DISABLE_WRITES` | `1` when parked | The kill switch, for a demonstration left somewhere public between meetings. |
 
 ### The write door
 
-The API's command routes — acknowledge, assign, onboard, silence a device — are protected by
-an **origin allow-list and a shared token**, both read from the API container's runtime
-environment, plus a kill switch.
+The API's command routes — acknowledge, assign, onboard, silence a device, add, edit or
+remove a device — are protected by an **origin allow-list and a shared token**, both read
+from the API container's runtime environment, plus a kill switch.
 
 **That is an envelope, not authentication, and this runbook says so in those words.** It
 keeps a passer-by from firing a scenario at a demonstration. It is not a security control
@@ -390,12 +460,13 @@ publicly reachable without one.
 
 **With `SZS_WRITE_TOKEN` empty, every write route fails closed** and the screen states that
 it is read-only. That is the correct state for a deployment nobody should be able to change
-from a browser, and it is the default in `env.example`.
+from a browser, and it is the default in `env.example`. Demo mode is unaffected: it runs in
+the browser and writes nothing to the API.
 
 > **Open question for whoever owns the environment:** whether these routes may be publicly
 > reachable on this shared host at all. Until that is answered, deploy with the token empty.
 
-Generate one, if the answer is yes and somebody needs to drive the demonstration:
+Generate one, if the answer is yes and somebody needs to drive Live:
 
 ```bash
 openssl rand -hex 32

@@ -42,7 +42,7 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
     "docker:rebuild": "docker compose build --no-cache && docker compose up -d",
-    "push": "git push origin main && git push github main"
+    "push": "git push origin HEAD && git push github HEAD"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
