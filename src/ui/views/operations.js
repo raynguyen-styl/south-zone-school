@@ -38,7 +38,7 @@ import {
 import { ALARM_STATUS } from '../../platform/ledgers/alarms.js';
 import { isOpen, isOverdue, WORK_ORDER_STATUS } from '../../platform/ledgers/workOrders.js';
 import { proposeAssignments } from '../../platform/ledgers/proposal.js';
-import { routesFor } from '../../platform/ledgers/routes.js';
+import { manifestOf, routesFor } from '../../platform/ledgers/routes.js';
 import { STATUS_WORDS } from '../../platform/rollup.js';
 
 /** The panels inside this working area. Declared once, like everything else. */
@@ -78,6 +78,29 @@ export function mountOperations(host, {
   const overrides = new Map();
   /** Which month the calendar is showing, as an offset from the month containing now. */
   let monthOffset = 0;
+  /**
+   * The stops on a round the reader has opened, as `${trade}:${campusId}`.
+   *
+   * **HELD HERE BECAUSE THE PANEL IS REBUILT ON EVERY REPORT.** A stop the reader opened
+   * would otherwise close again a few seconds later, under their cursor.
+   *
+   * @type {Set<string>}
+   */
+  const openStops = new Set();
+  /**
+   * The job last followed from a round to the work board, marked there until the reader
+   * does something else. Held for the same reason: the row it marks is rebuilt on each report.
+   *
+   * @type {string|null}
+   */
+  let followedJob = null;
+  // ANY OTHER ACT ON THE PANEL ENDS THE MARK. Following a job from a round is the only thing
+  // that sets it, so its own control is the one press that does not clear it.
+  host.addEventListener('pointerdown', (event) => {
+    if (followedJob === null || event.target?.closest?.('.stopJob__actions')) return;
+    followedJob = null;
+    for (const el of body.querySelectorAll('.jobList__item[data-followed]')) delete el.dataset.followed;
+  });
 
   const tabs = doc.createElement('div');
   tabs.className = 'ops__panels';
@@ -115,10 +138,14 @@ export function mountOperations(host, {
       button.dataset.active = String(on);
       button.setAttribute('aria-selected', String(on));
     }
+    // Whether focus was on the followed row before the rebuild removes it from the document.
+    const hadFocus = followedJob !== null && body.contains(doc.activeElement)
+      && doc.activeElement?.dataset?.jobId === followedJob;
     body.replaceChildren();
     if (active === 'attention') renderAttention();
     else if (active === 'caretakers') renderCaretakers();
     else renderCalendar();
+    if (hadFocus) boardRow(followedJob)?.focus({ preventScroll: true });
   }
 
   // --- attention ---------------------------------------------------------------
@@ -171,7 +198,9 @@ export function mountOperations(host, {
     body.appendChild(table);
 
     body.appendChild(issuesSection(doc, { alarms, send, select }));
-    body.appendChild(roundsSection(doc, { jobs }));
+    body.appendChild(roundsSection(doc, {
+      jobs, now, openStops, select, showOnBoard,
+    }));
 
     // --- work orders --------------------------------------------------------------
     const open = jobs.filter(isOpen).sort((a, b) => a.dueAt - b.dueAt);
@@ -188,10 +217,40 @@ export function mountOperations(host, {
       const list = doc.createElement('ul');
       list.className = 'jobList';
       for (const job of open) {
-        list.appendChild(jobRow(doc, { job, now, send, select }));
+        list.appendChild(jobRow(doc, {
+          job, now, send, select, followed: job.id === followedJob,
+        }));
       }
       body.appendChild(list);
     }
+  }
+
+  /**
+   * Brings one job's row on the work board into view, with focus on it.
+   *
+   * The board is where a job is assigned, started and closed, so a job read on a round is
+   * followed there rather than given a second set of controls.
+   *
+   * @param {string} jobId the work order
+   * @returns {void}
+   */
+  function showOnBoard(jobId) {
+    followedJob = jobId;
+    const target = boardRow(jobId);
+    if (!target) return;
+    for (const el of body.querySelectorAll('.jobList__item[data-followed]')) delete el.dataset.followed;
+    target.dataset.followed = 'true';
+    target.scrollIntoView({ block: 'center' });
+    target.focus({ preventScroll: true });
+  }
+
+  /**
+   * One job's row on the work board, if it is drawn.
+   * @param {string} jobId the work order
+   * @returns {HTMLElement|undefined} the row
+   */
+  function boardRow(jobId) {
+    return [...body.querySelectorAll('.jobList__item')].find((el) => el.dataset.jobId === jobId);
   }
 
   /**
@@ -554,11 +613,18 @@ function issuesSection(doc, { alarms, send, select, compact = false }) {
 /**
  * Open work as rounds: one stop per school, one route per trade.
  *
+ * **A STOP OPENS TO ITS JOBS.** A count says how much is waiting at a school and not what; the
+ * reader deciding who takes the van needs the jobs by name. Each job leads to its row on the
+ * board or to its room, and the round changes nothing: the board is the one place a job is
+ * assigned, started or closed.
+ *
  * @param {Document} doc the document
  * @param {object} spec what to draw
  * @returns {HTMLElement} the section
  */
-function roundsSection(doc, { jobs }) {
+function roundsSection(doc, {
+  jobs, now, openStops, select, showOnBoard,
+}) {
   const box = doc.createElement('div');
   const routes = routesFor({
     workOrders: jobs,
@@ -571,9 +637,9 @@ function roundsSection(doc, { jobs }) {
     'Rounds',
     routes.length === 0
       ? 'Nothing open, so there is no round to make.'
-      : 'One stop per school, one round per trade. Stops are ordered by straight line from '
-        + 'the first — real coordinates, but not a driving route: there is no routing engine '
-        + 'and no traffic behind this.',
+      : 'One stop per school, one round per trade — open a stop to see its jobs. Stops are '
+        + 'ordered by straight line from the first — real coordinates, but not a driving '
+        + 'route: there is no routing engine and no traffic behind this.',
   ));
   if (routes.length === 0) return box;
 
@@ -599,8 +665,9 @@ function roundsSection(doc, { jobs }) {
     stops.className = 'route__stops';
     for (const stop of route.stops) {
       const item = doc.createElement('li');
-      item.textContent = `${stop.school.name} — ${stop.jobs.length} job`
-        + `${stop.jobs.length === 1 ? '' : 's'}`;
+      item.appendChild(stopDetails(doc, {
+        trade: route.trade, stop, now, openStops, select, showOnBoard,
+      }));
       stops.appendChild(item);
     }
     card.appendChild(stops);
@@ -616,6 +683,110 @@ function roundsSection(doc, { jobs }) {
   }
   box.appendChild(grid);
   return box;
+}
+
+/**
+ * One stop on a round, opening to the jobs it holds.
+ *
+ * **A NATIVE DISCLOSURE.** Keyboard-operable, announced as expanded or collapsed, and the idiom
+ * the calendar's visits already use, so the screen has one way of saying "open this to read
+ * more".
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the stop
+ */
+function stopDetails(doc, {
+  trade, stop, now, openStops, select, showOnBoard,
+}) {
+  const key = `${trade}:${stop.campusId}`;
+  const details = doc.createElement('details');
+  details.className = 'stop';
+  details.open = openStops.has(key);
+
+  const summary = doc.createElement('summary');
+  summary.className = 'stop__summary';
+  summary.appendChild(span(doc, 'stop__school', stop.school?.name ?? stop.campusId));
+  summary.appendChild(span(
+    doc,
+    'stop__count',
+    `${stop.jobs.length} job${stop.jobs.length === 1 ? '' : 's'}`,
+  ));
+  // THE STATE IN WORDS, so the control says what activating it will do.
+  const toggleWord = span(doc, 'stop__toggle', details.open ? 'Hide jobs' : 'Show jobs');
+  summary.appendChild(toggleWord);
+  details.appendChild(summary);
+
+  details.addEventListener('toggle', () => {
+    if (details.open) openStops.add(key);
+    else openStops.delete(key);
+    toggleWord.textContent = details.open ? 'Hide jobs' : 'Show jobs';
+  });
+
+  const list = doc.createElement('ul');
+  list.className = 'stop__jobs';
+  for (const job of [...stop.jobs].sort((a, b) => a.dueAt - b.dueAt)) {
+    list.appendChild(stopJob(doc, {
+      job, now, select, showOnBoard,
+    }));
+  }
+  details.appendChild(list);
+  return details;
+}
+
+/**
+ * One job inside an opened stop: what it is, in words, and where to go next.
+ *
+ * @param {Document} doc the document
+ * @param {object} spec what to draw
+ * @returns {HTMLElement} the job
+ */
+function stopJob(doc, {
+  job, now, select, showOnBoard,
+}) {
+  const overdue = isOverdue(job, now);
+  const item = doc.createElement('li');
+  item.className = 'stopJob';
+  if (overdue) item.dataset.overdue = 'true';
+
+  item.appendChild(span(doc, 'stopJob__what', job.summary || 'Work order'));
+
+  // THE BOARD'S OWN WORDS, so a reader moving from the round to the board meets the same
+  // vocabulary. Overdue is a word, never only a colour.
+  const facts = [
+    job.roomId,
+    priorityLabel(job.priority),
+    job.assignee
+      ? `Assigned to ${caretakerById(job.assignee)?.name ?? job.assignee}`
+      : 'Not assigned yet',
+  ];
+  if (overdue) facts.push('Overdue');
+  item.appendChild(span(doc, 'stopJob__facts', facts.join(' · ')));
+
+  // A JOB WITH NO PARTS SAYS NOTHING ABOUT PARTS, rather than printing a zero.
+  const parts = manifestOf([job]);
+  if (parts.length > 0) {
+    const needs = parts.map((p) => `${p.quantity} × ${p.part}`).join(', ');
+    item.appendChild(span(doc, 'stopJob__parts', `Needs: ${needs}`));
+  }
+
+  const actions = doc.createElement('div');
+  actions.className = 'stopJob__actions';
+  const onBoard = doc.createElement('button');
+  onBoard.type = 'button';
+  onBoard.className = 'linkButton';
+  onBoard.textContent = 'Show on the work board';
+  onBoard.addEventListener('click', () => showOnBoard(job.id));
+  const room = doc.createElement('button');
+  room.type = 'button';
+  room.className = 'linkButton';
+  room.textContent = 'Open the room';
+  room.addEventListener('click', () => select({
+    tab: 'dashboard', school: job.campusId, room: job.roomId, device: null,
+  }));
+  actions.append(onBoard, room);
+  item.appendChild(actions);
+  return item;
 }
 
 /**
@@ -910,9 +1081,15 @@ function assignPicker(doc, job, chosen) {
  * @param {object} spec what to draw
  * @returns {HTMLElement} the row
  */
-function jobRow(doc, { job, now, send, select }) {
+function jobRow(doc, {
+  job, now, send, select, followed = false,
+}) {
   const item = doc.createElement('li');
   item.className = 'jobList__item';
+  item.dataset.jobId = job.id;
+  if (followed) item.dataset.followed = 'true';
+  // Focusable by script only, so a job followed from a round lands here with focus on it.
+  item.tabIndex = -1;
   item.dataset.status = job.status;
   item.dataset.trade = job.trade;
   if (isOverdue(job, now)) item.dataset.overdue = 'true';

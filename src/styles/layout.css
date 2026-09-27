@@ -132,6 +132,14 @@
   min-height: 0;
 }
 
+/*
+ * THE PANEL SCROLLS; ITS SECTIONS DO NOT SHRINK. The work board's list clips its corners with
+ * `overflow: hidden`, which makes it a scroll container, and a grid with a fixed height shrinks
+ * a scroll container's row to fit — the board showed three of twenty-one jobs and the rest could
+ * not be reached. Rows sized to their content leave the scrolling to the panel.
+ */
+.ops__body { grid-auto-rows: max-content; }
+
 /* Analysis has no panel row: the tariff moved into the figure it changes. */
 .analysis { grid-template-rows: minmax(0, 1fr); }
 

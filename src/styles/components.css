@@ -2209,6 +2209,75 @@ summary:focus-visible {
   gap: 2px;
 }
 
+/*
+ * A STOP OPENS TO ITS JOBS. The summary is the stop line the round always had, with the
+ * action in words at its end; the jobs sit under it, one short block each.
+ */
+.stop__summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.stop__summary:hover .stop__toggle { text-decoration: underline; }
+
+.stop__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.stop__toggle {
+  margin-inline-start: auto;
+  color: var(--accent);
+}
+
+.stop__jobs {
+  list-style: none;
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.stopJob {
+  display: grid;
+  gap: 1px;
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 2px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.stopJob[data-overdue="true"] { border-inline-start-color: var(--status-warn); }
+
+.stopJob__what { color: var(--text-primary); }
+
+.stopJob__facts,
+.stopJob__parts {
+  color: var(--text-secondary);
+  line-height: var(--leading-snug);
+}
+
+.stopJob__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+
+/*
+ * A JOB FOLLOWED FROM A ROUND IS MARKED WHERE IT LANDS, and stays marked across repaints until
+ * the reader does something else. An attribute rather than `:focus`, because focus that
+ * arrives by script after a pointer click is not focus-visible, and a rebuilt row has none.
+ */
+.jobList__item[data-followed="true"] {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+  background: var(--surface-hover);
+}
+
 /* THE VAN IS LOADED ONCE, so the manifest is summed rather than listed per job. */
 .route__parts {
   font-size: var(--text-2xs);

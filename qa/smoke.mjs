@@ -821,6 +821,42 @@ await open('?tab=operations');
   check(zeros === null, 'operations', `a zero is printed where an empty state should say what it means: ${zeros?.join(', ')}`);
 }
 
+// ------------------------------------------------------- a stop on a round opens to its jobs
+
+{
+  const stop = page.locator('.route .stop__summary').first();
+  if (await stop.count() === 0) {
+    notes.push('no round was open on the Attention panel, so no stop was opened');
+  } else {
+    await stop.click();
+    const listed = await page.evaluate(() => {
+      const opened = document.querySelector('.route .stop[open]');
+      const count = Number.parseInt(opened?.querySelector('.stop__count')?.textContent ?? '', 10);
+      return { count, jobs: opened?.querySelectorAll('.stopJob').length ?? 0 };
+    });
+    check(listed.jobs > 0 && listed.jobs === listed.count, 'rounds', `an opened stop says ${listed.count} jobs and lists ${listed.jobs}.`);
+    // THE PANEL IS REBUILT ON EVERY REPORT; the stop the reader opened must still be open.
+    await page.waitForTimeout(SETTLE_MS);
+    check(await page.locator('.route .stop[open]').count() > 0, 'rounds', 'an opened stop closed itself on the next repaint.');
+    const wanted = await page.evaluate(() => {
+      const first = document.querySelector('.route .stop[open] .stopJob');
+      return first?.querySelector('.stopJob__what')?.textContent ?? '';
+    });
+    await page.locator('.route .stop[open] .stopJob button', { hasText: 'Show on the work board' }).first().click();
+    const landed = await page.evaluate(() => {
+      const el = document.activeElement;
+      return el?.classList.contains('jobList__item') ? el.querySelector('.jobList__what')?.textContent ?? '' : null;
+    });
+    check(landed !== null && landed === wanted, 'rounds', `following "${wanted}" from a round did not land focus on its work-board row.`);
+    // AND IT IS STILL MARKED AFTER THE BOARD IS REBUILT, or the reader loses the row they
+    // were taken to on the next report.
+    await page.waitForTimeout(SETTLE_MS);
+    const marked = await page.evaluate(() => document.querySelector('.jobList__item[data-followed="true"] .jobList__what')?.textContent ?? null);
+    check(marked === wanted, 'rounds', 'the work-board row followed from a round lost its mark on the next repaint.');
+    notes.push(`opened a stop on a round, read ${listed.jobs} job(s) and followed one to the work board`);
+  }
+}
+
 // ---------------------------------------------------------------------- report
 
 const realErrors = consoleErrors.filter(

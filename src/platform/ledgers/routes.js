@@ -134,7 +134,7 @@ function separation(a, b) {
  * @param {ReadonlyArray<object>} jobs the jobs
  * @returns {Array<{part: string, quantity: number}>} the manifest
  */
-function manifestOf(jobs) {
+export function manifestOf(jobs) {
   const summed = new Map();
   for (const job of jobs) {
     for (const part of job.parts ?? []) {
