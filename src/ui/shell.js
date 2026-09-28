@@ -34,7 +34,7 @@ import { createSidebar } from './sidebar.js';
  * @returns {object} the shell
  */
 export function createShell(root, {
-  doc, theme, onTab, onMode, onOverflow,
+  doc, theme, onTab, onMode, onOverflow, onAssistant,
 }) {
   root.classList.add('shell');
   root.replaceChildren();
@@ -63,7 +63,7 @@ export function createShell(root, {
 
   // The band belongs to the content: where you are, what is waiting, and the settings.
   const navbar = createNavbar({
-    doc, theme, onMode, onOverflow,
+    doc, theme, onMode, onOverflow, onAssistant,
   });
   main.appendChild(navbar.element);
 
@@ -99,9 +99,21 @@ export function createShell(root, {
   drawer.hidden = true;
   main.appendChild(drawer);
 
+  /**
+   * Where the assistant panel docks, over the right of the view.
+   *
+   * **ITS OWN REGION, NOT THE DRAWER.** The drawer is onboarding's and replaces its content when
+   * it opens; the assistant is kept open while the reader works, and onboarding on stage with
+   * it open is exactly the moment the two must not evict each other.
+   */
+  const dock = doc.createElement('aside');
+  dock.className = 'shell__assistant';
+  main.appendChild(dock);
+
   return {
     view,
     drawer,
+    dock,
     navbar,
     sidebar,
 

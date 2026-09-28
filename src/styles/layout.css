@@ -39,6 +39,15 @@
   overflow: auto;
 }
 
+/*
+ * THE THREE ROWS ARE PLACED, NOT AUTO-FLOWED. The assistant panel shares the view's row, and an
+ * explicitly placed item makes auto-placement skip its cell — which would push the view and the
+ * clock line down a row the moment the panel exists.
+ */
+.shell__main > .navbar { grid-row: 1; grid-column: 1; }
+.shell__main > .shell__view { grid-row: 2; grid-column: 1; }
+.shell__main > .shell__clock { grid-row: 3; grid-column: 1; }
+
 /* ------------------------------------------------------------------ drawer */
 
 .shell__drawer {

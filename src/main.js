@@ -22,6 +22,7 @@ import './theme/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
+import './styles/assistant.css';
 
 import { API_BASE, readConfig } from './config/env.js';
 import { formatDemoClock, formatInterval } from './config/clock.js';
@@ -39,11 +40,13 @@ import { DEFAULT_TAB, tabById } from './ui/tabs.js';
 import { createShell } from './ui/shell.js';
 import { createTheme } from './ui/theme.js';
 import { mountDashboard } from './ui/views/dashboard.js';
-import { mountOperations } from './ui/views/operations.js';
+import { mountOperations, PANELS as OPERATIONS_PANELS } from './ui/views/operations.js';
 import { mountDevices } from './ui/views/devices.js';
 import { mountAnalysis } from './ui/views/analysis.js';
 import { mountOnboarding } from './ui/onboarding.js';
 import { tallyLists } from './ui/tallyLists.js';
+import { createAssistantClient } from './app/assistant/client.js';
+import { createAssistantPanel } from './ui/assistant.js';
 
 /** Where the demonstration morning starts, in local hours. The walk happens before school opens. */
 const DEMO_START_HOUR = 7;
@@ -124,6 +127,59 @@ function placeOf(selection, store, go) {
   return { crumbs: [], title: 'South Zone' };
 }
 
+/**
+ * What the reader is looking at, for the assistant.
+ *
+ * **COMPOSED FROM THE SAME SELECTION AS THE BREADCRUMB**, so the panel's "Asking about" and the
+ * band cannot describe two different places. The ids travel as data; nothing below names a
+ * school.
+ *
+ * @param {object} selection where the reader is
+ * @param {object} store the store
+ * @param {string} dataSource the clock line's data-source word
+ * @returns {{label: string, kind: string, payload: object}} the context
+ */
+function assistantContextOf(selection, store, dataSource) {
+  const place = placeOf(selection, store, () => {});
+  const school = selection.school && campusExists(selection.school)
+    ? campusById(selection.school)
+    : null;
+  const tabLabel = tabById(selection.tab).label;
+
+  let label;
+  if (selection.tab === DEFAULT_TAB) {
+    label = [...place.crumbs.map((c) => c.label), place.title].join(' › ');
+  } else {
+    const panel = selection.tab === 'operations'
+      ? (OPERATIONS_PANELS.find((p) => p.id === selection.panel) ?? OPERATIONS_PANELS[0]).label
+      : null;
+    label = [tabLabel, panel, school?.name].filter(Boolean).join(' · ');
+  }
+
+  let kind = 'estate';
+  if (selection.room) kind = 'room';
+  else if (school) kind = 'school';
+  else if (selection.tab === 'operations') kind = 'operations';
+
+  return {
+    label,
+    kind,
+    payload: {
+      tab: selection.tab,
+      panel: selection.panel ?? null,
+      schoolId: school?.id ?? null,
+      schoolName: school?.name ?? null,
+      cluster: school?.cluster ?? null,
+      blockId: selection.block ?? null,
+      level: selection.level ?? null,
+      roomId: selection.room ?? null,
+      deviceId: selection.device ?? null,
+      place: label,
+      dataSource,
+    },
+  };
+}
+
 /** Boots the application. */
 function boot() {
   const root = document.getElementById('app');
@@ -187,7 +243,33 @@ function boot() {
       : { tab }),
     onMode: (mode) => go({ mode }),
     onOverflow: () => go({ tab: 'operations' }),
+    onAssistant: () => toggleAssistant(),
   });
+
+  // --- the assistant -------------------------------------------------------------
+  //
+  // **ASKED THROUGH OUR OWN API, NEVER DIRECTLY.** The client knows only the API base; the agent
+  // platform's address and key will live in the API's environment.
+  const assistant = createAssistantPanel({
+    doc: document,
+    client: createAssistantClient({ base: API_BASE }),
+    onClose: () => {
+      shell.navbar.setAssistantOpen(false);
+      shell.navbar.askControl.focus();
+    },
+  });
+  shell.dock.appendChild(assistant.element);
+
+  /** Opens or closes the assistant panel. */
+  function toggleAssistant() {
+    if (assistant.isOpen()) {
+      assistant.close();
+      return;
+    }
+    assistant.setContext(assistantContextOf(selection, store, currentSourceWord()));
+    assistant.open();
+    shell.navbar.setAssistantOpen(true);
+  }
 
   // THE ONE SUBSCRIPTION THAT DRIVES EVERY REPAINT, in both modes. Live has no timer of its
   // own — reports arrive because a sensor reported — so a screen that only repainted on a
@@ -428,6 +510,7 @@ function boot() {
     // sentence, so it is recomposed on every repaint from the transport's own account.
     shell.setFailure(sourceFailure);
     if (!sourceFailure && source) shell.setSource(source.sourceLine);
+    if (assistant.isOpen()) assistant.setContext(assistantContextOf(selection, store, word));
     if (mounted?.render && mountedTab === selection.tab) {
       try {
         mounted.render();

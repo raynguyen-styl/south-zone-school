@@ -42,7 +42,7 @@ const LIST_LIMIT = 30;
  * @returns {object} the band
  */
 export function createNavbar({
-  doc, theme, onMode, onOverflow = () => {},
+  doc, theme, onMode, onOverflow = () => {}, onAssistant = null,
 }) {
   const element = doc.createElement('header');
   element.className = 'navbar';
@@ -166,6 +166,18 @@ export function createNavbar({
   session.className = 'navbar__session';
   element.appendChild(session);
 
+  // **THE ASSISTANT IS ASKED FROM THE BAND**, on every tab, beside the settings rather than
+  // inside them: it is something a reader reaches for while working, not something set once.
+  const ask = doc.createElement('button');
+  ask.type = 'button';
+  ask.className = 'navbar__ask';
+  ask.textContent = 'Ask';
+  ask.title = 'Ask the assistant about what is on screen';
+  ask.setAttribute('aria-expanded', 'false');
+  ask.hidden = !onAssistant;
+  if (onAssistant) ask.addEventListener('click', () => onAssistant());
+  session.appendChild(ask);
+
   // `<details>` rather than script, so it opens and closes with JavaScript off and needs no
   // focus management written by hand.
   const menu = doc.createElement('details');
@@ -280,6 +292,19 @@ export function createNavbar({
 
   return {
     element,
+
+    /** The Ask control, so focus can come back to it when the panel closes. */
+    askControl: ask,
+
+    /**
+     * Marks whether the assistant panel is open.
+     * @param {boolean} open whether it is
+     * @returns {void}
+     */
+    setAssistantOpen(open) {
+      ask.setAttribute('aria-expanded', String(open));
+      ask.dataset.open = String(open);
+    },
 
     /**
      * Restates where the reader is, as one breadcrumb.

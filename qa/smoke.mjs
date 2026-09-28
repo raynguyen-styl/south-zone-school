@@ -857,6 +857,37 @@ await open('?tab=operations');
   }
 }
 
+// ----------------------------------------------------------------- the assistant
+
+// **ASKED FROM THE BAND, HONEST ABOUT ITS CONNECTION, AND NEVER ANSWERING FOR ITSELF.** Until
+// the API has an assistant route the panel must say it is not connected and mark a question
+// as not sent; once it is wired, a question gets a reply bubble instead.
+{
+  await page.locator('.navbar__ask').click();
+  check(await page.locator('.assistant').isVisible(), 'assistant', 'the Ask control did not open the assistant panel.');
+  await page.waitForFunction(() => document.querySelector('.assistant__state')?.dataset.state !== 'checking', null, { timeout: SETTLE_MS * 2 }).catch(() => {});
+  const stateWord = await page.locator('.assistant__state').textContent();
+  check(/^(Connected|Not connected)$/.test(stateWord ?? ''), 'assistant', `the panel does not state its connection in words: "${stateWord}".`);
+  const about = await page.locator('.assistant__aboutText').textContent();
+  check(/^Asking about/.test(about ?? ''), 'assistant', 'the panel does not say what the question will be about.');
+  await page.locator('.assistant__field').fill('What needs attention right now?');
+  await page.locator('.assistant__field').press('Enter');
+  await page.waitForSelector('.bubble[data-role="user"]', { timeout: SETTLE_MS });
+  if (stateWord === 'Not connected') {
+    const unsent = await page.locator('.bubble[data-role="user"][data-state="unsent"]').count();
+    const replies = await page.locator('.bubble[data-role="assistant"]').count();
+    check(unsent === 1 && replies === 0, 'assistant', 'a question sent while not connected was not marked as not sent, or something answered it.');
+  } else {
+    const reply = await page.waitForSelector('.bubble[data-role="assistant"]', { timeout: SETTLE_MS * 4 }).then(() => true, () => false);
+    check(reply, 'assistant', 'a connected assistant produced no reply bubble.');
+  }
+  await page.locator('.assistant__field').press('Escape');
+  check(!(await page.locator('.assistant').isVisible()), 'assistant', 'Escape did not close the assistant panel.');
+  const back = await page.evaluate(() => document.activeElement?.classList.contains('navbar__ask'));
+  check(back === true, 'assistant', 'closing the assistant did not return focus to the Ask control.');
+  notes.push(`opened the assistant (${stateWord}), asked a question and closed it with Escape`);
+}
+
 // ---------------------------------------------------------------------- report
 
 const realErrors = consoleErrors.filter(
