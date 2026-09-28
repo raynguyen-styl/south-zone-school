@@ -47,6 +47,7 @@ import { mountOnboarding } from './ui/onboarding.js';
 import { tallyLists } from './ui/tallyLists.js';
 import { createAssistantClient } from './app/assistant/client.js';
 import { createAssistantPanel } from './ui/assistant.js';
+import { startAuth } from './app/auth/auth.js';
 
 /** Where the demonstration morning starts, in local hours. The walk happens before school opens. */
 const DEMO_START_HOUR = 7;
@@ -180,8 +181,12 @@ function assistantContextOf(selection, store, dataSource) {
   };
 }
 
-/** Boots the application. */
-function boot() {
+/**
+ * Boots the application.
+ * @param {object|null} auth the signed-in session, or null when there is no login
+ * @returns {void}
+ */
+function boot(auth) {
   const root = document.getElementById('app');
   if (!root) throw new Error('mount point #app is missing from index.html');
 
@@ -562,6 +567,14 @@ function boot() {
 
   // --- go ------------------------------------------------------------------------
   shell.navbar.setMode(selection.mode);
+  // WHO IS SIGNED IN, in the session menu, when there is a login at all.
+  if (auth) {
+    const who = auth.profile();
+    shell.navbar.setIdentity({
+      name: who.email || who.username || who.name || 'Signed in',
+      onSignOut: () => auth.signOut(),
+    });
+  }
   shell.navbar.setTheme(theme.current());
   theme.onChange((next) => shell.navbar.setTheme(next));
   mount();
@@ -591,4 +604,37 @@ function safeStorage() {
   }
 }
 
-boot();
+/**
+ * The tab's session storage, if this browser will give us any.
+ * @returns {Storage|null} the storage, or null
+ */
+function safeSessionStorage() {
+  try {
+    const probe = window.sessionStorage;
+    probe.getItem('szs.probe');
+    return probe;
+  } catch {
+    return null;
+  }
+}
+
+// **THE LOGIN GATE RUNS FIRST.** Nothing is built until the reader is signed in, or the API has
+// said there is no login, or there is no API to ask. A reader sent to sign in never reaches
+// `boot` on this page load; they reach it on the way back.
+startAuth({
+  base: API_BASE,
+  origin: window.location.origin,
+  nowMs: () => Date.now(),
+  storage: safeSessionStorage(),
+}).then(({ auth }) => boot(auth), (err) => {
+  const root = document.getElementById('app');
+  if (!root) return;
+  const box = document.createElement('div');
+  box.className = 'failure';
+  const title = document.createElement('h2');
+  title.textContent = 'Sign-in is not available';
+  const detail = document.createElement('p');
+  detail.textContent = String(err?.message ?? err);
+  box.append(title, detail);
+  root.replaceChildren(box);
+});

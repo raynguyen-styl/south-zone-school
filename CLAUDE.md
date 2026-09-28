@@ -74,9 +74,13 @@ Vanilla JS + ESM + JSDoc. Vite. **Inline SVG** for the island, the site plans, t
 plans and the room plans — every room, block and device is a real element, marked from an
 HTML overlay sized in pixels (counts as badges, the name on hover), and nothing needs WebGL. Canvas 2D for charts. A small **Node API service**
 (`api/`) with no framework, in front of **ClickHouse**. **No frontend framework, no
-TypeScript, no state library, no login, no three-dimensional renderer.**
+TypeScript, no state library, no three-dimensional renderer.** The one login is STYL CIAM's
+`demo` realm through `keycloak-js`, set up as bibo-bus twin does (Ray, 28 September 2026;
+`openspec/specs/keycloak-login/`): settings from `/api/auth/config` at runtime, the client
+secret only in the API, which proxies the code exchange at `/api/auth/token`. No second login,
+no roles.
 
-If a change seems to need one of those four, that is a signal the change is wrong — raise
+If a change seems to need one of those, that is a signal the change is wrong — raise
 it rather than adding the dependency.
 
 - **Nothing hardcodes a colour, space or font size.** Every value comes from

@@ -21,7 +21,9 @@ context: |
   Stack: vanilla JS + ESM + JSDoc, Vite, inline SVG for the island, the site plans, the
   floor plans and the room plans (no WebGL, no three.js), Canvas 2D for charts. A small
   Node API service (api/) with no framework, in front of ClickHouse. No frontend
-  framework, no TypeScript, no state library, no login. Node test runner plus Playwright
+  framework, no TypeScript, no state library. One login: STYL CIAM's `demo` realm via
+  keycloak-js, its client secret held only by the API's token proxy (Ray, 28 September
+  2026). Node test runner plus Playwright
   checks under qa/.
 
   Architecture rules a change must respect:

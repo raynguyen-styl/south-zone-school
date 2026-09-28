@@ -508,8 +508,8 @@ from the API container's runtime environment, plus a kill switch.
 
 **That is an envelope, not authentication, and this runbook says so in those words.** It
 keeps a passer-by from firing a scenario at a demonstration. It is not a security control
-anybody should rely on, there is no login in this build, and the write routes should not be
-publicly reachable without one.
+anybody should rely on. The CIAM login (below) gates the page, not the API, so the write
+routes should still not be publicly reachable on this token alone.
 
 **With `SZS_WRITE_TOKEN` empty, every write route fails closed** and the screen states that
 it is read-only. That is the correct state for a deployment nobody should be able to change
@@ -527,6 +527,46 @@ openssl rand -hex 32
 
 Put it in the host's `.env` only. It is never in an image layer, never in the browser
 bundle, and never in anything `/api/config` serves.
+
+### The login
+
+The page signs in the same way bibo-bus twin does, against STYL CIAM's `demo` realm:
+
+1. The page asks `GET /api/auth/config`, then reads the realm's discovery document
+   (`https://ciam-uat.styl.solutions/realms/demo/.well-known/openid-configuration`).
+2. An unauthenticated reader is sent to the realm's `…/protocol/openid-connect/auth` with
+   `client_id=demo-application`, `response_type=code`, `scope=openid`, an S256 PKCE challenge,
+   and `redirect_uri` = this page's origin.
+3. The code exchange and every refresh go to `POST /api/auth/token`. The API adds
+   `demo-application`'s secret as HTTP Basic and forwards to the realm's token endpoint
+   without the browser's Origin, Cookie or Referer. The secret is never in the page.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `SZS_AUTH_ENABLED` | `false` | `true` on the UAT host. Off on a laptop, so the smoke walk runs unattended. |
+| `SZS_OIDC_CONFIG_URL` | `https://ciam-uat.styl.solutions/realms/demo/.well-known/openid-configuration` | The realm's discovery document. |
+| `SZS_OIDC_CLIENT_ID` | `demo-application` | The CIAM client. |
+| `SZS_OIDC_CLIENT_SECRET` | *(none)* | From the CIAM administrator. `.env` only. The client is confidential: without it the realm answers `Invalid client credentials`. |
+| `SZS_OIDC_REDIRECT_URI` | *(the page's origin)* | Set only if CIAM registered something other than the bare site address. |
+| `SZS_OIDC_TOKEN_ENDPOINT` | *(from discovery)* | Override only if the realm's token endpoint must be reached another way. |
+
+**Register the address in CIAM before turning it on.** Keycloak matches the redirect URI
+exactly. On 28 September 2026 `demo-application` accepted `https://bibo-bus.stylpoc.com` and
+refused `https://school-facility-uat.stylpoc.com` with *Invalid parameter: redirect_uri*. Ask
+the CIAM administrator to add this deployment's exact origin — scheme, host, and port if not
+443, no trailing slash — to the client's **Valid Redirect URIs** and **Web Origins**
+(the latter also covers the end-session redirect). Check it before a deploy:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  'https://ciam-uat.styl.solutions/realms/demo/protocol/openid-connect/auth?client_id=demo-application&response_type=code&scope=openid&redirect_uri=https%3A%2F%2F<PUBLIC_HOST>'
+# 200 = registered; 400 = not registered
+```
+
+**The gate is in the browser.** As in bibo-bus twin, the static bundle and the API answer
+anyone who can reach them; the login decides only whether the page builds. Verifying the
+bearer token on `/api/*` is a separate change, and is the one to make before this is
+reachable from the internet.
 
 ### No build arguments, and the list is closed at zero
 

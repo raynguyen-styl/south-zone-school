@@ -91,6 +91,15 @@ services:
       SZS_WRITE_TOKEN: "${SZS_WRITE_TOKEN:-}"
       SZS_ALLOWED_ORIGINS: "${SZS_ALLOWED_ORIGINS:-}"
       SZS_DISABLE_WRITES: "${SZS_DISABLE_WRITES:-}"
+      # THE LOGIN: STYL CIAM's `demo` realm, as bibo-bus twin signs in. Off unless set. The
+      # page asks /api/auth/config for these at runtime; the SECRET goes no further than
+      # this container, which adds it to the code exchange at /api/auth/token.
+      SZS_AUTH_ENABLED: "${SZS_AUTH_ENABLED:-false}"
+      SZS_OIDC_CONFIG_URL: "${SZS_OIDC_CONFIG_URL:-https://ciam-uat.styl.solutions/realms/demo/.well-known/openid-configuration}"
+      SZS_OIDC_CLIENT_ID: "${SZS_OIDC_CLIENT_ID:-demo-application}"
+      SZS_OIDC_CLIENT_SECRET: "${SZS_OIDC_CLIENT_SECRET:-}"
+      SZS_OIDC_REDIRECT_URI: "${SZS_OIDC_REDIRECT_URI:-}"
+      SZS_OIDC_TOKEN_ENDPOINT: "${SZS_OIDC_TOKEN_ENDPOINT:-}"
     deploy:
       resources:
         limits:

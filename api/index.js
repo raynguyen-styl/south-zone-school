@@ -38,6 +38,9 @@ import { siteProblems } from '../src/platform/plan/site.js';
 import { refusalSentence, validatePackage } from '../src/platform/package/schema.js';
 import { ENGINE_SENTENCE, hostSentence, storedHistorySentence } from '../src/data/sources.js';
 import { createClickHouse } from './clickhouse.js';
+import {
+  authSettings, createTokenProxy, publicAuthSettings, TOKEN_BODY_LIMIT, TOKEN_PATH,
+} from './auth.js';
 
 const env = process.env;
 const PORT = Number(env.SZS_API_PORT ?? 8401);
@@ -94,6 +97,13 @@ const WRITES_DISABLED = env.SZS_DISABLE_WRITES === '1';
 
 /** What this host calls itself on screen. Never a credential, never an internal address. */
 const PUBLIC_NAME = env.SZS_PUBLIC_NAME ?? `localhost:${PORT}`;
+
+/**
+ * The login: CIAM's `demo` realm by default, off unless `SZS_AUTH_ENABLED` says otherwise. The
+ * secret stays in this object and in the token proxy; `publicAuthSettings` is what leaves.
+ */
+const AUTH = authSettings(env);
+const tokenProxy = createTokenProxy(AUTH);
 
 const store = createClickHouse(env);
 const platform = createPlatform({
@@ -484,6 +494,30 @@ function readBody(req) {
   });
 }
 
+/**
+ * Reads a request body as text, refusing anything over a limit.
+ * @param {object} req the request
+ * @param {number} limit the most bytes accepted
+ * @returns {Promise<string>} the body
+ */
+function readText(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error('that request body is too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
   const path = url.pathname;
@@ -496,6 +530,32 @@ const server = createServer(async (req, res) => {
         reports: platform.ticks(),
         store: store ? (storeReachable ? 'reachable' : 'unreachable') : 'none',
       });
+      return;
+    }
+
+    // THE LOGIN'S SETTINGS, asked for before the page builds anything, in either mode.
+    if (path === '/api/auth/config') {
+      json(res, 200, publicAuthSettings(AUTH));
+      return;
+    }
+
+    if (path === TOKEN_PATH) {
+      if (req.method !== 'POST') {
+        json(res, 405, { error: 'method_not_allowed' });
+        return;
+      }
+      const body = await readText(req, TOKEN_BODY_LIMIT);
+      const out = await tokenProxy.forward(req.headers['content-type'] ?? '', body)
+        .catch((err) => {
+          log('token proxy failed', err.message);
+          return { status: 502, body: JSON.stringify({ error: 'temporarily_unavailable', error_description: 'The sign-in service could not be reached.' }) };
+        });
+      res.writeHead(out.status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Pragma: 'no-cache',
+      });
+      res.end(out.body);
       return;
     }
 

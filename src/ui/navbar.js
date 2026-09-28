@@ -290,8 +290,34 @@ export function createNavbar({
   credits.appendChild(creditsBody);
   panel.appendChild(credits);
 
+  // **WHO IS SIGNED IN**, when there is a login. Hidden until the gate says so; the name is set
+  // as text, because it comes from the identity provider's token and is not ours to trust.
+  const identity = doc.createElement('div');
+  identity.className = 'menu__identity';
+  identity.hidden = true;
+  const identityName = doc.createElement('span');
+  identityName.className = 'menu__identityName';
+  const signOut = doc.createElement('button');
+  signOut.type = 'button';
+  signOut.className = 'linkButton';
+  signOut.textContent = 'Sign out';
+  identity.append(identityName, signOut);
+  panel.appendChild(identity);
+
   return {
     element,
+
+    /**
+     * Shows who is signed in, with a way to sign out.
+     * @param {{name: string, onSignOut: () => void}} who the session
+     * @returns {void}
+     */
+    setIdentity({ name, onSignOut }) {
+      identityName.textContent = name;
+      identityName.title = name;
+      signOut.onclick = () => onSignOut();
+      identity.hidden = false;
+    },
 
     /** The Ask control, so focus can come back to it when the panel closes. */
     askControl: ask,
