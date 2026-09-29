@@ -19,11 +19,14 @@ import {
   alarmTopicFor, SYSTEM_SCHOOL_ID, systemTopicFor, workOrderTopicFor,
 } from '../../data/taxonomy.js';
 import { createPlatform } from '../../platform/platform.js';
-import { installedPlans, installPlan, isInstalled, packageFor } from '../../data/packages/index.js';
-import { campusById, campusForPlan, planIdFor } from '../../data/roster.js';
+import {
+  installedPlans, installPlan, isInstalled, packageFor,
+} from '../../data/packages/index.js';
+import { campusById, campusForPlan } from '../../data/roster.js';
 import { roomKind } from '../../data/registry.js';
 import { siteProblems } from '../../platform/plan/site.js';
-import { refusalSentence, validatePackage } from '../../platform/package/schema.js';
+import { refusalSentence } from '../../platform/package/schema.js';
+import { checkFloorPlan } from '../../platform/package/floorPlan.js';
 import { sourceSentence } from '../source.js';
 import { MODE, modeChoice } from './modes.js';
 
@@ -235,31 +238,26 @@ export function createDemoTransport({ bus, seed, intervalMs, startMs, emittedAt 
       // ONBOARDING IS A COMMAND LIKE ANY OTHER. The package is installed in the data layer
       // and the platform is told; the screen learns about it from the same describe
       // callback the schools installed at boot came through.
+      // ONBOARDING IS A COMMAND LIKE ANY OTHER, carrying the uploaded floor plan file. The
+      // file is checked by the same function the onboarding screen and the API run, and the
+      // school is created with its rooms and no device; the screen learns about it from the
+      // same describe callback the schools installed at boot came through.
       if (cmd.name === 'onboard') {
-        const planId = planIdFor(cmd.args.campusId);
-        if (!planId) {
-          return {
-            ok: false,
-            sentence: 'This build carries no package for that school. Onboarding it would '
-              + 'need its footprint and its floor programme, which is a data package, not a '
-              + 'code change.',
-          };
-        }
-        if (isInstalled(planId)) {
+        const campusId = cmd.args?.campusId;
+        if (platform.installed().includes(campusId)) {
           return { ok: false, sentence: 'That school is already onboarded.' };
         }
-        const pkg = packageFor(planId);
-        const checked = validatePackage(pkg, {
-          campusId: cmd.args.campusId, campusById, campusForPlan, roomKind, siteProblems,
+        const checked = checkFloorPlan(cmd.args?.floorPlan, {
+          campusId, campusById, campusForPlan, roomKind, siteProblems,
         });
         if (!checked.ok) {
           return { ok: false, sentence: refusalSentence(checked), problems: checked.problems };
         }
-        installPlan(planId);
-        const verdict = platform.apply({
-          ...cmd, args: { campusId: cmd.args.campusId, pkg },
-        });
-        if (verdict.ok) verdict.registry = describeSchool(cmd.args.campusId);
+        const verdict = platform.apply({ ...cmd, args: { campusId, pkg: checked.pkg } });
+        if (verdict.ok) {
+          if (!isInstalled(checked.pkg.id)) installPlan(checked.pkg.id);
+          verdict.registry = describeSchool(campusId);
+        }
         return verdict;
       }
 

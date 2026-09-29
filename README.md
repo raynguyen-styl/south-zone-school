@@ -25,8 +25,8 @@ generated, and the package files record it. The caretakers are invented.
 
 ## The shape of it
 
-**Two schools onboarded, a third packaged and ready to onboard on stage, and two modes of
-operation that are the same system underneath.**
+**Two schools onboarded, a third's floor plan prepared as a file to upload on stage, and two
+modes of operation that are the same system underneath.**
 
 Four working areas:
 
@@ -56,6 +56,24 @@ no clock.
 It is the same file in both, and `qa/platform-purity.mjs` fails the build if it ever stops
 being. A test boots it from a browser-shaped harness and a Node-shaped one and asserts
 byte-identical alarm sequences over a simulated day.
+
+### The third school, from its floor plan file
+
+The build carries no package for the third school. Its floor plan is a file,
+[`onboarding/radin-mas-primary.floorplan.json`](onboarding/radin-mas-primary.floorplan.json)
+(format `szs-floor-plan/1`): the OpenStreetMap footprint, every block with its floor-to-floor
+height, and every level with its elevation and every room's kind and polygon, under a manifest
+carrying the plan's sha256 and its counts. `npm run floor-plan` writes it byte for byte from
+[`onboarding/source/`](onboarding/source/).
+
+Click the school in the catalogue, choose the file, and the shared validator checks it — its
+school, its digest, its counts, the geometry of every room on every level — before anything is
+created. The school is created with its rooms and **no device**, and reads *Not instrumented*
+until a device is fitted. Any catalogue school accepts a file that names it.
+
+**Fitting it is dragging.** At block and room altitude the side panel offers the twelve sensor
+types; drop one on a room of the floor plan, or on the room plan, and it is fitted through the
+same `addDevice` command as the form below. At a room, a click fits a type too.
 
 ### A room's devices
 
@@ -129,7 +147,8 @@ docker compose up   # and walk it
 
 The gates are arguments rather than assertions. `no-conflation` boots the platform,
 acknowledges every alarm and closes every work order and proves neither moved the other.
-`determinism` onboards the third school and proves nothing at the first two shifted.
+`determinism` onboards the third school from its floor plan file and proves nothing at the
+first two shifted.
 `scenario-coverage` fires all 32 board tiles and compares what the rule engine raised
 against what each tile promised. `catalogue-silence` proves the other 46 schools carry no
 device, no alarm and no status.
@@ -143,7 +162,8 @@ onboard the third school and walk it in both themes before calling anything done
 |---|---|
 | `src/platform/` | The product, minus the screen. No DOM, no clock, no network. |
 | `src/data/` | Everything authored or generated, including every sentence the product claims. |
-| `src/data/packages/` | The three schools, as data. A school is a package. |
+| `src/data/packages/` | The two schools installed at boot, as data. A school is a package. |
+| `onboarding/` | The third school's floor plan file, uploaded on stage, and the programme it is written from. |
 | `src/app/` | The seam: the bus, the two transports, the one store. |
 | `src/ui/plan/` | The island, the site plan, the floor plan and the room plan, as inline SVG. |
 | `src/platform/plan/` | The cutters, the furniture and the device placement: pure geometry. |

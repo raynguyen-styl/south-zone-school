@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { authoredPlans, packageFor } from '../src/data/packages/index.js';
+import { stagedPackage, stagedSchool } from '../qa/lib/stagedFloorPlan.mjs';
 import { campusForPlan } from '../src/data/roster.js';
 import { SENSOR_TYPES } from '../src/data/taxonomy.js';
 import { buildRegistry } from '../src/platform/registry.js';
@@ -17,8 +18,14 @@ import { PLACEMENT, placeDevices } from '../src/platform/plan/devicePlacement.js
 /** Every instrumented room in every package, with its devices and its corridor. */
 function everyInstrumentedRoom() {
   const out = [];
-  for (const planId of authoredPlans()) {
-    const registry = buildRegistry({ campusId: campusForPlan(planId), pkg: packageFor(planId), seed: 7 });
+  // The packages in the build, and the floor plan file the presenter uploads — derived here so
+  // every room kind in it is placed, as a dragged device would be.
+  const packages = [
+    ...authoredPlans().map((planId) => ({ campusId: campusForPlan(planId), pkg: packageFor(planId) })),
+    { campusId: stagedSchool(), pkg: stagedPackage() },
+  ];
+  for (const { campusId, pkg } of packages) {
+    const registry = buildRegistry({ campusId, pkg, seed: 7 });
     for (const room of registry.rooms) {
       const devices = registry.devices.filter((d) => d.roomId === room.id);
       if (devices.length === 0) continue;

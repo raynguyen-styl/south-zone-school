@@ -1,16 +1,18 @@
 /**
- * onboarding.js — the third school, added on stage.
+ * onboarding.js — a school added on stage, from its floor plan file.
  *
  * **THIS IS DEFINITION OF DONE CRITERION 2, AND IT IS THE ONLY ONE THAT CAN BE DEMONSTRATED
- * RATHER THAN ASSERTED.** Zero new code. Not "we believe it would be zero new code" — the
- * package is already in the build, nothing has read it, and installing it takes a click. The
- * evidence card afterwards is computed from what actually happened rather than typed, which
- * is the difference between a demonstration and a claim.
+ * RATHER THAN ASSERTED.** Zero new code. The build carries no package for the school; the
+ * presenter chooses its floor plan file, the platform checks it and says what it found, and one
+ * click creates the school — its blocks, its levels and its rooms, and no device. The devices
+ * are fitted afterwards, room by room, by dragging. The evidence card is computed from the file
+ * by the validator rather than typed, which is the difference between a demonstration and a
+ * claim.
  *
  * **A SCHOOL WITH NO PACKAGE OPENS THIS INSTEAD OF DOING NOTHING.** A greyed crest that
  * cannot be activated is the commonest way a demonstration tells a buyer that the product
  * only works for the schools in the demonstration. The opposite reading — that any school on
- * the map is one package away — is both true and the argument being made.
+ * the map is one file away — is both true and the argument being made.
  *
  * **IT SAYS PLAINLY THAT IT DOES NOT PERSIST.** A reload returns the demonstration to two
  * schools. That is correct behaviour for a browser-hosted prototype and exactly the wrong
@@ -19,11 +21,16 @@
  * @module ui/onboarding
  */
 
-import { campusById, campusForPlan, planIdFor } from '../data/roster.js';
-import { isAuthored, isInstalled, packageFor } from '../data/packages/index.js';
+import { campusById, campusForPlan } from '../data/roster.js';
 import { roomKind } from '../data/registry.js';
 import { siteProblems } from '../platform/plan/site.js';
-import { refusalSentence, validatePackage } from '../platform/package/schema.js';
+import { refusalSentence } from '../platform/package/schema.js';
+import {
+  checkFloorPlan, FLOOR_PLAN_FORMAT, FLOOR_PLAN_MAX_BYTES, parseFloorPlanText,
+} from '../platform/package/floorPlan.js';
+
+/** How many problems a refusal lists before it says how many more there are. */
+const PROBLEMS_SHOWN = 8;
 
 /**
  * Mounts the onboarding sequence.
@@ -55,9 +62,8 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
 
   // --- what the roster already knows ---------------------------------------------
   //
-  // FILLED IN FROM THE ROSTER, NOT TYPED. The school's identity is real and public and the
-  // platform already holds it; asking a presenter to type it on stage would be theatre, and
-  // a typo in front of the buyer would be worse than theatre.
+  // FILLED IN FROM THE ROSTER, NOT TYPED AND NOT READ FROM THE FILE. The school's identity is
+  // real and public and the platform already holds it; a file cannot restate it.
   const identity = doc.createElement('dl');
   identity.className = 'onboard__identity';
   for (const [term, value] of [
@@ -78,139 +84,155 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
 
   const note = doc.createElement('p');
   note.className = 'onboard__note';
-  note.textContent = 'Every field above came from the contract roster. Nothing here is '
-    + 'typed, because the school already exists — what it does not have yet is a package.';
+  note.textContent = 'Every field above came from the contract roster. What the school does not '
+    + 'have yet is its floor plan: every block, every level and every room.';
   root.appendChild(note);
 
-  // --- the package -------------------------------------------------------------------
-  const planId = planIdFor(campus.id);
+  // --- the file ------------------------------------------------------------------------
+  const picker = doc.createElement('label');
+  picker.className = 'onboard__file';
+  const pickerText = doc.createElement('span');
+  pickerText.className = 'onboard__fileLabel';
+  pickerText.textContent = 'Choose the floor plan file';
+  const input = doc.createElement('input');
+  input.type = 'file';
+  input.className = 'onboard__fileInput';
+  input.accept = '.json,application/json';
+  const pickerHint = doc.createElement('span');
+  pickerHint.className = 'onboard__note';
+  pickerHint.textContent = `A ${FLOOR_PLAN_FORMAT} file naming this school.`;
+  picker.append(pickerText, input, pickerHint);
+  root.appendChild(picker);
+
   const verdictBox = doc.createElement('div');
   verdictBox.className = 'onboard__verdict';
+  verdictBox.setAttribute('aria-live', 'polite');
   root.appendChild(verdictBox);
 
   const actions = doc.createElement('div');
   actions.className = 'onboard__actions';
   root.appendChild(actions);
 
-  if (!planId || !isAuthored(planId)) {
-    // REFUSED, WITH THE REASON AND WITH WHAT IT WOULD TAKE. "Not supported" teaches the room
-    // nothing; "this needs its footprint and its floor programme, which is a data package"
-    // teaches them exactly what onboarding costs.
-    verdictBox.appendChild(refusal(
-      doc,
-      'This build carries no package for this school',
-      'Onboarding it needs two things and neither of them is code: its building footprint, '
-      + 'which is public, and its floor programme — which rooms are on which level. That is '
-      + 'a data package of the same shape as the three this build already carries, and the '
-      + 'same validator would check it.',
-    ));
-    return root;
-  }
+  const persistence = doc.createElement('p');
+  persistence.className = 'onboard__note';
+  // SAID BEFORE IT HAPPENS, NOT DISCOVERED AFTERWARDS.
+  persistence.textContent = 'In the browser the school is created in this tab, and a reload '
+    + 'returns the demonstration to two schools. Against the API it is created in the API '
+    + 'process, and a restart of the API does the same.';
+  root.appendChild(persistence);
 
-  if (isInstalled(planId)) {
-    verdictBox.appendChild(refusal(
-      doc,
-      'This school is already onboarded',
-      'It is on the island with its own site plan. Nothing to do.',
-    ));
-    return root;
-  }
-
-  const pkg = packageFor(planId);
-
-  // **THE SHARED VALIDATOR, NOT A SECOND OPINION.** The API runs this same function
-  // before it installs anything, so a package this screen accepts cannot be refused by
-  // the server — which is the failure that would surface at the climax of the
-  // demonstration and nowhere earlier.
-  const verdict = validatePackage(pkg, {
-    campusId: campus.id, campusById, campusForPlan, roomKind, siteProblems,
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    actions.replaceChildren();
+    verdictBox.replaceChildren();
+    if (!file) return;
+    if (file.size > FLOOR_PLAN_MAX_BYTES) {
+      verdictBox.appendChild(refusal(doc, 'This file was refused', `It is ${Math.round(file.size / 1024)} KB, `
+        + `larger than the ${FLOOR_PLAN_MAX_BYTES / 1024} KB a floor plan file may be.`));
+      return;
+    }
+    let text;
+    try {
+      text = await file.text();
+    } catch (err) {
+      verdictBox.appendChild(refusal(doc, 'This file could not be read', err.message));
+      return;
+    }
+    const parsed = parseFloorPlanText(text);
+    // **THE SHARED CHECK, NOT A SECOND OPINION.** The platform runs this same function again
+    // before it creates anything, so a file this screen accepts cannot be refused there.
+    const checked = parsed.ok
+      ? checkFloorPlan(parsed.file, {
+        campusId: campus.id, campusById, campusForPlan, roomKind, siteProblems,
+      })
+      : { ok: false, problems: parsed.problems };
+    if (!checked.ok) {
+      verdictBox.append(
+        refusal(doc, 'This floor plan was refused', refusalSentence(checked)),
+        problemList(doc, checked.problems),
+      );
+      return;
+    }
+    verdictBox.appendChild(evidence(doc, file.name, checked));
+    offerCreate(parsed.file, checked);
   });
-  const problems = verdict.problems.map((x) => `${x.where}: ${x.what}`);
 
-  // --- the evidence, computed ---------------------------------------------------------
-  // **COMPUTED BY THE VALIDATOR, NEVER TYPED HERE.** A typed zero beside "code added"
-  // would be an assertion; a zero the validator returned after checking the package is a
-  // demonstration. Definition of Done criterion 2 lives on these three lines.
-  const card = verdict.summary;
-  const evidence = doc.createElement('dl');
-  evidence.className = 'onboard__evidence';
+  /**
+   * Offers the one click that creates the school.
+   * @param {object} floorPlan the parsed file, sent as it was read
+   * @param {object} checked what the check found
+   * @returns {void}
+   */
+  function offerCreate(floorPlan, checked) {
+    const confirm = doc.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'onboard__confirm';
+    confirm.textContent = `Create ${campus.name}`;
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true;
+      input.disabled = true;
+      confirm.textContent = 'Creating…';
+      const verdict = await send('onboard', { campusId: campus.id, floorPlan });
+      if (!verdict?.ok) {
+        confirm.disabled = false;
+        input.disabled = false;
+        confirm.textContent = `Create ${campus.name}`;
+        verdictBox.replaceChildren(refusal(
+          doc, 'Refused', verdict?.sentence ?? 'The platform refused this floor plan.',
+        ));
+        if (verdict?.problems) verdictBox.appendChild(problemList(doc, verdict.problems));
+        return;
+      }
+      picker.hidden = true;
+      verdictBox.replaceChildren(done(doc, campus, verdict, checked));
+      actions.replaceChildren();
+      const openIt = doc.createElement('button');
+      openIt.type = 'button';
+      openIt.className = 'onboard__confirm';
+      openIt.textContent = 'Open on the dashboard';
+      openIt.addEventListener('click', onDone);
+      actions.appendChild(openIt);
+    });
+    actions.appendChild(confirm);
+  }
+
+  return root;
+}
+
+/**
+ * The evidence card: what the validator found in the file.
+ *
+ * **COMPUTED BY THE VALIDATOR, NEVER TYPED HERE.** A typed zero beside "code added" would be an
+ * assertion; a zero the validator returned after checking the file is a demonstration.
+ *
+ * @param {Document} doc the document
+ * @param {string} fileName the file chosen
+ * @param {object} checked the verdict
+ * @returns {HTMLElement} the card
+ */
+function evidence(doc, fileName, checked) {
+  const card = checked.summary;
+  const list = doc.createElement('dl');
+  list.className = 'onboard__evidence';
   for (const [term, value] of [
-    ['Package', pkg.id],
-    ['Footprint', pkg.source],
-    ['Structure', card
-      ? `${card.blocks} blocks, ${card.levels} levels, ${card.outlines} outlines`
-      : `${pkg.blocks.length} blocks`],
-    ['Geometry check', verdict.ok
-      ? 'passed — every room inside its building, no overlaps, no slivers'
-      : `${problems.length} problems, listed below`],
-    ['Code added', card ? `${card.linesOfCodeAdded} lines` : '—'],
-    ['Integrations added', card ? String(card.integrationsAdded) : '—'],
-    ['Views changed', card ? String(card.viewsChanged) : '—'],
+    ['File', fileName],
+    ['Plan', card.planId],
+    ['Footprint', card.source],
+    ['Structure', `${card.blocks} blocks, ${card.levels} levels, ${card.rooms} rooms`],
+    ['Devices', 'None. They are fitted room by room once the school exists.'],
+    ['Digest', `sha256 ${card.digest.slice(0, 12)}…, matches the manifest`],
+    ['Geometry check', 'passed on every level: every room inside its building, no overlaps, no slivers'],
+    ['Code added', `${card.linesOfCodeAdded} lines`],
+    ['Integrations added', String(card.integrationsAdded)],
+    ['Views changed', String(card.viewsChanged)],
   ]) {
     const dt = doc.createElement('dt');
     dt.textContent = term;
     const dd = doc.createElement('dd');
     dd.textContent = value;
-    evidence.append(dt, dd);
+    list.append(dt, dd);
   }
-  root.appendChild(evidence);
-
-  if (problems.length > 0) {
-    // VALIDATED BEFORE ANYTHING IS CREATED. A package that cuts wrong is a floor plan with
-    // a classroom in the car park, and the right moment to find that out is before the
-    // school exists rather than while a presenter is drilling into its plan.
-    const list = doc.createElement('ul');
-    list.className = 'onboard__problems';
-    for (const p of problems.slice(0, 8)) {
-      const item = doc.createElement('li');
-      item.textContent = p;
-      list.appendChild(item);
-    }
-    verdictBox.appendChild(refusal(
-      doc,
-      'This package does not validate',
-      refusalSentence(verdict),
-    ));
-    verdictBox.appendChild(list);
-    return root;
-  }
-
-  const confirm = doc.createElement('button');
-  confirm.type = 'button';
-  confirm.className = 'onboard__confirm';
-  confirm.textContent = `Onboard ${campus.name}`;
-  confirm.addEventListener('click', async () => {
-    confirm.disabled = true;
-    confirm.textContent = 'Onboarding…';
-    const verdict = await send('onboard', { campusId: campus.id });
-    if (!verdict?.ok) {
-      confirm.disabled = false;
-      confirm.textContent = `Onboard ${campus.name}`;
-      verdictBox.replaceChildren(refusal(
-        doc, 'Refused', verdict?.sentence ?? 'The platform refused this package.',
-      ));
-      return;
-    }
-    verdictBox.replaceChildren(done(doc, campus, verdict));
-    actions.replaceChildren();
-    const openIt = doc.createElement('button');
-    openIt.type = 'button';
-    openIt.className = 'onboard__confirm';
-    openIt.textContent = 'Open on the dashboard';
-    openIt.addEventListener('click', onDone);
-    actions.appendChild(openIt);
-  });
-  actions.appendChild(confirm);
-
-  const persistence = doc.createElement('p');
-  persistence.className = 'onboard__note';
-  // SAID BEFORE IT HAPPENS, NOT DISCOVERED AFTERWARDS.
-  persistence.textContent = 'In this data source the school is onboarded into this browser '
-    + 'tab and a reload returns the demonstration to two schools. Against the API the '
-    + 'install is recorded and survives a restart.';
-  root.appendChild(persistence);
-
-  return root;
+  return list;
 }
 
 /**
@@ -218,9 +240,10 @@ export function mountOnboarding({ doc, campus, send, onDone, onCancel }) {
  * @param {Document} doc the document
  * @param {object} campus the school
  * @param {object} verdict what came back
+ * @param {object} checked what the check found
  * @returns {HTMLElement} the card
  */
-function done(doc, campus, verdict) {
+function done(doc, campus, verdict, checked) {
   const box = doc.createElement('div');
   box.className = 'onboard__done';
   const h = doc.createElement('h3');
@@ -229,22 +252,41 @@ function done(doc, campus, verdict) {
 
   const registry = verdict.registry;
   const p = doc.createElement('p');
-  p.textContent = registry
-    ? `${registry.blocks.length} blocks, ${registry.rooms.length} rooms and `
-      + `${registry.devices.length} devices exist now. No line of code was added, no view was `
-      + 'changed and no integration was configured.'
-    : 'The platform accepted the package.';
+  p.textContent = `${registry?.blocks.length ?? checked.summary.blocks} blocks and `
+    + `${registry?.rooms.length ?? checked.summary.rooms} rooms exist now, and no device. No line `
+    + 'of code was added, no view was changed and no integration was configured.';
   box.appendChild(p);
 
   const first = doc.createElement('p');
   first.className = 'onboard__first';
-  // THE HONEST FIRST SCREEN. A school onboarded ninety seconds ago has not reported, and
-  // drawing it as healthy would be the exact failure criterion 3 exists to prevent.
-  first.textContent = 'Its devices have not reported yet, so every one of them reads NO '
-    + 'REPORT YET rather than zero. The first readings arrive on the next reporting '
-    + 'interval, like everything else.';
+  // THE HONEST FIRST SCREEN. A school with no device is not instrumented, and drawing it as
+  // healthy would be the exact failure criterion 3 exists to prevent.
+  first.textContent = 'It reads Not instrumented until a device is fitted. Open a room and drag a '
+    + 'sensor type from the panel onto it; each device reads NO REPORT YET until its first report.';
   box.appendChild(first);
   return box;
+}
+
+/**
+ * The problems a refusal found, the first few of them.
+ * @param {Document} doc the document
+ * @param {Array<{where: string, what: string}>} problems the problems
+ * @returns {HTMLElement} the list
+ */
+function problemList(doc, problems) {
+  const list = doc.createElement('ul');
+  list.className = 'onboard__problems';
+  for (const p of problems.slice(0, PROBLEMS_SHOWN)) {
+    const item = doc.createElement('li');
+    item.textContent = `${p.where}: ${p.what}`;
+    list.appendChild(item);
+  }
+  if (problems.length > PROBLEMS_SHOWN) {
+    const more = doc.createElement('li');
+    more.textContent = `and ${problems.length - PROBLEMS_SHOWN} more`;
+    list.appendChild(more);
+  }
+  return list;
 }
 
 /**

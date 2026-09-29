@@ -6,7 +6,7 @@
  * altitudes of the dashboard — watching each move zoom — hovers a school, a room and a
  * device for their names, picks a floor, opens a device, flips both themes and both data
  * sources, narrows the control board to a room and fires a scenario, opens the band's list
- * behind a figure and follows it to the room, and onboards the staged school from the
+ * behind a figure and follows it to the room, and onboards the staged school from its floor plan file, from the
  * catalogue. Most of the defects found during this rebuild were found here rather than by a
  * test.
  *
@@ -23,6 +23,7 @@
 
 import process from 'node:process';
 import { chromium } from '@playwright/test';
+import { STAGED_FLOOR_PLAN_PATH } from './lib/stagedFloorPlan.mjs';
 
 const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:4173';
 /** How long to let a report settle before reading the screen. */
@@ -788,27 +789,88 @@ await page.waitForTimeout(1_000);
   check(/Cluster|cluster/.test(body) && /Coordinates/.test(body), 'onboarding', 'the onboarding sequence did not arrive with the school identity already filled in.');
   check(!CAPTION.test(body), 'onboarding', 'the onboarding sequence still carries the package’s provenance caption.');
 }
-// **AND ONBOARD IT.** Definition of Done criterion 2, on stage: the staged school's plan is
-// drawn from its package with no code that knows its name.
+// **AND ONBOARD IT, FROM ITS FILE.** Definition of Done criterion 2, on stage: the staged
+// school's floor plan file is uploaded, the school is created with rooms and no device, and
+// devices are fitted by dragging a type onto a room — with no code that knows its name.
 {
-  const confirm = page.locator('.onboard__confirm').first();
-  if (await confirm.count() > 0 && await confirm.isEnabled()) {
-    await confirm.click();
-    await page.waitForTimeout(SETTLE_MS);
-    const openIt = page.locator('button', { hasText: 'Open on the dashboard' });
-    check(await openIt.count() === 1, 'onboarding', 'onboarding did not offer to open the school on the dashboard.');
-    if (await openIt.count() === 1) {
-      await openIt.click();
-      // The new school's registry arrives with its first report, one interval on, so the
-      // plan is waited for rather than expected in the same frame as the click.
-      const drew = await page.waitForSelector('.plan__block', { timeout: SETTLE_MS * 8 }).then(() => true, () => false);
-      check(drew, 'onboarding', 'the onboarded school’s site plan did not draw within a reporting interval.');
-      const title = await page.evaluate(() => document.querySelector('.navbar__title')?.textContent ?? '');
-      check(title === stagedName, 'onboarding', `the breadcrumb ends at "${title}", not the onboarded school.`);
-      notes.push(`onboarded ${stagedName} from the catalogue and drew its site plan`);
+  check(stagedName === 'Radin Mas Primary School', 'onboarding', `the staged school is "${stagedName}", not Radin Mas Primary School.`);
+  const input = page.locator('.onboard__fileInput');
+  check(await input.count() === 1, 'onboarding', 'the onboarding sequence offers no floor plan file control.');
+  check(await page.locator('.onboard__confirm').count() === 0, 'onboarding', 'a create control is offered before any file was chosen.');
+  if (await input.count() === 1) {
+    await input.setInputFiles(STAGED_FLOOR_PLAN_PATH);
+    await page.waitForTimeout(1_000);
+    const body = await text();
+    check(/matches the manifest/.test(body), 'onboarding', 'the evidence card does not say the file\'s digest was verified.');
+    check(/\d+ blocks, \d+ levels, \d+ rooms/.test(body), 'onboarding', 'the evidence card does not count the file\'s blocks, levels and rooms.');
+    const confirm = page.locator('.onboard__confirm', { hasText: 'Create' });
+    check(await confirm.count() === 1, 'onboarding', 'the prepared floor plan file did not offer a create control.');
+    if (await confirm.count() === 1) {
+      await confirm.click();
+      await page.waitForTimeout(SETTLE_MS);
+      const openIt = page.locator('button', { hasText: 'Open on the dashboard' });
+      check(await openIt.count() === 1, 'onboarding', 'onboarding did not offer to open the school on the dashboard.');
+      if (await openIt.count() === 1) {
+        await openIt.click();
+        const drew = await page.waitForSelector('.plan__block', { timeout: SETTLE_MS * 8 }).then(() => true, () => false);
+        check(drew, 'onboarding', 'the onboarded school’s site plan did not draw.');
+        const title = await page.evaluate(() => document.querySelector('.navbar__title')?.textContent ?? '');
+        check(title === stagedName, 'onboarding', `the breadcrumb ends at "${title}", not the onboarded school.`);
+        const card = await text();
+        check(/Not instrumented/i.test(card), 'onboarding', 'a school created from its floor plan does not say it is not instrumented.');
+        check(!/\b0 devices\b/.test(card), 'onboarding', 'the empty school prints a zero device count.');
+
+        // Into a block, and drag a type onto a room on its floor plan.
+        const at = await pointInside('.plan__block .plan__cell', '.plan__block');
+        if (at) await page.mouse.click(at.x, at.y);
+        await page.waitForTimeout(SETTLE_MS);
+        check(await page.locator('.palette__item').count() === 12, 'fitting', 'the level panel does not offer the twelve sensor types.');
+        const target = await pointInside('.plan__room:not([data-kind="corridor"]) .plan__roomFill', '.plan__room');
+        const source = page.locator('.palette__item').first();
+        if (target && await source.count() === 1) {
+          const from = await source.boundingBox();
+          await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(target.x, target.y, { steps: 12 });
+          await page.mouse.up();
+          await page.waitForTimeout(SETTLE_MS);
+          const said = await page.evaluate(() => document.querySelector('.palette__status')?.textContent ?? '');
+          check(/^Fitted a /.test(said), 'fitting', `dragging a type onto a room did not fit it: "${said}"`);
+          check((await page.locator('.plan__room[data-status="NO_DATA"]').count()) === 1, 'fitting', 'the room a device was dropped on is not drawn as waiting for its first report.');
+          notes.push(`dragged a sensor type onto a room: ${said}`);
+        } else {
+          fail('fitting', 'no room on the floor plan, or no palette entry, to drag between.');
+        }
+
+        // Into that room, and fit a second type without dragging.
+        const fitted = page.locator('.roomList__button[data-status="NO_DATA"]').first();
+        if (await fitted.count() === 1) {
+          await fitted.click();
+          await page.waitForTimeout(SETTLE_MS);
+          check((await page.locator('.palette__item[data-fitted="true"]').count()) === 1, 'fitting', 'the room panel does not mark the fitted type as fitted.');
+          const pick = page.locator('button.palette__item[data-fitted="false"]').first();
+          await pick.click();
+          await page.waitForTimeout(SETTLE_MS);
+          check((await page.locator('.palette__item[data-fitted="true"]').count()) === 2, 'fitting', 'choosing a type in the room panel did not fit it.');
+          // And by dragging onto the room plan itself.
+          const drag = page.locator('button.palette__item[data-fitted="false"]').first();
+          await drag.scrollIntoViewIfNeeded();
+          const plan = await page.locator('.dashboard__plan').boundingBox();
+          const box = await drag.boundingBox();
+          if (plan && box) {
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(plan.x + plan.width / 2, plan.y + plan.height / 2, { steps: 12 });
+            await page.mouse.up();
+            await page.waitForTimeout(SETTLE_MS);
+            check((await page.locator('.palette__item[data-fitted="true"]').count()) === 3, 'fitting', 'dragging a type onto the room plan did not fit it.');
+          }
+          const room = await text();
+          check(/No report yet|Waiting for the first report/i.test(room), 'fitting', 'a device fitted seconds ago does not say it has not reported.');
+        }
+        notes.push(`onboarded ${stagedName} from its floor plan file, empty, and fitted two devices`);
+      }
     }
-  } else {
-    notes.push('the onboarding confirm was not enabled; the package may not be valid in this build');
   }
 }
 

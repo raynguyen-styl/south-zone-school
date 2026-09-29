@@ -17,7 +17,8 @@
 
 import process from 'node:process';
 import { createPlatform } from '../src/platform/platform.js';
-import { installedPlans, packageFor, STAGED } from '../src/data/packages/index.js';
+import { installedPlans, packageFor } from '../src/data/packages/index.js';
+import { stagedPackage, stagedSchool } from './lib/stagedFloorPlan.mjs';
 import { campusForPlan } from '../src/data/roster.js';
 
 const SEED = 7;
@@ -95,10 +96,10 @@ function trace(p, ticks) {
   const before = new Map();
   for (const campusId of p.installed()) before.set(campusId, structureOf(p, campusId));
 
-  const stagedSchool = campusForPlan(STAGED[0]);
+  const campus = stagedSchool();
   p.apply({
     name: 'onboard',
-    args: { campusId: stagedSchool, pkg: packageFor(STAGED[0]) },
+    args: { campusId: campus, pkg: stagedPackage() },
     actor: 'Estates Manager',
     at: START,
   });
@@ -113,8 +114,8 @@ function trace(p, ticks) {
     }
   }
 
-  if (!p.installed().includes(stagedSchool)) {
-    fail('onboarding did not take', `${stagedSchool} is still not online after onboard.`);
+  if (!p.installed().includes(campus)) {
+    fail('onboarding did not take', `${campus} is still not online after onboard.`);
   }
 }
 

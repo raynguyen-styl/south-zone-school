@@ -69,9 +69,14 @@ const INSTRUMENTED_SHARE = 0.55;
  * @param {string} spec.campusId the school
  * @param {Readonly<object>} spec.pkg its package
  * @param {number} spec.seed the run seed
+ * @param {boolean} [spec.fitted] whether to derive devices from the rooms. A school onboarded
+ *   from a floor plan file is not: the file describes a building, not an installation, and its
+ *   devices are fitted one at a time afterwards.
  * @returns {Readonly<object>} the registry
  */
-export function buildRegistry({ campusId, pkg, seed }) {
+export function buildRegistry({
+  campusId, pkg, seed, fitted = true,
+}) {
   const rng = streamFor(campusId, seed);
   const site = buildSite(pkg, { roomKind });
 
@@ -113,7 +118,9 @@ export function buildRegistry({ campusId, pkg, seed }) {
     }
   }
   const ordered = [...firstOfEachKind, ...remainder];
-  const target = Math.max(firstOfEachKind.length, Math.round(rooms.length * INSTRUMENTED_SHARE));
+  const target = fitted
+    ? Math.max(firstOfEachKind.length, Math.round(rooms.length * INSTRUMENTED_SHARE))
+    : 0;
 
   const devices = [];
   let instrumented = 0;

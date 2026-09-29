@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createPlatform } from '../src/platform/platform.js';
-import { installedPlans, packageFor, STAGED } from '../src/data/packages/index.js';
+import { installedPlans, packageFor } from '../src/data/packages/index.js';
+import { stagedPackage, stagedSchool } from '../qa/lib/stagedFloorPlan.mjs';
 import { campusForPlan } from '../src/data/roster.js';
 import { DEVICE_LABEL_MAX } from '../src/data/registry.js';
 import { STATUS } from '../src/platform/rollup.js';
@@ -71,7 +72,7 @@ test('a room, a type and a school the platform does not know are each refused', 
   const room = bareRoom(p);
   assert.match(run(p, 'addDevice', { roomId: 'no-such-room', type: 'temp-humidity' }).sentence, /not in this school/);
   assert.match(run(p, 'addDevice', { roomId: room.id, type: 'thermal-camera' }).sentence, /not a sensor type/);
-  const catalogue = campusForPlan(STAGED[0]);
+  const catalogue = stagedSchool();
   const refused = p.apply({
     name: 'addDevice', args: { campusId: catalogue, roomId: 'x', type: 'temp-humidity' }, actor: 'x', at: START,
   });

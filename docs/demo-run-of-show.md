@@ -20,6 +20,11 @@ Open **http://localhost:8300**. Check three things and nothing else:
 2. Two crests on the island stand well above the rest, ringed and named.
 3. The line along the bottom ends *"…no sensor is installed and no server is involved."*
 
+**Have the third school's floor plan file on this machine**:
+`onboarding/radin-mas-primary.floorplan.json` from the repository (GitLab,
+`presales-prototypes/atlantic-platform/south-zone-schools`, branch `szs-twin-rebuild`). Move 5
+uploads it. Put it somewhere the file dialog opens quickly, such as the desktop.
+
 If the projector is washing the screen out, press **Light theme** now rather than mid-demo.
 Both themes are audited to WCAG AA; neither is a fallback.
 
@@ -159,28 +164,43 @@ rule refused. *Trade, coverage, shift.*
 
 ---
 
-## Move 5 — onboard the third school · 3 minutes
+## Move 5 — onboard the third school · 4 minutes
 
-**Back to the Estate twin. Click any grey crest** — use **Radin Mas Primary School**,
-1 Bukit Purmei Avenue, cluster S4.
+**Back to the Estate twin. Click Radin Mas Primary School** — 1 Bukit Purmei Avenue, cluster
+S4. It leads the catalogue and reads *Staged*.
 
 The onboarding sequence opens with the school's identity already filled in from the contract
-roster. Nothing is typed, because the school already exists; what it does not have is a
-package.
+roster. Nothing is typed, because the school already exists; what it does not have is its
+floor plan.
 
-**Read the evidence card.** It is computed, not written:
+**Choose the floor plan file** — `radin-mas-primary.floorplan.json`. This build carries no package
+for the school; the file is the only way in. **Read the evidence card.** It is computed from
+the file, not written:
 
-- 6 blocks, 24 levels
-- Geometry check: passed — every room inside its building, no overlaps, no slivers
+- 6 blocks, 24 levels, 168 rooms
+- Devices: none — they are fitted room by room once the school exists
+- Digest: sha256 matches the manifest — this is the file that was tested
+- Geometry check: passed on every level — every room inside its building, no overlaps, no slivers
 - **Code added: 0 lines · Integrations added: 0 · Views changed: 0**
 
-**Press Onboard.** The school appears on the island with 296 devices — and every one of them
-reads **NO REPORT YET**, not zero, because it has not reported yet. The first readings arrive
-on the next interval like everything else.
+**Press Create Radin Mas Primary School**, then **Open on the dashboard.** The school is on the
+island with its six blocks and 168 rooms, and it reads **NOT INSTRUMENTED** everywhere — not
+normal, not zero — because no device has been fitted.
+
+**Fit it.** Click a block. The panel shows **Fit a device**: the twelve sensor types. Drag
+**Washroom air-quality sensor** onto a washroom on the floor plan — the room lights up under the
+drag, and the panel says *Fitted a washroom air-quality sensor to Washroom A1-04*. The room now
+reads **NO REPORT YET**, and reports on the next interval like everything else. Open the room
+and drag, or just click, a few more types; a type the room already holds reads *Fitted* and is
+not offered again.
+
+> **If a file is refused**, the screen lists the reasons — wrong school, edited after its
+> manifest was written, a room outside its building. That is the product behaving correctly;
+> read the first reason out and move on.
 
 > **Say the persistence sentence.** In Demo the school lives in this browser tab and a reload
-> returns you to two. Against the API the install is recorded and survives a restart. The
-> screen says both before you press the button.
+> returns you to two. Against the API it lives in the API process, and a restart of the API
+> returns you to two. The screen says both before you press the button.
 
 ---
 

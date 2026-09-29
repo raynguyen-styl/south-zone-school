@@ -6,17 +6,15 @@
  * layer bar one file. The roster owns the mapping, because the roster is the one place a
  * school exists.
  *
- * **INSTALLED VERSUS AUTHORED IS THE WHOLE ONBOARDING STORY.** Three packages are authored
- * and validated in this build. Two are installed, and their schools have blocks, rooms,
- * devices and telemetry. The third is authored to exactly the same standard and installed
- * nowhere, so its school is a grey crest on the estate carrying no reading of any kind —
- * until somebody onboards it, which is a click that moves a plan id from one list to the
- * other. No rebuild, no deploy, no code.
+ * **THE BUILD CARRIES THE TWO SCHOOLS INSTALLED AT BOOT, AND NOTHING STAGED.** A third school
+ * reaches the platform as a floor plan file uploaded on stage — for the demonstration,
+ * `onboarding/radin-mas-primary.floorplan.json` — and `platform/package/floorPlan.js` turns it
+ * into a package. So the only way the third school exists is the upload the room watched. No
+ * rebuild, no deploy, no code.
  *
  * @module data/packages
  */
 
-import BUKIT_PURMEI from './bukit-purmei.js';
 import HENDERSON_ROAD from './henderson-road.js';
 import REDHILL_CLOSE from './redhill-close.js';
 
@@ -27,25 +25,18 @@ import REDHILL_CLOSE from './redhill-close.js';
 const AUTHORED = new Map([
   [HENDERSON_ROAD.id, HENDERSON_ROAD],
   [REDHILL_CLOSE.id, REDHILL_CLOSE],
-  [BUKIT_PURMEI.id, BUKIT_PURMEI],
 ]);
 
 /**
- * The plans installed when the build boots.
+ * The plans installed when the build boots: every package the build carries.
  *
- * Two, because the brief asks for two schools onboarded and a third ready. Adding a third
- * entry here would install it at boot and delete the onboarding demonstration, so the line
- * says so.
+ * Two, because the brief asks for two schools onboarded and a third ready. The third is a
+ * file, not an entry here, and `qa/package-validity.mjs` fails if the build carries a package
+ * it does not install.
  *
  * @type {ReadonlyArray<string>}
  */
 export const INSTALLED_AT_BOOT = Object.freeze([HENDERSON_ROAD.id, REDHILL_CLOSE.id]);
-
-/**
- * Plans that are authored, validated and deliberately not installed.
- * @type {ReadonlyArray<string>}
- */
-export const STAGED = Object.freeze([BUKIT_PURMEI.id]);
 
 /**
  * Plans installed during this session, on stage.
@@ -90,22 +81,23 @@ export function isInstalled(planId) {
   return installedNow.has(planId);
 }
 
-/** Every plan installed right now, in a stable order. @returns {string[]} the ids */
+/**
+ * Every plan the build carries that is installed right now, in a stable order — what a host
+ * installs from the build. An uploaded plan is installed but not carried, so it is not here.
+ * @returns {string[]} the ids
+ */
 export function installedPlans() {
   return authoredPlans().filter((id) => installedNow.has(id));
 }
 
 /**
- * Installs an authored package.
+ * Records a plan as installed: one the build carries, or one uploaded as a floor plan file.
  *
  * @param {string} planId the plan
  * @returns {void}
- * @throws {Error} if the plan is not authored, or is already installed
+ * @throws {Error} if the plan is already installed
  */
 export function installPlan(planId) {
-  if (!AUTHORED.has(planId)) {
-    throw new Error(`cannot install "${planId}": this build carries no such package.`);
-  }
   if (installedNow.has(planId)) {
     throw new Error(`"${planId}" is already installed.`);
   }

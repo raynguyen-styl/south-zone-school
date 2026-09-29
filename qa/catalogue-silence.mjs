@@ -16,8 +16,9 @@
 import process from 'node:process';
 
 import { createPlatform } from '../src/platform/platform.js';
-import { installedPlans, packageFor, STAGED } from '../src/data/packages/index.js';
-import { campusForPlan, CAMPUSES, planIdFor } from '../src/data/roster.js';
+import { installedPlans, packageFor } from '../src/data/packages/index.js';
+import { campusForPlan, CAMPUSES } from '../src/data/roster.js';
+import { checkStaged, stagedFloorPlan } from './lib/stagedFloorPlan.mjs';
 import { STATUS } from '../src/platform/rollup.js';
 
 const SEED = 7;
@@ -100,61 +101,81 @@ for (const wo of platform.workOrders.all()) {
   }
 }
 
-// --- the staged school is silent until it is onboarded, and loud after ----------
-const stagedSchool = campusForPlan(STAGED[0]);
-if (!stagedSchool) {
-  fail('no school carries the staged package', `"${STAGED[0]}" belongs to nobody.`);
+// --- the staged school: silent, then empty, then one device with no report yet -------
+//
+// **ONBOARDED FROM ITS FLOOR PLAN FILE, IT HAS ROOMS AND NO DEVICE**, and says so: not
+// instrumented, never normal and never a zero. The first device dragged in has no report and
+// says that; only a report gives it a status.
+const floorPlan = stagedFloorPlan();
+const stagedSchool = floorPlan.schoolId;
+if (online.has(stagedSchool)) {
+  fail(
+    'the staged school is already onboarded',
+    `${stagedSchool} would already be on screen when the presenter offers to add it.`,
+  );
 } else {
-  if (online.has(stagedSchool)) {
-    fail(
-      'the staged school is already onboarded',
-      `${stagedSchool} would already be on screen when the presenter offers to add it.`,
-    );
-  }
-
-  platform.apply({
-    name: 'onboard',
-    args: { campusId: stagedSchool, pkg: packageFor(STAGED[0]) },
-    actor: 'gate',
-    at: START,
-  });
-
+  const checked = checkStaged(floorPlan);
+  const verdict = checked.ok
+    ? platform.apply({
+      name: 'onboard', args: { campusId: stagedSchool, pkg: checked.pkg }, actor: 'gate', at: START,
+    })
+    : { ok: false, sentence: checked.problems.map((p) => p.what).join(' ') };
   const registry = platform.registryOf(stagedSchool);
-  if (!registry || registry.devices.length === 0) {
-    fail(
-      'onboarding the staged school produced no devices',
-      'the climax of the demonstration is a school appearing with an estate in it.',
-    );
-  }
-
-  // **AND IT REPORTS NOTHING UNTIL IT HAS REPORTED.** A school onboarded ninety seconds ago
-  // drawn as healthy is the exact failure criterion 3 exists to prevent, arriving at the
-  // most visible moment in the demonstration.
-  const rolled = platform.rollUp(stagedSchool);
-  if (rolled.school.status !== STATUS.NO_DATA) {
-    fail(
-      'a school onboarded seconds ago is not NO_DATA',
-      `${stagedSchool} rolled up as ${rolled.school.status} before reporting anything.`,
-    );
-  }
-  for (const state of platform.devices().values()) {
-    if (state.device.campusId !== stagedSchool) continue;
-    if (state.last !== null) {
+  if (!verdict.ok || !registry) {
+    fail('the staged school could not be onboarded from its file', verdict.sentence ?? 'no registry');
+  } else {
+    if (registry.devices.length !== 0) {
       fail(
-        'a newly onboarded device holds a reading it never took',
-        `${state.device.topic} has a value and has never reported.`,
+        'a school onboarded from its floor plan came with devices',
+        `${registry.devices.length} devices exist that nobody fitted.`,
       );
-      break;
+    }
+    const end = START + TICKS * INTERVAL_MS;
+    platform.tick(end);
+    const empty = platform.rollUp(stagedSchool).school.status;
+    if (empty !== STATUS.NOT_INSTRUMENTED) {
+      fail('a school with no device is not NOT_INSTRUMENTED', `${stagedSchool} rolled up as ${empty}.`);
+    }
+    if (platform.alarms.all().some((x) => x.campusId === stagedSchool)
+      || platform.workOrders.all().some((x) => x.campusId === stagedSchool)
+      || platform.visits(stagedSchool).length > 0) {
+      fail('a school with no device holds an alarm, a work order or a visit', stagedSchool);
+    }
+
+    // THE FIRST DEVICE, DROPPED ON ONE WASHROOM.
+    const washroom = registry.rooms.find((r) => r.kind === 'washroom');
+    const added = platform.apply({
+      name: 'addDevice',
+      args: { campusId: stagedSchool, roomId: washroom.id, type: 'washroom-air' },
+      actor: 'gate',
+      at: end,
+    });
+    const after = platform.registryOf(stagedSchool);
+    if (!added.ok || after.devices.length !== 1) {
+      fail('a device dropped on a room was not fitted', added.sentence ?? `${after.devices.length} devices`);
+    } else {
+      const instrumented = after.rooms.filter((r) => r.instrumented).map((r) => r.id);
+      if (instrumented.length !== 1 || instrumented[0] !== washroom.id) {
+        fail('fitting one device changed more than its room', instrumented.join(', '));
+      }
+      const waiting = platform.rollUp(stagedSchool).school.status;
+      if (waiting !== STATUS.NO_DATA) {
+        fail('a device that has never reported is not NO_DATA', `${stagedSchool} rolled up as ${waiting}.`);
+      }
+      const state = platform.devices().get(added.device.topic);
+      if (state?.last !== null) {
+        fail('a newly fitted device holds a reading it never took', added.device.topic);
+      }
     }
   }
 }
 
-// --- a school with no package in the build cannot be onboarded at all ------------
-const noPackage = CAMPUSES.find((c) => planIdFor(c.id) === null);
-if (!noPackage) {
+// --- a floor plan file cannot onboard a school it does not name -------------------
+const other = CAMPUSES.find((c) => c.id !== stagedSchool && !online.has(c.id));
+if (checkStaged(floorPlan, other.id).ok) {
   fail(
-    'every school in the roster has a package',
-    'the onboarding screen can never show the refusal that explains what a package is.',
+    'a floor plan file onboarded a school it does not name',
+    `the file for ${stagedSchool} was accepted for ${other.id}.`,
   );
 }
 
@@ -174,6 +195,6 @@ if (failures.length > 0) {
 
 console.log(
   `catalogue-silence OK — ${silent.length} schools under contract carry no device, no `
-  + 'alarm, no work order and no status; the staged school is silent until it is onboarded '
-  + 'and reports nothing until it reports.',
+  + 'alarm, no work order and no status; the staged school is silent until its floor plan is '
+  + 'uploaded, empty after, and reports nothing until a fitted device reports.',
 );

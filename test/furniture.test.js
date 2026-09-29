@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { authoredPlans, packageFor } from '../src/data/packages/index.js';
+import { stagedPackage } from '../qa/lib/stagedFloorPlan.mjs';
 import { roomKind, ROOM_KINDS } from '../src/data/registry.js';
 import { buildSite } from '../src/platform/plan/site.js';
 import { edgeDistance, inside } from '../src/platform/plan/cutters.js';
@@ -19,12 +20,13 @@ import { furnish } from '../src/platform/plan/furniture.js';
 /** Every room in every authored package, with the corridor on its level beside it. */
 function everyRoom() {
   const out = [];
-  for (const planId of authoredPlans()) {
-    const site = buildSite(packageFor(planId), { roomKind });
+  // The packages in the build, and the floor plan file the presenter uploads.
+  for (const pkg of [...authoredPlans().map(packageFor), stagedPackage()]) {
+    const site = buildSite(pkg, { roomKind });
     for (const room of site.rooms) {
       const corridor = site.rooms.find((r) => r.blockId === room.blockId && r.level === room.level
         && r.kind === 'corridor' && r.id !== room.id) ?? null;
-      out.push({ planId, room, corridor });
+      out.push({ planId: pkg.id, room, corridor });
     }
   }
   return out;

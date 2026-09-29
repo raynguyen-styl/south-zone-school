@@ -29,7 +29,7 @@
  */
 
 import { crestUrl, monogram } from '../../data/crests.js';
-import { isAuthored, isInstalled } from '../../data/packages/index.js';
+import { isInstalled } from '../../data/packages/index.js';
 import { CAMPUSES, campusById, planIdFor } from '../../data/roster.js';
 import { sensorTypeById } from '../../data/taxonomy.js';
 import {
@@ -45,6 +45,7 @@ import { badgeRow, countsInWords } from '../plan/markers.js';
 import { animateChange, reducedMotion, relativeRect } from '../plan/motion.js';
 import { deviceDetail } from '../deviceDetail.js';
 import { deviceEditor } from '../deviceEditor.js';
+import { carriesType, devicePalette, typeOfDrop } from '../devicePalette.js';
 import { mountControlBoard } from '../controlBoard.js';
 
 /** The panel's two tabs. The first is the default and is not written to the address. */
@@ -161,6 +162,122 @@ export function mountDashboard(host, {
   let editor = null;
   /** The removal waiting for confirmation, and the refusal if one came back. */
   let confirming = null;
+  /**
+   * What the last fit from the palette said, and the place it was said at — so the sentence
+   * stays under the palette through the repaints a report brings, and not anywhere else.
+   * @type {{place: string, text: string, refused: boolean}|null}
+   */
+  let fitNote = null;
+  /** The room a drag is over, marked on the plan while it is. */
+  let dropRoom = null;
+
+  /** @returns {string} the place a fit note belongs to */
+  const placeKey = () => {
+    const s = selection();
+    return [s.school, s.block, levelKey(s), s.room].join(':');
+  };
+  /** @param {object} s the selection @returns {string} its level, as the plan shows it */
+  const levelKey = (s) => String(s.level ?? '');
+
+  // --- fitting a device by dropping a type onto a room ----------------------------------
+  //
+  // **ONE LISTENER ON THE STAGE, NOT ONE PER ROOM.** The plan is redrawn when a report lands,
+  // and the badge overlay sits above the drawing in pixels; asking the document what is under
+  // the pointer finds the room whatever is on top of it.
+
+  /**
+   * The room a drop at a point would fit, or null.
+   * @param {DragEvent} event the drag
+   * @returns {{roomId: string, node: Element|null}|null} the room, and the drawing to mark
+   */
+  function roomUnder(event) {
+    const s = selection();
+    if (!s.school) return null;
+    const altitude = altitudeOf(s);
+    if (altitude === ALTITUDE.ROOM && s.room) return { roomId: s.room, node: planHost };
+    if (altitude !== ALTITUDE.BLOCK) return null;
+    const hit = doc.elementsFromPoint(event.clientX, event.clientY)
+      .map((el) => el.closest?.('[data-room]'))
+      .find((el) => el && planHost.contains(el));
+    return hit ? { roomId: hit.getAttribute('data-room'), node: hit } : null;
+  }
+
+  /**
+   * Marks, or stops marking, the room a drag is over.
+   * @param {{roomId: string, node: Element|null}|null} next the room
+   * @returns {void}
+   */
+  function markDrop(next) {
+    if (dropRoom?.node === next?.node) return;
+    dropRoom?.node?.removeAttribute('data-drop');
+    dropRoom = next;
+    dropRoom?.node?.setAttribute('data-drop', 'true');
+  }
+
+  planHost.addEventListener('dragover', (event) => {
+    if (!carriesType(event.dataTransfer)) return;
+    const target = roomUnder(event);
+    markDrop(target);
+    if (!target) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  planHost.addEventListener('dragleave', (event) => {
+    if (!planHost.contains(event.relatedTarget)) markDrop(null);
+  });
+  planHost.addEventListener('drop', (event) => {
+    const target = roomUnder(event);
+    const type = typeOfDrop(event.dataTransfer);
+    markDrop(null);
+    if (!target || !type) return;
+    event.preventDefault();
+    fit(target.roomId, type);
+  });
+
+  /**
+   * Fits a sensor type to a room: the room panel's own add, with no label and the defaults.
+   * @param {string} roomId the room
+   * @param {string} type the sensor type
+   * @returns {Promise<void>} once the platform has answered
+   */
+  async function fit(roomId, type) {
+    const s = selection();
+    const place = placeKey();
+    const registry = store.registryOf(s.school);
+    const room = registry?.rooms.find((r) => r.id === roomId);
+    const label = sensorTypeById(type).label;
+    let verdict;
+    try {
+      verdict = await send('addDevice', { campusId: s.school, roomId, type });
+    } catch (err) {
+      verdict = { ok: false, sentence: `That device could not be sent: ${err.message}` };
+    }
+    fitNote = verdict?.ok
+      ? { place, text: `Fitted a ${label.toLowerCase()} to ${room?.label ?? roomId}. It has no report yet.`, refused: false }
+      : { place, text: verdict?.sentence ?? 'That device was not accepted.', refused: true };
+    // AT A ROOM, THE NEW DEVICE IS SELECTED, so its detail — no report yet — is what is read.
+    if (verdict?.ok && altitudeOf(s) === ALTITUDE.ROOM && verdict.device) {
+      select({ device: verdict.device.id, inspect: null });
+      return;
+    }
+    render();
+  }
+
+  /**
+   * The palette for the place on screen.
+   * @param {object|null} room the room at room altitude, else null
+   * @param {ReadonlyArray<string>} installed the types that room holds
+   * @returns {HTMLElement} the palette
+   */
+  function palette(room, installed) {
+    const note = fitNote && fitNote.place === placeKey() ? fitNote : null;
+    return devicePalette(doc, {
+      room,
+      installed,
+      note,
+      onFit: (type) => fit(room.id, type),
+    });
+  }
 
   /**
    * Removes a plan and stops its overlay following the window.
@@ -316,11 +433,11 @@ export function mountDashboard(host, {
     body.push(list);
 
     // The catalogue: real schools, under contract, carrying nothing — and something to do
-    // about it. The school whose package is in the build is listed first and says so: it is
-    // the one a presenter onboards on stage.
+    // about it. The school whose floor plan file is prepared is listed first and says so: it
+    // is the one a presenter onboards on stage.
     const staged = (c) => {
       const plan = planIdFor(c.id);
-      return Boolean(plan && isAuthored(plan) && !isInstalled(plan));
+      return Boolean(plan && !isInstalled(plan));
     };
     const others = CAMPUSES.filter((c) => !known.has(c.id))
       .sort((a, b) => Number(staged(b)) - Number(staged(a)));
@@ -340,11 +457,11 @@ export function mountDashboard(host, {
         button.appendChild(text(
           doc,
           'catalogue__sub',
-          `Cluster ${c.cluster}` + (ready ? ' · packaged, ready to onboard' : ''),
+          `Cluster ${c.cluster}` + (ready ? ' · floor plan prepared' : ''),
         ));
-        button.appendChild(text(doc, 'catalogue__detail', ready ? 'one click' : 'no device'));
+        button.appendChild(text(doc, 'catalogue__detail', ready ? 'one file' : 'no device'));
         button.setAttribute('aria-label', `${c.name}, cluster ${c.cluster}. `
-          + (ready ? 'Packaged and ready. Start onboarding.' : 'No device. Start onboarding.'));
+          + (ready ? 'Floor plan prepared. Start onboarding.' : 'No device. Start onboarding.'));
         button.addEventListener('click', () => onOnboard(c.id));
         grid.appendChild(button);
       }
@@ -373,7 +490,7 @@ export function mountDashboard(host, {
       where: `Cluster ${campus.cluster} · ${campus.address}`,
       node: rolled.school,
       note: `${registry.blocks.length} blocks · ${rolled.school.rooms} rooms · `
-        + `${rolled.school.devices} devices`,
+        + devicesPhrase(rolled.school.devices),
     })];
     body.push(heading(
       doc,
@@ -446,8 +563,8 @@ export function mountDashboard(host, {
       title: block.label,
       where: `${block.floors} levels · Level ${level} on screen`,
       node,
-      note: node ? `${node.rooms} rooms · ${node.devices} devices` : '',
-    })];
+      note: node ? `${node.rooms} rooms · ${devicesPhrase(node.devices)}` : '',
+    }), palette(null, [])];
     const ordered = rooms
       .map((r) => ({ room: r, node: rolled.rooms.get(r.id) ?? null }))
       .sort((a, b) => rank(b.node?.status) - rank(a.node?.status)
@@ -537,8 +654,13 @@ export function mountDashboard(host, {
         + (room.capacity ? ` · seats ${room.capacity}` : ''),
       node,
       quiet: devices.length === 0 ? 'Not instrumented' : null,
-      note: devices.length === 0 ? 'No device is fitted in this room yet.' : `${devices.length} devices`,
+      note: devices.length === 0 ? 'No device is fitted in this room yet.' : devicesPhrase(devices.length),
     })];
+
+    // THE PALETTE STAYS WHERE IT IS: above the detail a fit opens, so fitting one type does not
+    // move the next one out from under the pointer.
+    const installed = devices.map((d) => d.type);
+    body.push(palette(room, installed));
 
     // **DETAIL FOR A DEVICE, WHATEVER ITS STATUS.** A product where only the broken things
     // can be examined cannot be examined before it breaks.
@@ -557,7 +679,6 @@ export function mountDashboard(host, {
     }
 
     body.push(heading(doc, 'Devices', devices.length === 0 ? 'none fitted' : `${devices.length} · worst first`));
-    const installed = devices.map((d) => d.type);
     if (devices.length > 0) {
       const list = doc.createElement('ul');
       list.className = 'deviceList';
@@ -799,6 +920,16 @@ export function mountDashboard(host, {
 /* ------------------------------------------------------------------ pieces */
 
 /**
+ * A device count in words, with none said as a word rather than printed as a zero.
+ * @param {number|undefined} n the count
+ * @returns {string} the phrase
+ */
+function devicesPhrase(n) {
+  if (!n) return 'no device yet';
+  return n === 1 ? '1 device' : `${n} devices`;
+}
+
+/**
  * Which level of a block to draw.
  *
  * The address if it names a valid level, else the selected room's level, else level one.
@@ -910,7 +1041,7 @@ function blockList(doc, { registry, rolled, select }) {
     button.appendChild(text(
       doc,
       'sectionList__detail',
-      `${block.floors} levels · ${node.rooms} rooms · ${node.devices} devices`,
+      `${block.floors} levels · ${node.rooms} rooms · ${devicesPhrase(node.devices)}`,
     ));
     button.appendChild(text(doc, 'sectionList__counts', openCounts(node)));
     item.appendChild(button);

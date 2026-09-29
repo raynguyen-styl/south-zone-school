@@ -216,18 +216,18 @@ export const ONBOARDING_CAMPUS_ID = 'gan-eng-seng-primary';
 export const SITE_PLAN_OF = Object.freeze({
   [PILOT_CAMPUS_ID]: 'henderson-road',
   [ONBOARDING_CAMPUS_ID]: 'redhill-close',
-  // Authored to the same standard as the two above and DELIBERATELY NOT INSTALLED. This
-  // line is what makes the onboarding demonstration a click rather than a rebuild: the
-  // package exists in the build, the school is a grey crest carrying no telemetry, and
-  // onboarding moves it from one list to the other. See `data/packages/index.js`.
+  // STAGED: a floor plan file is prepared for this school, and the build carries no package
+  // for it. The file is `onboarding/radin-mas-primary.floorplan.json`, written by
+  // `npm run floor-plan`; the presenter uploads it on stage and the school is created with its
+  // rooms and no device. This line names the plan id the file carries and leads the catalogue.
   'radin-mas-primary': 'bukit-purmei',
 });
 
 /**
  * The package plan a school carries, or null if this build has no shape for it.
  *
- * Carrying a plan is not the same as being onboarded: the third school below has a plan
- * and is not installed. `data/packages/index.js` owns that distinction, because whether a
+ * Carrying a plan is not the same as being onboarded: the staged school above has a plan id
+ * and no package in the build until its floor plan file is uploaded. `data/packages/index.js` owns that distinction, because whether a
  * package is installed changes during the demonstration and a fact about a school does not.
  *
  * @param {string} campusId the school

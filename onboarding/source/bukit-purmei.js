@@ -1,15 +1,20 @@
 /**
- * bukit-purmei.js — the third school's package: complete, validated, and NOT installed.
+ * bukit-purmei.js — the source programme of the third school's floor plan file.
  *
- * **THIS FILE EXISTS TO BE ONBOARDED IN FRONT OF THE BUYER.** It is a finished package for
- * a real school with a real OpenStreetMap footprint (relation 2302714, ways 542146987 and
- * 1553605924, ODbL), and nothing in the application reads it until somebody onboards the
- * school it belongs to. That is the whole of Definition of Done criterion 2: the third
- * school is a package and a click, not a code change and a rebuild.
+ * **NOTHING IN THE BUILD READS THIS.** It lives outside `src/` on purpose. The school it
+ * belongs to reaches the platform only as the file `npm run floor-plan` writes from it,
+ * `onboarding/radin-mas-primary.floorplan.json`, uploaded on stage. That upload is Definition
+ * of Done criterion 2 demonstrated: the build carries no package for the school, and a file
+ * and a click make it one. See `openspec/changes/floor-plan-upload-onboarding`.
+ *
+ * The footprint is a real OpenStreetMap footprint (relation 2302714, ways 542146987 and
+ * 1553605924, ODbL). The programme inside it is authored. The export runs the platform's own
+ * cutters over it and writes every room of every level into the file, so the file states its
+ * rooms rather than naming a cutter.
  *
  * **NO SCHOOL IS NAMED HERE.** The roster says which school carries this plan.
  *
- * @module data/packages/bukit-purmei
+ * @module onboarding/source/bukit-purmei
  */
 
 /**
@@ -22,6 +27,11 @@ export const PACKAGE = Object.freeze({
   provenance: 'Building footprint from OpenStreetMap (ODbL). Synthetic layout inside it — rooms, their use and their sensors are a representative arrangement, not a drawing of record. School name, address and location are real.',
   centre: { lng: 103.82398789999999, lat: 1.27513115 },
   northDeg: 270,
+  /**
+   * Floor to floor, metres. Authored: a typical figure for a Singapore school block, used
+   * to give each level of the file an elevation. Nothing on screen draws it yet.
+   */
+  floorHeightM: 3.6,
   footprint: {
     grounds: [
       [-69.8, -82.4], [-20.6, -70.8], [0.1, -68.7], [23.6, -54.2], [47.3, -42.3],

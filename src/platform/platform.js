@@ -83,14 +83,19 @@ export function createPlatform({ seed, intervalMs, startMs }) {
    *
    * @param {string} campusId the school, already in the roster
    * @param {Readonly<object>} pkg its package
+   * @param {object} [options] how
+   * @param {boolean} [options.fitted] derive devices from the rooms (a boot install), or
+   *   create the rooms alone (a school onboarded from a floor plan file)
    * @returns {Readonly<object>} its registry
    * @throws {Error} if the school is already online
    */
-  function install(campusId, pkg) {
+  function install(campusId, pkg, { fitted = true } = {}) {
     if (registries.has(campusId)) {
       throw new Error(`school "${campusId}" is already online`);
     }
-    const registry = buildRegistry({ campusId, pkg, seed });
+    const registry = buildRegistry({
+      campusId, pkg, seed, fitted,
+    });
     registries.set(campusId, registry);
     // Each school draws from its OWN stream, so the order schools are ticked in cannot
     // affect any school's readings — and so the third school cannot move the first's.
@@ -540,8 +545,13 @@ export function createPlatform({ seed, intervalMs, startMs }) {
           return { ok: true, topic: args.topic };
         }
 
+        // **ONBOARDED FROM A FLOOR PLAN, SO EMPTY.** Rooms, and no device: they are fitted one
+        // at a time through addDevice, and until then the school rolls up NOT_INSTRUMENTED.
         case 'onboard': {
-          const registry = install(args.campusId, args.pkg);
+          if (registries.has(args.campusId)) {
+            return { ok: false, sentence: 'That school is already onboarded.' };
+          }
+          const registry = install(args.campusId, args.pkg, { fitted: false });
           return { ok: true, campusId: args.campusId, registry };
         }
 

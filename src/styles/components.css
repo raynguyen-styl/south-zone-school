@@ -3494,3 +3494,73 @@ button.marker { cursor: pointer; }
   color: var(--text-secondary);
   line-height: var(--leading-snug);
 }
+
+/* ------------------------------------------------------------ the device palette */
+
+/* Fitting a school: the twelve types, dragged onto a room. At a room each is a button too. */
+.palette {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+}
+.palette__title { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.palette__hint { margin: 0; font-size: var(--text-2xs); color: var(--text-tertiary); line-height: var(--leading-snug); }
+.palette__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.palette__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-2xs);
+  text-align: start;
+  cursor: grab;
+  user-select: none;
+}
+.palette__item[data-suited="true"] { border-color: var(--border-strong); }
+.palette__item:hover:not(:disabled) { border-color: var(--border-interactive); background: var(--surface-hover); }
+.palette__item:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.palette__item[data-dragging="true"] { border-style: dashed; border-color: var(--accent); }
+.palette__item[data-fitted="true"] { cursor: default; color: var(--text-tertiary); border-style: dashed; }
+.palette__item .deviceMark { grid-row: span 2; }
+.palette__name { overflow-wrap: anywhere; }
+.palette__word { font-size: var(--text-2xs); color: var(--text-secondary); font-weight: var(--weight-medium); }
+.palette__status { margin: 0; min-height: 1lh; font-size: var(--text-xs); color: var(--text-secondary); }
+.palette__status[data-refused="true"] { color: var(--status-warn); }
+
+/* A ROOM UNDER A DRAG THAT WOULD TAKE IT: a thick solid accent edge — a line as well as a hue,
+   and unlike the dashed edge of a room with no device. */
+.plan__room[data-drop="true"] .plan__roomFill { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 3px; stroke-dasharray: none; }
+.dashboard__plan[data-drop="true"] { outline: 3px solid var(--accent); outline-offset: calc(-1 * var(--space-2)); }
+
+/* THE FLOOR PLAN FILE: a real file control, labelled, in the onboarding panel. */
+.onboard__file { display: grid; gap: var(--space-1); }
+.onboard__fileLabel { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-primary); }
+.onboard__fileInput { font: inherit; font-size: var(--text-xs); color: var(--text-secondary); }
+.onboard__fileInput::file-selector-button {
+  font: inherit;
+  margin-inline-end: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-bg);
+  color: var(--text-primary);
+  cursor: pointer;
+}

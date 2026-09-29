@@ -31,11 +31,14 @@ import {
   alarmTopicFor, SYSTEM_SCHOOL_ID, systemTopicFor, workOrderTopicFor,
 } from '../src/data/taxonomy.js';
 import { createPlatform } from '../src/platform/platform.js';
-import { installedPlans, installPlan, isInstalled, packageFor } from '../src/data/packages/index.js';
-import { campusById, campusForPlan, planIdFor } from '../src/data/roster.js';
+import {
+  installedPlans, installPlan, isAuthored, isInstalled, packageFor,
+} from '../src/data/packages/index.js';
+import { campusById, campusForPlan } from '../src/data/roster.js';
 import { roomKind } from '../src/data/registry.js';
 import { siteProblems } from '../src/platform/plan/site.js';
-import { refusalSentence, validatePackage } from '../src/platform/package/schema.js';
+import { refusalSentence } from '../src/platform/package/schema.js';
+import { checkFloorPlan, FLOOR_PLAN_MAX_BYTES } from '../src/platform/package/floorPlan.js';
 import { ENGINE_SENTENCE, hostSentence, storedHistorySentence } from '../src/data/sources.js';
 import { createClickHouse } from './clickhouse.js';
 import {
@@ -143,6 +146,13 @@ async function bringUp() {
   for (const planId of plans) {
     const campusId = campusForPlan(planId);
     if (!campusId) continue;
+    // **AN UPLOADED SCHOOL LASTS AS LONG AS THIS PROCESS.** The log says a floor plan was
+    // uploaded; the file itself is not kept, so there is nothing to rebuild it from. The
+    // onboarding screen says so before the upload, and this line says so afterwards.
+    if (!isAuthored(planId)) {
+      log(`${campusId} was onboarded from an uploaded floor plan, which is not kept across a restart`);
+      continue;
+    }
     if (!isInstalled(planId)) {
       try {
         installPlan(planId);
@@ -475,8 +485,9 @@ function readBody(req) {
     const chunks = [];
     req.on('data', (chunk) => {
       size += chunk.length;
-      // A COMMAND IS A FEW HUNDRED BYTES. Anything larger is not a command.
-      if (size > 64 * 1024) {
+      // A COMMAND IS A FEW HUNDRED BYTES, and an onboarding carries one floor plan file.
+      // Anything larger is neither. Only reached after the write check.
+      if (size > FLOOR_PLAN_MAX_BYTES + 64 * 1024) {
         reject(new Error('that request body is too large to be a command'));
         req.destroy();
         return;
@@ -679,46 +690,41 @@ const server = createServer(async (req, res) => {
       }
 
       if (cmd.name === 'onboard') {
-        const planId = planIdFor(cmd.args?.campusId);
-        if (!planId) {
+        const campusId = cmd.args?.campusId;
+        if (platform.installed().includes(campusId)) {
+          json(res, 200, { ok: false, sentence: 'That school is already onboarded.' });
+          return;
+        }
+        // **THE SAME CHECK THE BROWSER RAN, BEFORE ANYTHING IS CREATED.** A server that trusted
+        // the client here would install a file the client had not actually checked, and the
+        // command route is reachable by anything holding the token.
+        const checked = checkFloorPlan(cmd.args?.floorPlan, {
+          campusId, campusById, campusForPlan, roomKind, siteProblems,
+        });
+        if (!checked.ok) {
           json(res, 200, {
             ok: false,
-            sentence: 'This build carries no package for that school.',
+            sentence: refusalSentence(checked),
+            problems: checked.problems,
           });
           return;
         }
-        // **THE SAME VALIDATOR THE BROWSER RAN, BEFORE ANYTHING IS CREATED.** A server
-        // that trusted the client here would install a package the client had not actually
-        // checked, and the command route is reachable by anything holding the token.
-        const pkg = packageFor(planId);
-        const verdict = validatePackage(pkg, {
-          campusId: cmd.args.campusId, campusById, campusForPlan, roomKind, siteProblems,
-        });
-        if (!verdict.ok) {
-          json(res, 200, {
-            ok: false,
-            sentence: refusalSentence(verdict),
-            problems: verdict.problems,
-          });
-          return;
-        }
-        if (!isInstalled(planId)) installPlan(planId);
-        const out = platform.apply({
-          ...cmd, args: { campusId: cmd.args.campusId, pkg },
-        });
+        const out = platform.apply({ ...cmd, args: { campusId, pkg: checked.pkg } });
+        if (out.ok && !isInstalled(checked.pkg.id)) installPlan(checked.pkg.id);
         if (out.ok && store) {
           await store.insert('installs', [{
             at: new Date().toISOString().replace('T', ' ').replace('Z', ''),
-            school_id: cmd.args.campusId,
-            plan_id: planId,
+            school_id: campusId,
+            plan_id: checked.pkg.id,
             actor: cmd.actor ?? 'unknown',
           }]).catch((err) => log('could not record the install', err.message));
         }
-        if (out.ok) announceStructure(cmd.args.campusId, cmd.at);
+        if (out.ok) announceStructure(campusId, cmd.at);
         json(res, 200, {
           ok: out.ok,
-          campusId: cmd.args.campusId,
-          registry: out.ok ? describeSchool(cmd.args.campusId) : undefined,
+          sentence: out.sentence,
+          campusId,
+          registry: out.ok ? describeSchool(campusId) : undefined,
         });
         return;
       }

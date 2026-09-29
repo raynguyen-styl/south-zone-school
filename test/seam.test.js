@@ -293,5 +293,30 @@ test('onboarding through the seam is a command, and refuses a school with no pac
     at: START,
   });
   assert.equal(refused.ok, false);
-  assert.match(refused.sentence, /data package/);
+  assert.match(refused.sentence, /refused/);
+});
+
+test('onboarding through the seam carries the floor plan file and creates the school empty', async () => {
+  const { stagedFloorPlan } = await import('../qa/lib/stagedFloorPlan.mjs');
+  const { store, transport } = wired();
+  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
+  const floorPlan = stagedFloorPlan();
+
+  const wrong = await transport.command({
+    name: 'onboard', args: { campusId: 'ang-mo-kio-primary', floorPlan }, actor: 'Estates Manager', at: START,
+  });
+  assert.equal(wrong.ok, false, 'a file for one school onboarded another');
+
+  const verdict = await transport.command({
+    name: 'onboard', args: { campusId: floorPlan.schoolId, floorPlan }, actor: 'Estates Manager', at: START,
+  });
+  assert.equal(verdict.ok, true, verdict.sentence);
+  assert.equal(verdict.registry.devices.length, 0);
+  assert.equal(verdict.registry.rooms.length, floorPlan.manifest.counts.rooms);
+
+  const again = await transport.command({
+    name: 'onboard', args: { campusId: floorPlan.schoolId, floorPlan }, actor: 'Estates Manager', at: START,
+  });
+  assert.equal(again.ok, false);
+  assert.match(again.sentence, /already onboarded/);
 });

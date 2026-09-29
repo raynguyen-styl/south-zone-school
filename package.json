@@ -42,7 +42,8 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
     "docker:rebuild": "docker compose build --no-cache && docker compose up -d",
-    "push": "git push origin HEAD && git push github HEAD"
+    "push": "git push origin HEAD && git push github HEAD",
+    "floor-plan": "node scripts/export-floor-plan.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",

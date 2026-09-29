@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createPlatform } from '../src/platform/platform.js';
-import { installedPlans, packageFor, STAGED } from '../src/data/packages/index.js';
+import { installedPlans, packageFor } from '../src/data/packages/index.js';
+import { stagedPackage, stagedSchool } from '../qa/lib/stagedFloorPlan.mjs';
 import { campusForPlan } from '../src/data/roster.js';
 import { STATUS, worst } from '../src/platform/rollup.js';
 import { isStale, reportsRemaining } from '../src/platform/staleness.js';
@@ -187,11 +188,11 @@ test('a stale device outranks a warning when a section rolls up', () => {
 
 test('a school with no package is not online and carries no device', () => {
   const p = boot();
-  const stagedSchool = campusForPlan(STAGED[0]);
-  assert.ok(!p.installed().includes(stagedSchool));
-  assert.equal(p.registryOf(stagedSchool), null);
+  const campus = stagedSchool();
+  assert.ok(!p.installed().includes(campus));
+  assert.equal(p.registryOf(campus), null);
   for (const state of p.devices().values()) {
-    assert.notEqual(state.device.campusId, stagedSchool);
+    assert.notEqual(state.device.campusId, campus);
   }
 });
 
@@ -202,30 +203,51 @@ test('onboarding a school disturbs nothing at the schools already online', () =>
 
   p.apply({
     name: 'onboard',
-    args: { campusId: campusForPlan(STAGED[0]), pkg: packageFor(STAGED[0]) },
+    args: { campusId: stagedSchool(), pkg: stagedPackage() },
     actor: 'Estates Manager',
     at: START,
   });
 
   const after = p.snapshot().devices
-    .filter((d) => d.campusId !== campusForPlan(STAGED[0]));
+    .filter((d) => d.campusId !== stagedSchool());
   assert.equal(JSON.stringify(after), before, 'onboarding moved an existing school');
 });
 
 test('a school onboarded seconds ago reports nothing, never a zero', () => {
   const p = boot();
   for (let i = 0; i < 12; i += 1) p.tick(START + i * INTERVAL);
-  const campusId = campusForPlan(STAGED[0]);
+  const campusId = stagedSchool();
   p.apply({
-    name: 'onboard', args: { campusId, pkg: packageFor(STAGED[0]) }, actor: 'x', at: START,
+    name: 'onboard', args: { campusId, pkg: stagedPackage() }, actor: 'x', at: START,
   });
 
+  // ONBOARDED FROM A FLOOR PLAN, IT HAS ROOMS AND NO DEVICE, and says so.
+  assert.equal(p.snapshot().devices.filter((d) => d.campusId === campusId).length, 0);
+  assert.ok(p.registryOf(campusId).rooms.length > 0);
+  assert.equal(p.rollUp(campusId).school.status, STATUS.NOT_INSTRUMENTED);
+
+  // THE FIRST DEVICE FITTED HAS NOT REPORTED, and holds no value until it does.
+  const room = p.registryOf(campusId).rooms.find((r) => r.kind === 'washroom');
+  const added = p.apply({
+    name: 'addDevice', args: { campusId, roomId: room.id, type: 'washroom-air' }, actor: 'x', at: START,
+  });
+  assert.equal(added.ok, true);
   const fresh = p.snapshot().devices.filter((d) => d.campusId === campusId);
-  assert.ok(fresh.length > 0);
-  for (const d of fresh) {
-    assert.equal(d.values, null, 'a newly onboarded device held a reading it never took');
-  }
+  assert.equal(fresh.length, 1);
+  assert.equal(fresh[0].values, null, 'a newly fitted device held a reading it never took');
   assert.equal(p.rollUp(campusId).school.status, STATUS.NO_DATA);
+
+  p.tick(START + 12 * INTERVAL);
+  assert.notEqual(p.rollUp(campusId).school.status, STATUS.NO_DATA, 'the first report gave it no status');
+});
+
+test('onboarding the same school twice is refused, not thrown', () => {
+  const p = boot();
+  const args = { campusId: stagedSchool(), pkg: stagedPackage() };
+  assert.equal(p.apply({ name: 'onboard', args, actor: 'x', at: START }).ok, true);
+  const again = p.apply({ name: 'onboard', args, actor: 'x', at: START });
+  assert.equal(again.ok, false);
+  assert.match(again.sentence, /already onboarded/);
 });
 
 test('the rule engine dispatches nobody', () => {

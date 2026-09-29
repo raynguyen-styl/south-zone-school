@@ -1,13 +1,16 @@
 /**
  * package-validity.mjs — every school package in the build is one somebody could onboard.
  *
- * **THE PACKAGE THAT MATTERS MOST HERE IS THE ONE NOBODY HAS OPENED.** Two of the three are
- * installed at boot and would be seen on any rehearsal. The third is installed on stage, in
- * front of the buyer, at the climax of the demonstration — and until that moment nothing in
- * the application has read a single line of it. A geometry fault in that file is a fault
- * that surfaces for the first time in the room.
+ * **THE FILE THAT MATTERS MOST HERE IS THE ONE NOBODY HAS OPENED.** The two packages in the
+ * build are installed at boot and would be seen on any rehearsal. The third school is a floor
+ * plan file, `onboarding/radin-mas-primary.floorplan.json`, uploaded on stage in front of the
+ * buyer — and until that moment nothing in the application has read a single line of it. A
+ * fault in that file is a fault that surfaces for the first time in the room.
  *
- * So all three are cut here, every block, every level, and checked for the four things that
+ * So the file is read from disk and put through the same check the browser and the API run,
+ * it must regenerate byte for byte from its source programme, and the build must carry no
+ * package it does not install — the third school exists only through the upload. The packages
+ * and the file are cut here, every block, every level, and checked for the four things that
  * are invisible on a floor plan at a hundredth scale and obvious at full size: a room
  * outside its building, a room in a courtyard, two rooms claiming the same corner, and a
  * room so small it draws as a sliver.
@@ -18,7 +21,7 @@
 
 import process from 'node:process';
 import { roomKind, ROOM_KINDS } from '../src/data/registry.js';
-import { authoredPlans, INSTALLED_AT_BOOT, packageFor, STAGED } from '../src/data/packages/index.js';
+import { authoredPlans, INSTALLED_AT_BOOT, packageFor } from '../src/data/packages/index.js';
 import { campusForPlan, campusById } from '../src/data/roster.js';
 import { buildSite, siteProblems } from '../src/platform/plan/site.js';
 import { buildRegistry, placedTypes } from '../src/platform/registry.js';
@@ -26,6 +29,9 @@ import { cutterNames, isCutter } from '../src/platform/plan/cutters.js';
 import {
   matchesRollup, parseTopic, SENSOR_TYPES,
 } from '../src/data/taxonomy.js';
+import SOURCE from '../onboarding/source/bukit-purmei.js';
+import { floorPlanText } from '../scripts/export-floor-plan.mjs';
+import { checkStaged, stagedFloorPlan, stagedFloorPlanText } from './lib/stagedFloorPlan.mjs';
 
 const SEED = 7;
 /** A school with fewer rooms than this is a cut that collapsed, not a small school. */
@@ -47,28 +53,68 @@ function fail(rule, detail) {
 
 const plans = authoredPlans();
 
-if (plans.length < 3) {
+if (plans.length < 2) {
   fail(
-    'the build carries fewer than three packages',
+    'the build carries fewer than two packages',
     `found ${plans.length}. The brief asks for two schools onboarded and a third ready to `
     + 'onboard on stage.',
   );
 }
 
-if (STAGED.length === 0) {
-  fail(
-    'no package is staged',
-    'every authored package is installed at boot, so the onboarding demonstration has '
-    + 'nothing to onboard.',
-  );
+// **NOTHING STAGED IN THE BUILD.** A package the build carries and does not install would be a
+// third school onboardable without its file — the click the upload replaced.
+for (const planId of plans) {
+  if (!INSTALLED_AT_BOOT.includes(planId)) {
+    fail(
+      'the build carries a package it does not install',
+      `"${planId}" is in the bundle and not installed at boot. The third school is onboarded `
+      + 'from its floor plan file, not from the bundle.',
+    );
+  }
 }
 
-for (const planId of STAGED) {
-  if (INSTALLED_AT_BOOT.includes(planId)) {
-    fail(
-      'a staged package is also installed at boot',
-      `"${planId}" is in both lists. It would already be on screen when the presenter `
-      + 'offers to add it.',
+// --- the floor plan file the presenter uploads ------------------------------------
+{
+  const file = stagedFloorPlan();
+  const verdict = checkStaged(file);
+  if (!verdict.ok) {
+    for (const p of verdict.problems) fail('the prepared floor plan file is refused', `${p.where}: ${p.what}`);
+  } else {
+    if (floorPlanText() !== stagedFloorPlanText()) {
+      fail(
+        'the prepared floor plan file is stale',
+        'it is not what npm run floor-plan writes from onboarding/source/. Run it and commit the result.',
+      );
+    }
+    if (plans.includes(verdict.pkg.id)) {
+      fail('the prepared floor plan is also in the build', `"${verdict.pkg.id}" is a package in the bundle.`);
+    }
+    // THE FILE DRAWS THE SCHOOL THE PROGRAMME CUT: the same rooms under the same ids, so a
+    // room, a topic and a work order name the same place whichever way it was built.
+    const site = buildSite(verdict.pkg, { roomKind });
+    const cut = buildSite(SOURCE, { roomKind });
+    const same = site.rooms.length === cut.rooms.length
+      && site.rooms.every((r, i) => r.id === cut.rooms[i].id && r.area === cut.rooms[i].area);
+    if (!same) {
+      fail(
+        'the prepared floor plan numbers its rooms differently from its programme',
+        `the file builds ${site.rooms.length} rooms, the programme cuts ${cut.rooms.length}, `
+        + 'and their ids or areas differ.',
+      );
+    }
+    if (site.rooms.length < MIN_ROOMS) {
+      fail('the prepared floor plan is too small', `${site.rooms.length} rooms, fewer than ${MIN_ROOMS}.`);
+    }
+    const empty = buildRegistry({
+      campusId: file.schoolId, pkg: verdict.pkg, seed: SEED, fitted: false,
+    });
+    if (empty.devices.length !== 0 || empty.rooms.some((r) => r.instrumented)) {
+      fail('a school onboarded from its floor plan is not empty', `${empty.devices.length} devices were derived.`);
+    }
+    console.log(
+      `  ${file.schoolId} (floor plan file) → ${verdict.summary.cluster} · `
+      + `${verdict.summary.blocks} blocks, ${verdict.summary.levels} levels, `
+      + `${verdict.summary.rooms} rooms, no device`,
     );
   }
 }
@@ -242,13 +288,13 @@ if (failures.length > 0) {
   }
   console.error(
     '\nA package is a school. One that cuts wrong is a floor plan with a classroom in the '
-    + 'car park, and the staged package is opened for the first time in front of the '
+    + 'car park, and the floor plan file is opened for the first time in front of the '
     + 'buyer.\n',
   );
   process.exit(1);
 }
 
 console.log(
-  `\npackage-validity OK — ${plans.length} packages cut cleanly, every device reachable `
+  `\npackage-validity OK — ${plans.length} packages and the prepared floor plan file cut cleanly, every device reachable `
   + 'through the roll-up wildcard, every declared sensor type placeable.',
 );

@@ -13,13 +13,11 @@
  * **IT RETURNS PROBLEMS, IT DOES NOT THROW.** The onboarding screen shows them all at once:
  * a package with six faults should be fixed in one pass, not in six.
  *
- * **A NOTE ON WHAT A PACKAGE IS.** An earlier draft of this file validated a package as a
- * set of uploaded files — a manifest, a GeoJSON, a CSV — with a digest per file. That is the
- * right shape for a package a third party hands you. It is NOT the shape this build has:
- * a package here is a data module that ships inside the bundle, so there is no upload to
- * verify the integrity of and a digest would be checking the build against itself. The
- * checks that matter are the same either way and they are below; the file-and-digest half
- * was removed rather than left in place implying a capability that does not exist.
+ * **A NOTE ON WHAT A PACKAGE IS.** A package installed at boot is a data module in the bundle.
+ * A package onboarded on stage is an uploaded floor plan file, and its manifest, digest and
+ * declared counts are checked by `platform/package/floorPlan.js` before it reaches this
+ * function. Everything else — identity, attribution, outlines, the geometry of every room —
+ * is checked here, for both.
  *
  * @module platform/package/schema
  */
@@ -133,7 +131,9 @@ export function validatePackage(pkg, deps) {
   }
 
   for (const block of pkg.blocks ?? []) {
-    if (!isCutter(block.cut)) {
+    // A block is cut from a programme by a named cutter, or states its storeys room by room
+    // (a floor plan file). Either is data; neither carries a function.
+    if (!Array.isArray(block.storeys) && !isCutter(block.cut)) {
       fail(
         `block ${String(block.letter).toUpperCase()}`,
         `it names the cutter "${block.cut}", which does not exist. The cutters are `
