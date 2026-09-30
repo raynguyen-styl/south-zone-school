@@ -66,6 +66,14 @@ services:
     image: szs-facilities-api
     container_name: szs-facilities-api
     restart: unless-stopped
+    # THE WHOLE `.env`, TO THIS CONTAINER ONLY. So the SAM POC's broker login can be pasted from
+    # iot-platform's environment under its own names (SOLACE_* / VITE_SOLACE_* / VITE_SAM_*) and
+    # reach the API without a line here per name. The API is already the one place credentials
+    # live; the web container gets none of this. `required: false` keeps a checkout with no
+    # `.env` starting. Values under `environment:` below still win.
+    env_file:
+      - path: .env
+        required: false
     # The project network, where the web proxies to it, and the platform network, where the
     # store is. The web joins only the first.
     networks:
@@ -100,6 +108,18 @@ services:
       SZS_OIDC_CLIENT_SECRET: "${SZS_OIDC_CLIENT_SECRET:-}"
       SZS_OIDC_REDIRECT_URI: "${SZS_OIDC_REDIRECT_URI:-}"
       SZS_OIDC_TOKEN_ENDPOINT: "${SZS_OIDC_TOKEN_ENDPOINT:-}"
+      # THE ASSISTANT: a SAM agent over the event mesh, the Changi topic convention. The broker
+      # login stays in this container; the page asks /api/assistant/*. Unset = not connected.
+      SZS_SOLACE_URL: "${SZS_SOLACE_URL:-}"
+      SZS_SOLACE_VPN: "${SZS_SOLACE_VPN:-}"
+      SZS_SOLACE_USER: "${SZS_SOLACE_USER:-}"
+      SZS_SAM_TOPIC_DOMAIN: "${SZS_SAM_TOPIC_DOMAIN:-south-zone-school}"
+      SZS_SAM_TOPIC_REQUEST: "${SZS_SAM_TOPIC_REQUEST:-}"
+      SZS_SAM_TOPIC_RESPONSE: "${SZS_SAM_TOPIC_RESPONSE:-}"
+      SZS_SAM_TOPIC_ERROR: "${SZS_SAM_TOPIC_ERROR:-}"
+      SZS_SAM_TIMEOUT_MS: "${SZS_SAM_TIMEOUT_MS:-40000}"
+      SZS_SAM_REQUEST_SHAPE: "${SZS_SAM_REQUEST_SHAPE:-flat}"
+      SZS_ASSISTANT_NAME: "${SZS_ASSISTANT_NAME:-South Zone Schools Analyst}"
     deploy:
       resources:
         limits:

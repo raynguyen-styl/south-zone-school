@@ -81,3 +81,37 @@ suggested questions chosen from what is open.
 
 - **WHEN** the conversation is empty and a room is open
 - **THEN** at least one suggested question is about that room
+
+### Requirement: A question reaches the agent over the event mesh, and only its own answer comes back
+
+The API SHALL relay each question to the agent by publishing it on the configured SAM request
+topic with a fresh correlation id, and SHALL answer the browser with the reply that carries that
+id from the response topic, or with the reason from the error topic. A reply carrying another
+question's id SHALL NOT be delivered. A question with no reply within the timeout SHALL fail with
+a sentence saying so. The broker's address and login SHALL come only from the API's environment,
+and with none configured the assistant SHALL report itself not connected.
+
+#### Scenario: The answer to this question comes back
+
+- **WHEN** a question is asked and the agent publishes a reply echoing its correlation id
+- **THEN** the panel shows that reply as the answer
+
+#### Scenario: Another reader's answer is not delivered
+
+- **WHEN** two questions are in flight and a reply arrives carrying the other one's id
+- **THEN** it is not shown as the answer to this one
+
+#### Scenario: The agent reports an error
+
+- **WHEN** the agent publishes on the error topic for this question
+- **THEN** the question is marked failed with the agent's reason and a way to try again
+
+#### Scenario: The agent does not answer
+
+- **WHEN** no reply arrives within the timeout
+- **THEN** the question fails with a sentence saying the agent did not answer in time
+
+#### Scenario: No broker configured
+
+- **WHEN** the API has no broker address or login in its environment
+- **THEN** the status route reports not connected and the panel says *Not connected*

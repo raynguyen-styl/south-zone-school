@@ -40,7 +40,11 @@ import { siteProblems } from '../src/platform/plan/site.js';
 import { refusalSentence } from '../src/platform/package/schema.js';
 import { checkFloorPlan, FLOOR_PLAN_MAX_BYTES } from '../src/platform/package/floorPlan.js';
 import { ENGINE_SENTENCE, hostSentence, storedHistorySentence } from '../src/data/sources.js';
+import { ASSISTANT_LIMITS } from '../src/data/assistant.js';
 import { createClickHouse } from './clickhouse.js';
+import { createSamRelay } from './sam.js';
+import { assistantSettings } from './samConfig.js';
+import { createSolaceTransport } from './solace.js';
 import {
   authSettings, createTokenProxy, publicAuthSettings, TOKEN_BODY_LIMIT, TOKEN_PATH,
 } from './auth.js';
@@ -107,6 +111,60 @@ const PUBLIC_NAME = env.SZS_PUBLIC_NAME ?? `localhost:${PORT}`;
  */
 const AUTH = authSettings(env);
 const tokenProxy = createTokenProxy(AUTH);
+
+/**
+ * The assistant: a SAM agent reached over the event mesh, as `iot-platform` reaches it — a
+ * request topic, a response topic and an error topic, matched by correlation id.
+ *
+ * **THE BROKER LOGIN IS THE API'S, NOT THE PAGE'S.** `iot-platform` compiles it into its bundle;
+ * here it is runtime environment, read under either repository's names (`api/samConfig.js`), and
+ * the browser asks `/api/assistant/*`. Unset, the assistant is not connected and the panel says so.
+ */
+const { settings: ASSISTANT, off: ASSISTANT_UNCONFIGURED } = assistantSettings(env);
+
+/** A question and its context are a few kilobytes; a body larger than this is not a question. */
+const ASSISTANT_BODY_LIMIT = 64 * 1024;
+
+/**
+ * A question from a request body, held to the panel's own limits, or a thrown sentence.
+ *
+ * **ONLY WHAT THE PANEL SENDS IS FORWARDED.** The context is the reader's selection as the panel
+ * composed it; the history is role and text, trimmed to the turns the panel keeps. Nothing else
+ * in the body reaches the agent.
+ *
+ * @param {unknown} body the parsed body
+ * @returns {{question: string, context: object|null, history: Array<{role: string, text: string}>}} the question
+ */
+function questionFrom(body) {
+  const question = typeof body?.question === 'string' ? body.question.trim() : '';
+  if (!question) throw new Error('There is no question to ask.');
+  if (question.length > ASSISTANT_LIMITS.questionChars) {
+    throw new Error(`A question may be at most ${ASSISTANT_LIMITS.questionChars} characters.`);
+  }
+  const context = body.context && typeof body.context === 'object' && !Array.isArray(body.context)
+    ? body.context
+    : null;
+  const history = (Array.isArray(body.history) ? body.history : [])
+    .filter((t) => (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string')
+    .slice(-ASSISTANT_LIMITS.historyTurns)
+    .map((t) => ({ role: t.role, text: t.text.slice(0, ASSISTANT_LIMITS.questionChars * 4) }));
+  return { question, context, history };
+}
+
+const assistant = ASSISTANT_UNCONFIGURED ? null : createSamRelay({
+  transport: createSolaceTransport({
+    url: ASSISTANT.url,
+    vpn: ASSISTANT.vpn,
+    user: ASSISTANT.user,
+    password: ASSISTANT.password,
+    clientName: `szs-api-${PUBLIC_NAME}-${process.pid}`,
+    log: (what, detail) => log(`assistant: ${what}`, detail),
+  }),
+  topics: ASSISTANT.topics,
+  timeoutMs: ASSISTANT.timeoutMs,
+  requestShape: ASSISTANT.requestShape,
+  singlePendingFallback: ASSISTANT.singlePendingFallback,
+});
 
 const store = createClickHouse(env);
 const platform = createPlatform({
@@ -570,6 +628,44 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // THE ASSISTANT. Whether it can be asked, and one question at a time over the event mesh.
+    if (path === '/api/assistant/status') {
+      json(res, 200, assistant
+        ? { ...assistant.status(), name: ASSISTANT.name }
+        : { connected: false, reason: ASSISTANT_UNCONFIGURED });
+      return;
+    }
+
+    if (path === '/api/assistant/ask') {
+      if (req.method !== 'POST') {
+        json(res, 405, { error: 'Ask with POST.' });
+        return;
+      }
+      if (!assistant) {
+        json(res, 503, { error: ASSISTANT_UNCONFIGURED });
+        return;
+      }
+      const origin = req.headers.origin;
+      if (origin && ALLOWED_ORIGINS.length > 0 && !ALLOWED_ORIGINS.includes(origin)) {
+        json(res, 403, { error: `Requests from ${origin} are not accepted here.` });
+        return;
+      }
+      let asked;
+      try {
+        asked = questionFrom(JSON.parse(await readText(req, ASSISTANT_BODY_LIMIT) || '{}'));
+      } catch (err) {
+        json(res, 400, { error: err.message });
+        return;
+      }
+      try {
+        const answer = await assistant.ask(asked);
+        json(res, 200, { answer });
+      } catch (err) {
+        json(res, err.status ?? 502, { error: err.message });
+      }
+      return;
+    }
+
     if (path === '/api/config') {
       json(res, 200, {
         source: await describeSource(),
@@ -782,6 +878,12 @@ function log(what, detail) {
 }
 
 await bringUp();
+if (assistant) {
+  assistant.start();
+  log('assistant: asking over the event mesh', `${ASSISTANT.topics.request} → ${ASSISTANT.topics.response}`);
+} else {
+  log('assistant: not connected', ASSISTANT_UNCONFIGURED);
+}
 if (store) {
   storeReachable = await store.ping();
   log(storeReachable ? `store reachable at ${store.describe()}` : 'store did not answer');

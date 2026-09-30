@@ -45,8 +45,55 @@ POST /api/assistant/ask      ← { "question": "...", "context": {...}, "history
                              → 200 { "answer": "markdown" }   | 4xx/5xx { "error": "sentence" }
 ```
 
-The API forwards to the agent platform with credentials from its environment
-(`SZS_ASSISTANT_URL`, `SZS_ASSISTANT_KEY` or whatever the platform needs). The browser never
+### The API reaches the agent over the event mesh, the way Changi does (Ray, 29 September 2026)
+
+The agent is a SAM agent behind a SAM event-mesh gateway, reached through three topics, the
+same convention `changi-terminal-demo` and its sibling dashboards use:
+
+| Topic | Direction |
+|---|---|
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/request` | API → gateway → agent |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/response` | agent → API |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/error` | agent → API |
+
+The request is Changi's envelope: `{ correlationId, text, context, history, ts, source }`, with
+`source: "south-zone-schools"`. A reply is accepted the way Changi's `parseSamReply` accepts it —
+raw JSON, a fenced block or a bare string, wrapped in `payload`/`message` or not, the text under
+`reply`, `text`, `answer` or `content` — and matched by `correlationId`. Following
+`mpa-oob-monitoring-demo`'s edge relay: a reply carrying another request's id is dropped (a
+cross-session leak otherwise), a reply carrying no id goes to the single pending request when
+there is exactly one, and a frame with no reply text (a gateway acknowledgement) is ignored.
+The timeout is 40 seconds, `farm-monitoring`'s measured figure for a multi-query answer (Changi uses 25). Correlation is strict by default, as farm made it after two tabs on its deployment each rendered the other's answer; `SZS_SAM_LENIENT_CORRELATION=true` restores the no-id fallback. The SAM POC console set-up is `docs/sam-poc-setup.md`.
+
+**The broker session lives in the API, not the browser — the one deliberate difference from
+Changi.** Changi's browser holds the broker login, compiled into its bundle as
+`VITE_SOLACE_PASSWORD`. Here that would break two rules at once: nothing is baked into the
+bundle, and credentials live only in the API's environment. So `api/sam.js` holds one session
+with `solclientjs` (its Node build speaks SMF over TCP/TLS as well as WebSocket), the browser keeps asking `/api/assistant/*`, and the panel's
+contract above is unchanged. `solclientjs` is pure JavaScript, so the aarch64 host needs no
+native build, and it is imported by `api/` only — the browser bundle never contains it.
+
+**Aligned with `iot-platform` (Ray, 29 September 2026)**, whose `front-end-patient-rtls`
+client is the estate's most exercised against the real gateway. Taken: the flat request with the
+conversation inside `context`; an optional `payload`/`message` wrapper (`SZS_SAM_REQUEST_SHAPE`);
+waiting through the gateway's *"Request received by gateway"* receipt and A2A frames that are
+`final: false` or still `working`; reading the answer from an A2A frame's `message.parts`; and
+treating SAM's `[Template Error …]` as a failure rather than an answer. **Not taken:** the broker
+login and `VITE_SAM_API_KEY` compiled into the bundle; delivering a reply with a *mismatched* id to
+a lone waiting request (on by default there — a cross-reader leak); a timeout or an error shown as
+if the agent had said it; full payloads logged to the console by default; a mock mode that answers
+in the agent's voice; and running agent-returned actions (fences, clearing alerts) without a person
+confirming. This panel runs no actions at all.
+
+*Alternatives rejected.* **The browser on the broker, as Changi.** Puts a broker password in
+anyone's page source. **SAM's REST gateway.** A second kind of gateway to run and authenticate
+when the estate already runs event-mesh gateways against this topic convention.
+
+The route has no per-user authentication: the API does not yet verify CIAM tokens (see
+`openspec/specs/keycloak-login/`). It is bounded instead — one question of at most
+`ASSISTANT_LIMITS.questionChars`, at most `ASSISTANT_LIMITS.historyTurns` turns, a small
+number in flight at once, and a per-minute ceiling — and it is off entirely unless the broker is
+configured. The browser never
 holds them — the same rule as the Dockerfiles taking no build arguments.
 
 ### Answers are rendered as DOM from a Markdown subset

@@ -568,6 +568,90 @@ anyone who can reach them; the login decides only whether the page builds. Verif
 bearer token on `/api/*` is a separate change, and is the one to make before this is
 reachable from the internet.
 
+### The assistant
+
+The Ask panel reaches a SAM agent over the event mesh, with the topic convention
+`changi-terminal-demo`, `iot-platform` and `farm-monitoring` use. The API holds one broker session and relays; the page asks
+`/api/assistant/status` and `/api/assistant/ask` and never sees the broker.
+
+| Topic | Direction |
+|---|---|
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/request` | API → SAM gateway → agent |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/response` | agent → API |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/error` | agent → API |
+
+**In `.env`:** `SZS_SOLACE_URL` (as the API container reaches the broker: `tcps://…:55443`,
+`tcp://…:55555`, or the WebSocket port, `wss://…` / `ws://…`),
+`SZS_SOLACE_USER` and the user's password in `SZS_SOLACE_PASSWORD`; `SZS_SOLACE_VPN` only if the
+broker uses a VPN other than the built-in `default`. That
+client username needs publish on the request topic and subscribe on the response and error
+topics, and nothing else. With the URL or the user unset the panel says *Not connected*.
+
+**Or copy `iot-platform`'s environment as it is.** The SAM POC's login is already on the host in
+`iot-platform`'s `.env`. Its lines can be pasted into this repository's `.env` unchanged, because
+the API service reads the whole `.env` (`env_file` in `docker-compose.yml`, that service only) and
+accepts these names:
+
+| Setting | Read from, first wins |
+|---|---|
+| Broker address | `SZS_SOLACE_URL`, `SOLACE_URL`, `VITE_SOLACE_URL` |
+| Message VPN | `SZS_SOLACE_VPN`, `SOLACE_VPN`, `VITE_SOLACE_VPN`; else `default` |
+| Username | `SZS_SOLACE_USER`, `SOLACE_USER`, `VITE_SOLACE_USER` |
+| Password | `SZS_SOLACE_PASSWORD`, `SOLACE_PASSWORD`, `VITE_SOLACE_PASSWORD` |
+| Mode | `SZS_SAM_MODE`, `VITE_SAM_MODE` — `solace` or unset is on; anything else (`mock`) is off |
+| Timeout | `SZS_SAM_TIMEOUT_MS`, `VITE_SAM_TIMEOUT_MS` |
+| Request shape | `SZS_SAM_REQUEST_SHAPE`, `VITE_SAM_SOLACE_REQUEST_SHAPE` |
+| Lenient correlation | `SZS_SAM_LENIENT_CORRELATION`, `VITE_SAM_LENIENT_CORRELATION` (farm's) — off unless `true` |
+
+`iot-platform`'s `VITE_SAM_SINGLE_PENDING_FALLBACK` is **not** read: it defaults on there, and
+pasting it would loosen the matching here.
+
+**The topics are not copied.** `VITE_SOLACE_TOPIC_DOMAIN` and `VITE_SAM_SOLACE_TOPIC_*` name
+`iot-platform`'s own agent and are ignored; only `SZS_SAM_TOPIC_*` moves this repository's topics.
+The `VITE_*` values are read by the API at run time here, never compiled into this bundle.
+
+**On the SAM side** — the agent and the event rule in the SAM POC console — follow
+[`docs/sam-poc-setup.md`](docs/sam-poc-setup.md): the rule's topics and switches, the
+Additional Instructions that make the agent reply with ONE raw JSON object echoing
+`correlationId`, and how to watch it on the wire.
+
+**Strict correlation.** A reply that does not carry the question's `correlationId` inside its body
+is shown to nobody: the response topic is shared by every reader, and `farm-monitoring` made
+strict its default after two tabs on its deployment each rendered the other's answer. A rule that
+appends the id to the topic path, or an agent that answers without it, times out.
+`SZS_SAM_LENIENT_CORRELATION=true` lets an id-less reply reach a lone waiting question — for a
+gateway that cannot echo the id, and unsafe with two readers.
+
+The request the agent receives:
+
+```json
+{ "correlationId": "szs-…", "text": "why is this work order late?",
+  "context": { "tab": "operations", "panel": "attention", "schoolId": null, "schoolName": null,
+               "cluster": null, "blockId": null, "level": null, "roomId": null, "deviceId": null,
+               "place": "Operations · Attention", "dataSource": "Live",
+               "history": [{ "role": "user", "text": "…" }, { "role": "assistant", "text": "…" }] },
+  "ts": 1790000000000, "source": "south-zone-schools" }
+```
+
+That is the estate's flat request, the shape the gateway's *Try Me* takes, with the conversation
+inside `context` as `iot-platform` sends it. `SZS_SAM_REQUEST_SHAPE=payload` or `message` wraps
+it one level down, for a gateway configured to read it there.
+
+**What the API waits through.** The gateway's receipt (*"Request received by gateway…"*),
+progress frames, and A2A frames marked `final: false` or still `working`; the answer is read from
+`reply`, `text`, `answer`, `content`, `output`, or an A2A frame's `message.parts`. A reply
+carrying SAM's own `[Template Error …]` is reported as a failure, not shown as the answer. A raw
+line break inside the agent's JSON — the commonest malformation — is repaired before parsing.
+
+**Bounded, not authenticated per reader.** The route answers anyone who can reach the page, as
+every read route here does until the API verifies CIAM tokens. So a question is capped at the
+panel's length, at most four wait at once and twenty are accepted a minute, and the answer times
+out at `SZS_SAM_TIMEOUT_MS` (40 s, farm's measured figure; set the agent's own timeout below it). The agent's own ClickHouse connector should be the read-only
+`szs_agent` user described in `agent-draft/szs-agent-config.md`, never `szs_api`.
+
+**Check it:** `curl -s http://<host>/api/assistant/status` reads `"connected": true` once the
+session is up; the API logs `assistant: broker session up`.
+
 ### No build arguments, and the list is closed at zero
 
 A value passed into a browser bundle at build time is compiled into the shipped JavaScript

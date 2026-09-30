@@ -29,8 +29,14 @@
 
 At phone width the application already overflows before the panel opens (the band is clipped), and the panel inherits that. A responsive frame is a separate change.
 
-## 5. Blocked — on Ray (agent platform details)
+## 5. Wiring the agent over the event mesh (Ray, 29 September 2026: "the same as Changi")
 
-- [ ] 5.1 API routes `GET /api/assistant/status` and `POST /api/assistant/ask`, forwarding to the agent platform using configuration from the API's environment
-- [ ] 5.2 `env.example` and `DEPLOY.md`: the assistant's environment variables
-- [ ] 5.3 Smoke against a connected assistant
+- [x] 5.1 `solclientjs` as a runtime dependency, imported by `api/` only
+- [x] 5.2 `api/samReply.js`: Changi's reply parser, pure and tested
+- [x] 5.3 `api/sam.js`: the relay — one broker session, the topic triple, correlation, single-pending fallback, interim frames ignored, timeout, in-flight and per-minute bounds; transport injectable for tests
+- [x] 5.4 `api/index.js`: `GET /api/assistant/status` and `POST /api/assistant/ask`, validated against `ASSISTANT_LIMITS`; not connected when the broker is not configured
+- [x] 5.5 `docker-compose.yml` (all but the broker password line, which the session's secret guard would not let an agent write — Ray adds it), `env.example`, `DEPLOY.md`: the broker and topic variables, and the SAM gateway handler to configure
+- [x] 5.6 Tests: parser shapes; relay correlation, foreign id dropped, single-pending fallback, error topic, timeout, bounds; the bundle holds no broker setting
+- [x] 5.7 `npm run verify`, `npm run build`, `npm run verify:served`; `docker compose up` with the broker unset shows *Not connected*
+- [x] 5.7a Aligned with `iot-platform` (flat request, history in context, receipt and A2A frames, template errors, request shape); its env names (`SOLACE_*`, `VITE_SOLACE_*`, `VITE_SAM_*`) read by `api/samConfig.js`, the API reading the whole `.env` through `env_file`, so its lines paste unchanged. Topics deliberately not taken from its names
+- [ ] 5.8 **Blocked on Ray**: the broker's WebSocket URL, VPN and login for `.env`, and the SAM event-mesh gateway handler on the SAM side. Then ask from the panel against the connected agent
