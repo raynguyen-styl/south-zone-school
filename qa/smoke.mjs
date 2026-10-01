@@ -476,7 +476,14 @@ await altitudeChecks('the block', true);
     check((await page.locator('.deviceEditor').count()) === 1, 'the room', 'Add a device opened no form.');
     await page.locator('.deviceEditor input[name="label"]').fill('Smoke check');
     await page.locator('.deviceEditor__submit').click();
-    await page.waitForTimeout(900);
+    // AWAITED, NOT TIMED: the device appears once the store has taken it (store-required), which
+    // on a store across a network is a round trip or two, not a fixed number of milliseconds.
+    await page.waitForFunction(
+      ({ list, markers }) => document.querySelectorAll('.deviceList .deviceList__button').length === list
+        && document.querySelectorAll('.marker--device').length === markers,
+      { list: fitted + 1, markers: pins + 1 },
+      { timeout: SETTLE_MS, polling: 100 },
+    ).catch(() => {});
     check((await rows()) === fitted + 1, 'the room', 'an added device is not in the room’s list.');
     check((await page.locator('.marker--device').count()) === pins + 1, 'the room', 'an added device is not on the room plan.');
     check((await address()).includes('device='), 'the room', 'an added device was not selected.');

@@ -215,6 +215,26 @@ export function createEstateStore(store) {
     },
 
     /**
+     * Writes a room after a device change: every device in it and the room's own row, in two
+     * inserts rather than one per device. A room-scoped setting (a room's capacity) changes the
+     * room and every device in it, and the change is applied only once these are written
+     * (`store-required`), so each round trip here is time the reader waits.
+     * @param {Readonly<object>} registry the school, after the change
+     * @param {string} roomId the room
+     * @param {number} version the version stamp
+     * @returns {Promise<void>} once written
+     */
+    async writeRoom(registry, roomId, version) {
+      const rows = [];
+      registry.devices.forEach((d, i) => {
+        if (d.roomId === roomId) rows.push(deviceRow(d, registry, i, version, false));
+      });
+      if (rows.length > 0) await store.insert('devices', rows);
+      const room = roomRows(registry, version).filter((r) => r.room_id === roomId);
+      if (room.length > 0) await store.insert('rooms', room);
+    },
+
+    /**
      * Writes the roster.
      * @param {ReadonlyArray<object>} campuses the roster
      * @param {number} version the version stamp

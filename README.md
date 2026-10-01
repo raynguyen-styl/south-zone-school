@@ -139,9 +139,10 @@ and on EC2 alike; Live's broker is the SAM POC's Solace, from `SZS_SOLACE_*`. Th
 reaches the SAM agent over that broker **from the page**, as `changi-terminal-demo` does, with
 the `web` image's six `VITE_SOLACE_*` / `VITE_SAM_*` build arguments — compiled into the bundle,
 login included, so give it a chat-only broker user (`DEPLOY.md`, *The assistant*). `provision.sh`
-creates the `szs` database — history and estate — and its user. With the store unreachable the
-API installs the build's own schools, keeps history in memory, stores nothing, and the screen
-says so. `docker compose run --rm seed` writes a few days of marked history into an empty store.
+creates the `szs` database — history and estate — and its user. **The store is required**: with
+it missing, unreachable or refusing the credentials, the API logs why and exits, and the page says
+its data source did not answer — there is no fallback. `docker compose run --rm seed` writes a few
+days of marked history into an empty store.
 
 `npm run dev` remains the inner loop for editing the frontend, and is not how the
 demonstration is run.

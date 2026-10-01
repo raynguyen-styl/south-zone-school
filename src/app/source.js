@@ -15,7 +15,7 @@
  */
 
 import {
-  AWAITING_FIRST_REPORT, AWAITING_WORD, ENGINE_SENTENCE, hostSentence, IN_MEMORY_HISTORY,
+  AWAITING_FIRST_REPORT, AWAITING_WORD, ENGINE_SENTENCE, hostSentence, HISTORY_NOT_YET_STATED,
   PRODUCER_SENTENCE, SOURCE_WORD, storedHistorySentence,
   STREAM_STOPPED, STREAM_STOPPED_WORD,
 } from '../data/sources.js';
@@ -47,7 +47,7 @@ export function sourceSentence(state) {
 
   if (!state.served) {
     if (state.host) parts.push(hostSentence(state.host));
-    parts.push(state.depth ? storedHistorySentence(state.depth) : IN_MEMORY_HISTORY);
+    parts.push(state.depth ? storedHistorySentence(state.depth) : HISTORY_NOT_YET_STATED);
   }
 
   // THE STREAM'S STATE GOES LAST AND IS THE ONE THING THAT CHANGES THE READING OF

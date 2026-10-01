@@ -38,6 +38,8 @@ context: |
   - THE ESTATE IS IN THE STORE. The roster, each school's plan, its rooms and its devices
     are ClickHouse tables, seeded once from the build's packages and written by onboarding
     and every device change, so both sources describe one estate that survives a restart.
+    The store is required (store-required, Ray, 1 October 2026): without it the API logs why
+    and exits, and nothing falls back to an in-memory window or the build's own schools.
     The store and both brokers are the platform's (atlantic-super-admin's ClickHouse,
     atlantic-platform/common's Mosquitto), never this repository's own. The page reads the
     estate from the API and never connects to Mosquitto; its one broker session is the

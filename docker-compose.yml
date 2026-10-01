@@ -5,12 +5,13 @@
 # deployment that needs a second compose file is a deployment where the thing you tested is
 # not the thing you shipped, and the difference shows up on the day it matters.
 #
-# **NO DATABASE OF ITS OWN.** The API joins the platform network
-# `solace-pubsub-geo-filtering_backend` and reaches `clickhouse:8123` there: bibo-bus's local
-# ClickHouse on a laptop, the atlantic stack's shared one on the UAT host. Same network name,
-# same address, so `.env` differs only in the password. `db/clickhouse/provision.sh` creates
-# this stack's database and user on either, once. With no store address the API runs an
-# in-memory window and the screen says so.
+# **NO DATABASE AND NO BROKER OF ITS OWN, AND NO API WITHOUT THE STORE.** The API joins the
+# platform network `solace-pubsub-geo-filtering_backend` and reaches `clickhouse:8123` and
+# `mosquitto:1883` there: atlantic-super-admin's ClickHouse and atlantic-platform/common's
+# Mosquitto, on a laptop and on the UAT host alike. `db/clickhouse/provision.sh` creates this
+# stack's database and user, once. If the store is missing, unreachable or refuses the
+# credentials, the API logs why and exits (store-required); `restart: unless-stopped` retries it,
+# and the web keeps serving and says its data source did not answer.
 #
 # **SIX BUILD ARGUMENTS, ALL THE PAGE'S ASSISTANT, AND THE LIST IS CLOSED AT THEM.** Anything
 # passed to a browser bundle at build time is compiled into the shipped JavaScript and readable
@@ -106,7 +107,7 @@ services:
       SZS_PUBLIC_NAME: "${SZS_PUBLIC_NAME:-localhost:8300}"
       # THE CREDENTIALS LIVE HERE AND NOWHERE ELSE. Runtime environment on the server side,
       # where `docker history` cannot show them and no bundle can carry them.
-      SZS_CLICKHOUSE_URL: "${SZS_CLICKHOUSE_URL:-}"
+      SZS_CLICKHOUSE_URL: "${SZS_CLICKHOUSE_URL:-http://clickhouse:8123}"
       SZS_CLICKHOUSE_DB: "${SZS_CLICKHOUSE_DB:-szs}"
       SZS_CLICKHOUSE_USER: "${SZS_CLICKHOUSE_USER:-szs_api}"
       SZS_CLICKHOUSE_PASSWORD: "${SZS_CLICKHOUSE_PASSWORD:-}"

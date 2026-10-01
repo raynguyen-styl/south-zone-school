@@ -99,15 +99,16 @@ export function workOrderRow(wo, status, at, dataSource, actor) {
  * @param {object} options options
  * @param {'demo'|'live'} options.name the data source
  * @param {object} options.platform its platform instance
- * @param {object|null} options.store the ClickHouse client, or null
- * @param {() => boolean} options.storeUp whether the store is answering
+ * @param {object|null} options.store the ClickHouse client; null only in tests, which store nothing
+ * @param {(ok: boolean, reason?: string) => void} [options.storeResult] told of every write's
+ *   outcome, so the API can stop when its store is lost
  * @param {string} options.producer the envelopes' `source`: generator or solace
  * @param {(what: string, detail?: string) => void} options.log the API's logger
  * @param {() => number} [options.now] the server clock, for emission stamps
  * @returns {object} the hub
  */
 export function createSourceHub({
-  name, platform, store, storeUp, producer, log, now = () => Date.now(),
+  name, platform, store, storeResult = () => {}, producer, log, now = () => Date.now(),
 }) {
   const clients = new Set();
   const ring = [];
@@ -166,11 +167,15 @@ export function createSourceHub({
    * @returns {Promise<void>} once tried
    */
   async function write(table, rows) {
-    if (!store || !storeUp() || rows.length === 0) return;
+    if (!store || rows.length === 0) return;
+    // ATTEMPTED EVEN WHEN THE LAST CHECK FAILED, AND COUNTED EITHER WAY (store-required): a write
+    // the store refuses is a store failure like a failed check, and three in a row stop the API.
     try {
       await store.insert(table, rows);
+      storeResult(true);
     } catch (err) {
       log(`${name}: the store refused ${rows.length} ${table} row(s)`, err.message);
+      storeResult(false, `the store refused ${table} rows: ${err.message}`);
     }
   }
 

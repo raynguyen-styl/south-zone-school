@@ -37,7 +37,7 @@ function served() {
   const platform = createPlatform({ seed: 7, intervalMs: INTERVAL, startMs: START });
   for (const planId of installedPlans()) platform.install(campusForPlan(planId), packageFor(planId));
   const hub = createSourceHub({
-    name: 'demo', platform, store: null, storeUp: () => false, producer: 'generator', log: () => {}, now: () => START,
+    name: 'demo', platform, store: null, producer: 'generator', log: () => {}, now: () => START,
   });
   // THE BROWSER'S SIDE OF THE STREAM: event-stream frames, parsed as EventSource would.
   hub.attach({ headers: {}, on: () => {} }, {
@@ -159,7 +159,8 @@ test('the source sentence is composed once and says what it is', () => {
   });
   assert.match(demoLine, /driven by the control board/, 'the demonstration sentence lost its producer');
   assert.doesNotMatch(demoLine, /simulat|generated|no sensor/i, 'the sentence captions the product as simulated');
-  assert.match(demoLine, /held in the API’s memory/);
+  assert.match(demoLine, /has not yet said how much history/);
+  assert.doesNotMatch(demoLine, /no store|in memory/i, 'the sentence implies the API can run without its store');
 
   const liveLine = sourceSentence({
     mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: '30 days',

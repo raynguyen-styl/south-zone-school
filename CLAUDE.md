@@ -193,9 +193,13 @@ the platform network `solace-pubsub-geo-filtering_backend`, where it finds:
   arguments (the `wss://` WebSocket address) for the assistant, on
   `STYL/iot/south-zone-school/system/shared/v1/sam/chat/{request,response,error}`.
 
-With the store unreachable the API installs the build's own schools, keeps history in memory,
-stores nothing, and the screen says so. The `seed` service runs only by name:
-`docker compose run --rm seed`.
+**No store, no API** (`store-required`, Ray, 1 October 2026). With the store address empty, the
+store unreachable or its credentials refused, the API logs why — naming the setting, never a value —
+and exits; it also exits after three consecutive store failures while running. There is no
+in-memory window and no build-schools estate to fall back to: what is on screen is what is in the
+database. An onboarding or a device change is written before it is applied, and one the store
+refuses is not made. The web keeps serving and says its data source did not answer. The `seed`
+service runs only by name: `docker compose run --rm seed`.
 
 **The web image takes six build arguments, all the assistant's, and the list is closed at
 them.** Anything passed to a browser bundle at build time is compiled into the shipped

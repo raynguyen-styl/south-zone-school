@@ -175,40 +175,6 @@ holds is read as an honest early build.
 - **THEN** it names whether it was drawn from the browser window or from the history
   database
 
-### Requirement: A store is optional, and its absence is stated rather than implied
-
-The system SHALL start and run when the store does not answer or none is configured, serving
-history from an in-memory window and installing the estate from the packages the build carries,
-and the screen SHALL name that shallower depth rather than implying a database is behind it. When
-the store answers, it SHALL be the source of both the history and the estate's structure, for
-both data sources. Emptying the store SHALL lose history and every onboarding and device change
-recorded in it, and SHALL NOT lose a school the build installs.
-
-The store is expected in both modes now (`broker-fed-both-modes`); its absence is a degraded
-state the screen must state, not a supported way to run. A Live or Demo screen that silently
-implies stored history it does not have is the kind of claim that is checked once and never
-forgiven.
-
-#### Scenario: The stack starts with no store address
-
-- **WHEN** the deployment is started with the store address empty, or with a store that does
-  not answer
-- **THEN** the system starts, every screen renders, history is served from the in-memory window,
-  and the estate is the build's own schools
-
-#### Scenario: The screen names the in-memory depth
-
-- **WHEN** no store answers
-- **THEN** the depth stated on screen names the in-memory window and the number of reports it
-  holds, and no screen states a retention in days
-
-#### Scenario: An emptied store keeps the schools installed at start-up
-
-- **WHEN** the store is emptied between rehearsals and the API is restarted
-- **THEN** the two schools the build installs are seeded again with their blocks, rooms and
-  devices, and a school onboarded on stage is back in the catalogue, ready to onboard again,
-  with every device fitted since gone with the history
-
 ### Requirement: Every stored row names its data source
 
 Every reading, alarm event and work-order event SHALL be stored with `data_source` of `demo` or
@@ -238,3 +204,43 @@ readings still retained.
 
 - **WHEN** two parts holding one bucket's rows are merged
 - **THEN** the bucket's minimum is the smaller of the two, not their sum
+
+### Requirement: The store is required, and the API does not run without it
+
+The API SHALL NOT serve anything unless its store answers with the configured user and password and
+its estate can be read. At start it SHALL check the store a bounded number of times, then read or
+seed the estate; on any failure it SHALL log the reason, naming the setting to look at and never a
+credential's value, and SHALL exit with a non-zero status. While running, three consecutive store
+failures — a check or a write — SHALL make it log the last reason and exit the same way.
+
+A screen full of readings with no store behind it reads as a working estate; onboardings and
+history quietly do not persist, and nothing on screen makes that obvious. The container restarts
+the API, and it stays down until the store answers, while the web keeps serving and says so.
+
+#### Scenario: No store address
+
+- **WHEN** the API starts with `SZS_CLICKHOUSE_URL` empty
+- **THEN** it logs that it does not run without its store, naming `SZS_CLICKHOUSE_URL`, and exits
+  without listening
+
+#### Scenario: Refused credentials
+
+- **WHEN** the API starts with a password ClickHouse rejects
+- **THEN** it logs that ClickHouse refused the user, naming `SZS_CLICKHOUSE_USER` and
+  `SZS_CLICKHOUSE_PASSWORD` but not the password, and exits without listening
+
+#### Scenario: A store that does not answer
+
+- **WHEN** the API starts and the store does not answer within its start-up retries
+- **THEN** it logs that the store did not answer at its address and exits without listening
+
+#### Scenario: The store is lost while running
+
+- **WHEN** the store stops answering under a running API
+- **THEN** within three consecutive failed checks or writes the API logs the reason and exits, and
+  open screens state that the stream has stopped
+
+#### Scenario: A running API states its store
+
+- **WHEN** the health route or the source sentence is read on a running API
+- **THEN** it names the store's depth of history, and neither ever states an in-memory window

@@ -12,9 +12,9 @@
  * in a log line, and it is not in anything `/api/config` serves. The browser is told the
  * host's public name and nothing else.
  *
- * **ABSENCE IS A SUPPORTED STATE.** With no store configured the API runs with an in-memory
- * window and says so in the source line the browser prints. That is the shared host's
- * configuration, and it must not read as a degraded mode that somebody forgot to finish.
+ * **ABSENCE IS NOT A SUPPORTED STATE** (`store-required`, Ray, 1 October 2026). The API does not
+ * run without its store; `check()` says why a store cannot be used, so the API can say so and
+ * stop rather than show an estate nothing is keeping.
  *
  * @module api/clickhouse
  */
@@ -81,16 +81,41 @@ export function createClickHouse(env) {
     describe: () => `${new URL(url).host}/${database}`,
 
     /**
-     * Whether the store is reachable.
-     * @returns {Promise<boolean>} true when it answers
+     * Whether the store can be used with these credentials, and why not.
+     *
+     * `SELECT 1` as the configured user, so refused credentials fail the check: ClickHouse's
+     * `/ping` answers anyone, which is how a wrong password once looked like a working store.
+     *
+     * @returns {Promise<{ok: boolean, reason: string, refused?: boolean}>} never rejects; the
+     *   reason names settings, never a value; `refused` marks credentials the store turned down,
+     *   which waiting will not fix
      */
-    async ping() {
+    async check() {
       try {
         await send('SELECT 1');
-        return true;
-      } catch {
-        return false;
+        return { ok: true, reason: '' };
+      } catch (err) {
+        const message = String(err?.message ?? err);
+        if (/\b(516|401|403)\b|AUTHENTICATION_FAILED|Authentication failed|REQUIRED_PASSWORD/i.test(message)) {
+          return {
+            ok: false,
+            refused: true,
+            reason: `ClickHouse refused user "${user}" (authentication failed) — check SZS_CLICKHOUSE_USER `
+              + 'and SZS_CLICKHOUSE_PASSWORD',
+          };
+        }
+        if (/ClickHouse refused a statement/.test(message)) return { ok: false, reason: message.slice(0, 300) };
+        const cause = err?.cause?.code ?? err?.cause?.message ?? (err?.name === 'AbortError' ? 'timed out' : message);
+        return { ok: false, reason: `ClickHouse did not answer at ${new URL(url).host} (${cause}) — check SZS_CLICKHOUSE_URL` };
       }
+    },
+
+    /**
+     * Whether the store can be used now.
+     * @returns {Promise<boolean>} true when it answers these credentials
+     */
+    async ping() {
+      return (await this.check()).ok;
     },
 
     /**

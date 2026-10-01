@@ -34,10 +34,15 @@ Ray's direction of 30 September 2026: the data is in the database in both modes.
 
 ### Requirement: Onboarding and device changes are written to the store and survive a restart
 
-Onboarding a school SHALL write its plan and its rooms to the store before it is announced, and
-adding, editing or removing a device SHALL write a new version of that device's row. A removed
-device SHALL be recorded as removed, not deleted in place. After an API restart the estate SHALL
-be the estate as last written, in both data sources.
+Onboarding a school SHALL write its plan and its rooms to the store before it is installed in
+either source or announced, and adding, editing or removing a device SHALL write a new version of
+that device's row before the change is applied. A change the store refuses SHALL NOT be applied in
+either source, and the reader SHALL be told it was not made. A removed device SHALL be recorded as
+removed, not deleted in place. After an API restart the estate SHALL be the estate as last written,
+in both data sources.
+
+A change applied in memory that the store never took would be on screen until the next restart and
+then gone, which is the fallback `store-required` removes.
 
 #### Scenario: An onboarded school is still there tomorrow
 
@@ -55,14 +60,8 @@ be the estate as last written, in both data sources.
 - **THEN** the device is also registered for Live, where it reads *no report yet* until a real
   reading arrives
 
-### Requirement: With the store unreachable the API still starts, and says so
+#### Scenario: A change the store refuses is not made
 
-When the store does not answer at start, the API SHALL install the packages the build carries,
-state on screen that the estate and its history are not stored, write nothing until the store
-answers, and retry.
-
-#### Scenario: A down store is stated, not hidden
-
-- **WHEN** the API starts while ClickHouse is down
-- **THEN** the two installed schools are on screen and the source sentence states that nothing
-  is being stored
+- **WHEN** an onboarding or a device change is sent and the store refuses the write
+- **THEN** neither source holds the change, nothing is announced, and the reader is told the store
+  did not take it

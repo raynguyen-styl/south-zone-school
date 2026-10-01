@@ -31,6 +31,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import process from 'node:process';
 
+import { addDevice, editDevice, removeDevice } from '../src/platform/devices.js';
 import { createPlatform } from '../src/platform/platform.js';
 import {
   installedPlans, installPlan, isInstalled, packageFor,
@@ -44,7 +45,7 @@ import {
   ENGINE_SENTENCE, hostSentence, PRODUCER_SENTENCE, storedHistorySentence,
 } from '../src/data/sources.js';
 import { createClickHouse } from './clickhouse.js';
-import { createEstateStore, roomRows } from './estateStore.js';
+import { createEstateStore } from './estateStore.js';
 import { readingFromFrame, TICK_TOPIC, tickMarkerAt } from './ingest.js';
 import { meshSettings } from './meshConfig.js';
 import { createMqttBroker } from './mqtt.js';
@@ -70,8 +71,15 @@ const INTERVAL_MS = Number(env.SZS_INTERVAL_MS ?? 600_000);
 /** How often each stream heartbeats, so a client can tell a quiet estate from a dead feed. */
 const HEARTBEAT_MS = 5_000;
 
-/** How often the store is re-checked. A store that comes back has to be noticed. */
+/** How often the store is re-checked while the API runs. */
 const STORE_CHECK_MS = 15_000;
+
+/** Consecutive store failures — checks or writes — that stop the API: about a minute of loss. */
+const STORE_FAILURES_TO_STOP = 3;
+
+/** Start-up checks of the store, and the wait between them: ClickHouse may still be starting. */
+const STORE_START_TRIES = 10;
+const STORE_START_WAIT_MS = 3_000;
 
 /** The run seed. Fixed, so a rehearsal reproduces exactly. */
 const SEED = Number(env.SZS_SEED ?? 7);
@@ -127,13 +135,43 @@ const { settings: MESH, off: SOLACE_OFF } = meshSettings(env);
 
 /* ------------------------------------------------------------------ the pieces */
 
+// THE STORE IS REQUIRED (store-required, Ray, 1 October 2026). With no address the API stops at
+// start, below; there is no in-memory window and no build-schools estate to fall back to.
 const store = createClickHouse(env);
 const estate = store ? createEstateStore(store) : null;
-let storeReachable = false;
-/** Whether the estate on screen was read from the store, and so whether changes are written. */
-let estateStored = false;
-/** @returns {boolean} whether rows can be written now */
-const storeUp = () => Boolean(store) && storeReachable;
+
+/** Consecutive store failures — a check or a write — and the last reason given. */
+const storeHealth = { failures: 0, reason: '' };
+
+/**
+ * Stops the API, saying why. The container restarts it, and it stays down until the store answers.
+ * @param {string} what what happened
+ * @param {string} [why] the store's reason
+ * @returns {never} it does not return
+ */
+function stop(what, why) {
+  log(`${what} — the API does not run without its store`, why);
+  process.exit(1);
+}
+
+/**
+ * One store outcome. Three failures in a row stop the API: one dropped request is tolerated, a
+ * lost store is not carried on without.
+ * @param {boolean} ok whether the store took it
+ * @param {string} [reason] why not
+ * @returns {void}
+ */
+function storeResult(ok, reason = '') {
+  if (ok) {
+    storeHealth.failures = 0;
+    return;
+  }
+  storeHealth.failures += 1;
+  storeHealth.reason = reason;
+  if (storeHealth.failures >= STORE_FAILURES_TO_STOP) {
+    stop(`the store failed ${storeHealth.failures} times in a row`, reason);
+  }
+}
 
 /** One platform instance per source, the same module; the Demo calendar is around Demo's clock. */
 const hubs = {
@@ -141,7 +179,7 @@ const hubs = {
     name: 'demo',
     platform: createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: DEMO_START_MS }),
     store,
-    storeUp,
+    storeResult,
     producer: 'generator',
     log,
   }),
@@ -149,7 +187,7 @@ const hubs = {
     name: 'live',
     platform: createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: BOOT_MS }),
     store,
-    storeUp,
+    storeResult,
     producer: 'solace',
     log,
   }),
@@ -217,29 +255,23 @@ async function seedEstate() {
 }
 
 /**
- * Brings every school online: from the store when it answers, else from the build.
+ * Brings every school online from the store, seeding an empty one first. A store that cannot be
+ * read stops the API: there is no build-schools estate to fall back to.
  * @returns {Promise<void>} once every school is up
  */
 async function bringUpEstate() {
-  if (estate && storeUp()) {
-    try {
-      if (!(await estate.hasPlans())) await seedEstate();
-      const plans = await estate.loadPlans();
-      const devices = await estate.loadDevices();
-      for (const p of plans) {
-        installBoth(p.campusId, p.pkg, { devices: devices.get(p.campusId) ?? [] });
-        if (!isInstalled(p.pkg.id)) installPlan(p.pkg.id);
-      }
-      estateStored = true;
-      log(`estate: ${plans.length} school(s) read from the store`);
-      return;
-    } catch (err) {
-      log('estate: could not read the store; installing the build\'s own schools', err.message);
+  try {
+    if (!(await estate.hasPlans())) await seedEstate();
+    const plans = await estate.loadPlans();
+    const devices = await estate.loadDevices();
+    for (const p of plans) {
+      installBoth(p.campusId, p.pkg, { devices: devices.get(p.campusId) ?? [] });
+      if (!isInstalled(p.pkg.id)) installPlan(p.pkg.id);
     }
+    log(`estate: ${plans.length} school(s) read from the store`);
+  } catch (err) {
+    stop('estate: the store answered but its estate could not be read or seeded', err.message);
   }
-  for (const planId of installedPlans()) installBoth(campusForPlan(planId), packageFor(planId));
-  estateStored = false;
-  log('estate: the build\'s own schools, not stored — restart against a store to keep changes');
 }
 
 /* ------------------------------------------------------------ the two sources */
@@ -344,22 +376,23 @@ async function describeSource(hub) {
   else if (!demo && !solace) broker = 'No event mesh is configured, so no device can report.';
   else if (!demo && !solace.connected()) broker = `The event mesh is not connected (${solace.detail()}), so no device can report.`;
 
-  const depth = storeUp() ? await store.depth(hub.name) : null;
+  // THE STORE IS ALWAYS BEHIND A RUNNING API (store-required). A depth it cannot give right now is
+  // said as that, never as an in-memory window.
+  const depth = await store.depth(hub.name).catch(() => null);
   const history = depth
     ? storedHistorySentence(depth)
-    : 'History is the window held in the API’s memory — there is no store behind it.';
-  const kept = estateStored ? '' : ' The estate shown is the build’s own and is not being stored.';
+    : 'The store did not say how much history it holds just now.';
 
   return {
     mode: hub.name,
     sourceLine: `${PRODUCER_SENTENCE[hub.name]} ${broker ? `${broker} ` : ''}${ENGINE_SENTENCE[hub.name]} `
-      + `${hostSentence(PUBLIC_NAME)} ${history}${kept}`,
+      + `${hostSentence(PUBLIC_NAME)} ${history}`,
     quality: demo ? 'simulated' : 'measured',
     rulesHost: 'the API container',
     host: PUBLIC_NAME,
     history: {
-      kind: storeUp() ? 'store' : 'memory',
-      depth: depth ?? 'the window held in the API’s memory',
+      kind: 'store',
+      depth: depth ?? 'unknown',
     },
     // THE DEMONSTRATION'S CLOCK IS THE SERVER'S. The screen reads it from here.
     clock: demo
@@ -479,55 +512,67 @@ async function structureCommand(cmd, actor) {
       campusId, campusById, campusForPlan, roomKind, siteProblems,
     });
     if (!checked.ok) return { ok: false, sentence: refusalSentence(checked), problems: checked.problems };
+
+    // **WRITTEN, THEN APPLIED** (store-required). The school is installed on a scratch platform
+    // exactly as the platform's own `onboard` installs it, so what is written is what will be
+    // shown; only once the store has it is it installed in either source.
+    const preview = createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: BOOT_MS })
+      .install(campusId, checked.pkg, { fitted: false });
+    const version = Date.now();
+    try {
+      await estate.writeSchool(preview, checked.pkg, 'upload', version);
+      await estate.logInstall(campusId, checked.pkg.id, actor, version);
+      storeResult(true);
+    } catch (err) {
+      log(`estate: the store did not take ${campusId}; it was not onboarded`, err.message);
+      storeResult(false, err.message);
+      return { ok: false, sentence: 'The store did not take this school, so it was not created. Try again in a moment.' };
+    }
     const args = { campusId, pkg: checked.pkg };
     const live = hubs.live.platform.apply({ ...cmd, args, at: Date.now() });
     const out = hubs.demo.platform.apply({ ...cmd, args, at: demoNow() });
     if (!out.ok || !live.ok) return { ok: false, sentence: out.sentence ?? live.sentence };
     if (!isInstalled(checked.pkg.id)) installPlan(checked.pkg.id);
-    if (estateStored && storeUp()) {
-      const version = Date.now();
-      try {
-        await estate.writeSchool(hubs.demo.platform.registryOf(campusId), checked.pkg, 'upload', version);
-        await estate.logInstall(campusId, checked.pkg.id, actor, version);
-      } catch (err) {
-        log(`estate: ${campusId} was onboarded but not stored`, err.message);
-      }
-    }
     for (const hub of Object.values(hubs)) hub.announceStructure(campusId, nowOf(hub));
     return { ok: true, campusId, registry: describeSchool(hubs.demo, campusId) };
   }
 
-  // A device: added, edited or removed — in both sources, then stored.
+  // A device: added, edited or removed. **WRITTEN, THEN APPLIED**: the change is worked out with
+  // the same pure function the platform applies, written, and only then applied to both sources.
   const campusId = cmd.args?.campusId;
   const before = hubs.demo.platform.registryOf(campusId);
+  if (!before) {
+    return { ok: false, sentence: 'That school is not onboarded, so it has no device to change. Onboard it first.' };
+  }
+  const preview = DEVICE_CHANGES[cmd.name](before, cmd.args);
+  if (!preview.ok) return preview;
+  const version = Date.now();
+  try {
+    if (cmd.name === 'removeDevice') {
+      await estate.writeDevice(preview.device, before, version, true);
+    } else {
+      // A room-scoped setting (a room's capacity) changes the room and every device in it, so
+      // every device in that room is written, and the room — in two inserts.
+      await estate.writeRoom(preview.registry, preview.device.roomId, version);
+    }
+    storeResult(true);
+  } catch (err) {
+    log(`estate: the store did not take a device change at ${campusId}; it was not made`, err.message);
+    storeResult(false, err.message);
+    return { ok: false, sentence: 'The store did not take this change, so it was not made. Try again in a moment.' };
+  }
   const live = hubs.live.platform.apply({ ...cmd, at: Date.now(), actor });
   const out = hubs.demo.platform.apply({ ...cmd, at: demoNow(), actor });
   if (!out.ok) return out;
   if (!live.ok) log(`${campusId}: Live refused a device change Demo took`, live.sentence);
-  if (estateStored && storeUp()) {
-    const version = Date.now();
-    try {
-      if (cmd.name === 'removeDevice') {
-        await estate.writeDevice(out.device, before, version, true);
-      } else {
-        // A room-scoped setting (a room's capacity) changes the room and every device in it, so
-        // every device in that room is written, and the room.
-        const registry = out.registry;
-        for (const d of registry.devices.filter((x) => x.roomId === out.device.roomId)) {
-          await estate.writeDevice(d, registry, version);
-        }
-        const roomRow = roomRows(registry, version).filter((r) => r.room_id === out.device.roomId);
-        if (roomRow.length > 0) await store.insert('rooms', roomRow);
-      }
-    } catch (err) {
-      log(`estate: a device change at ${campusId} was applied but not stored`, err.message);
-    }
-  }
   for (const hub of Object.values(hubs)) hub.announceStructure(campusId, nowOf(hub));
   return {
     ok: true, campusId, device: out.device, registry: describeSchool(hubs.demo, campusId),
   };
 }
+
+/** The pure device changes the platform applies, for working a change out before it is written. */
+const DEVICE_CHANGES = Object.freeze({ addDevice, editDevice, removeDevice });
 
 /**
  * A school as a client describes it: its registry and, for this source, its maintenance year.
@@ -615,8 +660,10 @@ async function route(req, res) {
       ingested: { demo: hubs.demo.counts.ingested, live: hubs.live.counts.ingested },
       refused: { demo: hubs.demo.counts.refused, live: hubs.live.counts.refused },
       brokers: { mosquitto: Boolean(mosquitto?.connected()), solace: Boolean(solace?.connected()) },
-      store: store ? (storeReachable ? 'reachable' : 'unreachable') : 'none',
-      estate: estateStored ? 'stored' : 'build',
+      // A RUNNING API ALWAYS HAS ITS STORE (store-required); what can vary is a failure or two
+      // short of stopping, and that is reported rather than smoothed over.
+      store: storeHealth.failures === 0 ? 'reachable' : `failing (${storeHealth.failures} of ${STORE_FAILURES_TO_STOP})`,
+      estate: 'stored',
     });
     return;
   }
@@ -674,24 +721,24 @@ async function route(req, res) {
   }
 
   if (path === '/api/history') {
-    if (!storeUp()) {
-      // NOT AN EMPTY ARRAY ALONE: the note says why, so a chart never reads "nothing happened".
-      json(res, 200, {
-        series: [],
-        note: 'There is no store behind this API, so no history can be served. The screen states the depth it actually has.',
-      });
-      return;
-    }
     const school = String(url.searchParams.get('school') ?? '').replace(/[^a-z0-9-]/g, '');
     const from = Number(url.searchParams.get('from') ?? 0) || 0;
     const to = Number(url.searchParams.get('to') ?? 0) || nowOf(hub);
     // Aliased `at_ms`, not `at`: ClickHouse resolves WHERE against SELECT aliases first.
-    const rows = await store.query(
-      'SELECT device_id, metric, toUnixTimestamp64Milli(at) AS at_ms, value, quality '
-      + `FROM readings WHERE data_source = '${hub.name}' AND school_id = '${school}' `
-      + `AND at BETWEEN fromUnixTimestamp64Milli(${Math.trunc(from)}) `
-      + `AND fromUnixTimestamp64Milli(${Math.trunc(to)}) ORDER BY at LIMIT 20000`,
-    );
+    let rows;
+    try {
+      rows = await store.query(
+        'SELECT device_id, metric, toUnixTimestamp64Milli(at) AS at_ms, value, quality '
+        + `FROM readings WHERE data_source = '${hub.name}' AND school_id = '${school}' `
+        + `AND at BETWEEN fromUnixTimestamp64Milli(${Math.trunc(from)}) `
+        + `AND fromUnixTimestamp64Milli(${Math.trunc(to)}) ORDER BY at LIMIT 20000`,
+      );
+    } catch (err) {
+      // NOT AN EMPTY SERIES: an empty one would read as "nothing happened".
+      log('history: the store did not answer', err.message);
+      json(res, 503, { error: 'The store did not answer for this history. Nothing is shown in its place.' });
+      return;
+    }
     json(res, 200, { series: rows.map((r) => ({ ...r, at: Number(r.at_ms) })) });
     return;
   }
@@ -752,17 +799,21 @@ function log(what, detail) {
 
 /* ---------------------------------------------------------------------- start */
 
-// THE STORE FIRST, WITH A FEW TRIES, because on `docker compose up` ClickHouse may still be
-// starting — and the estate is read from it.
-if (store) {
-  for (let i = 0; i < 6 && !storeReachable; i += 1) {
-    storeReachable = await store.ping();
-    if (!storeReachable) await new Promise((r) => { setTimeout(r, 2000); });
+// THE STORE FIRST, OR NOTHING (store-required). A few tries, because on `docker compose up`
+// ClickHouse may still be starting; then the API stops, saying why, and serves nothing.
+if (!store) stop('no store is configured (SZS_CLICKHOUSE_URL is empty)');
+let started = { ok: false, reason: '' };
+let tries = 0;
+// Refused credentials stop it at once: waiting does not change a password.
+while (!started.ok && !started.refused && tries < STORE_START_TRIES) {
+  tries += 1;
+  started = await store.check();
+  if (!started.ok && !started.refused && tries < STORE_START_TRIES) {
+    await new Promise((r) => { setTimeout(r, STORE_START_WAIT_MS); });
   }
-  log(storeReachable ? `store reachable at ${store.describe()}` : 'store did not answer');
-} else {
-  log('no store configured; history is the window held in memory');
 }
+if (!started.ok) stop(`the store could not be used at ${store.describe()} (${tries} ${tries === 1 ? 'try' : 'tries'})`, started.reason);
+log(`store reachable at ${store.describe()}`);
 
 await bringUpEstate();
 
@@ -784,17 +835,14 @@ setInterval(() => {
   hubs.live.swept(hubs.live.platform.sweep(Date.now())).catch((err) => log('live: a window failed to close', err.message));
 }, INTERVAL_MS);
 
-if (store) {
-  setInterval(async () => {
-    const was = storeReachable;
-    storeReachable = await store.ping();
-    if (was !== storeReachable) {
-      log(storeReachable
-        ? `store came back at ${store.describe()}${estateStored ? '' : ' — restart the API to read the stored estate'}`
-        : 'store stopped answering; history is the window held in memory until it returns');
-    }
-  }, STORE_CHECK_MS);
-}
+// THE STORE WHILE RUNNING: a failed check counts like a failed write, and three in a row stop the
+// API (`storeResult`), so it never carries on showing an estate nothing is keeping.
+setInterval(async () => {
+  const checked = await store.check();
+  if (!checked.ok) log(`store: a check failed (${storeHealth.failures + 1} of ${STORE_FAILURES_TO_STOP})`, checked.reason);
+  else if (storeHealth.failures > 0) log('store: answering again');
+  storeResult(checked.ok, checked.reason);
+}, STORE_CHECK_MS);
 setInterval(() => { for (const h of Object.values(hubs)) h.heartbeat(); }, HEARTBEAT_MS);
 
 server.listen(PORT, HOST, () => {

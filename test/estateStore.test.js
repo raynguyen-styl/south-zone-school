@@ -13,7 +13,7 @@ import { createPlatform } from '../src/platform/platform.js';
 import { installedPlans, packageFor } from '../src/data/packages/index.js';
 import { CAMPUSES, campusForPlan } from '../src/data/roster.js';
 import {
-  deviceRecordsBySchool, deviceRow, planRow, rosterRows, roomRows,
+  createEstateStore, deviceRecordsBySchool, deviceRow, planRow, rosterRows, roomRows,
 } from '../api/estateStore.js';
 
 const START = Date.UTC(2026, 8, 22, 23, 0, 0);
@@ -60,4 +60,25 @@ test('the rows carry what the store and the agent need', () => {
   const removal = deviceRow(registry.devices[0], registry, 0, 6, true);
   assert.equal(removal.deleted, 1);
   assert.equal(deviceRecordsBySchool([]).size, 0);
+});
+
+test('a room is written in two inserts, with the rows one write per device would make', async () => {
+  const [planId] = installedPlans();
+  const campusId = campusForPlan(planId);
+  const registry = createPlatform(opts).install(campusId, packageFor(planId));
+  const roomId = registry.devices[0].roomId;
+  const inserts = [];
+  const estate = createEstateStore({ insert: async (table, rows) => { inserts.push({ table, rows }); } });
+
+  await estate.writeRoom(registry, roomId, 9);
+
+  // ONE ROUND TRIP PER TABLE (store-required): the change is applied only once these are written,
+  // so each insert is time the reader waits for the device to appear.
+  assert.deepEqual(inserts.map((i) => i.table), ['devices', 'rooms']);
+  const expected = registry.devices
+    .map((d, i) => [d, i])
+    .filter(([d]) => d.roomId === roomId)
+    .map(([d, i]) => deviceRow(d, registry, i, 9, false));
+  assert.deepEqual(inserts[0].rows, expected);
+  assert.deepEqual(inserts[1].rows, roomRows(registry, 9).filter((r) => r.room_id === roomId));
 });

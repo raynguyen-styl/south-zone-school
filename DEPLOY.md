@@ -339,15 +339,18 @@ What `/api/health` must say:
 
 | Field | Expect | If not |
 |---|---|---|
-| `store` | `reachable` | the API did not find `clickhouse`, or `szs_api` could not sign in |
-| `estate` | `stored` | the store was down at start: the build's schools are on screen and nothing is stored — restart the API once the store answers |
+| `store` | `reachable` | `failing (n of 3)`: the last check or write failed; at three in a row the API stops |
+| `estate` | `stored` | — a running API always read its estate from the store |
 | `brokers.mosquitto` | `true` | `common`'s Mosquitto is not up, or not on the platform network: Demo reports nothing |
 | `ingested.demo` | rising | the generator's readings are not coming back off Mosquitto |
 | `brokers.solace` | `true` once `SZS_SOLACE_*` is set | the event mesh refused the login or the VPN |
 | `refused.demo` / `refused.live` | `0` | frames off contract or naming no device; the count is what the API dropped |
-`"unreachable"` is the network or the password: `docker compose logs api` says which, and
-re-running `provision.sh clickhouse` fixes the second. `"none"` means `SZS_CLICKHOUSE_URL` is
-empty and the API is holding an in-memory window.
+**No answer at all from `/api/health` is the store** (`store-required`): with
+`SZS_CLICKHOUSE_URL` empty, `clickhouse` not on the platform network, or `szs_api`'s password
+refused, the API logs one line saying which and exits, and `restart: unless-stopped` keeps trying.
+`docker compose logs api` names the cause — *"ClickHouse refused user "szs_api" (authentication
+failed)"* or *"ClickHouse did not answer at clickhouse:8123"* — and re-running
+`provision.sh clickhouse` fixes a password that drifted. There is no in-memory fallback.
 
 **A 200 here means what it says, and that is deliberate.** `nginx.conf` has **no
 single-page fallback** — this application routes on query parameters and nothing reads
@@ -413,10 +416,10 @@ for a projector that is not ours.
    device: with `SZS_WRITE_TOKEN` empty the screen answers *"No write token is configured…"*
    and changes nothing.
 
-Reload before leaving it for somebody else. In Demo, onboarding, device changes and raised
-work orders are session state and go with the reload. In Live, an onboarding is logged in
-the store and survives `docker compose restart api`; device changes are the API's memory and
-do not. With no store configured, an onboarding lasts until the API restarts too.
+An onboarding and every device change are written to the store before they are applied, in both
+sources, and survive `docker compose restart api`; one the store refuses is not made, and the page
+says so. To stage the third school again, its rows have to be emptied from the store — there is no
+reset from the page yet.
 
 ---
 

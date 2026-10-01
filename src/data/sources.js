@@ -72,8 +72,11 @@ export const STREAM_STOPPED = 'The stream has stopped — no reading here is cur
 /** What a screen says while the first report is still on its way. */
 export const AWAITING_FIRST_REPORT = 'Waiting for the first report.';
 
-/** How the history depth is stated when the store holds only what the tab holds. */
-export const IN_MEMORY_HISTORY = 'History is the window held in the API’s memory — there is no store behind it.';
+/**
+ * How the history depth is stated before the API has given it. Never "no store": a running API
+ * always has one (`store-required`), and an API without one is not running at all.
+ */
+export const HISTORY_NOT_YET_STATED = 'The API has not yet said how much history its store holds.';
 
 /**
  * How the history depth is stated when a store is behind the API.

@@ -40,22 +40,20 @@ the same and only the environment file differs.
 
 The web service SHALL resolve its API upstream lazily at request time, SHALL depend on the
 API only as an optional started service rather than a healthy one, and SHALL continue
-serving the bundle and stating in words that the API is unreachable when the API is stopped
-or has never started.
+serving the bundle and stating in words that the API is unreachable when the API is stopped,
+has never started, or has exited because its store is missing.
 
-This is the highest-value operational property in the deployment. Demo mode needs no API at
-all, so an API failure that took the web container down with it would remove the entire
-demonstration for a fault in a service the demonstration does not use. A blank page is read
-as a broken product; a served page that names the fault is read as a system with a
-diagnosis.
+A blank page is read as a broken product; a served page that names the fault is read as a system
+with a diagnosis. Since `broker-fed-both-modes` both sources are served by the API, so with the API
+absent no reading is shown in either — and since `store-required` that includes an API that exited
+because its store did not answer.
 
 #### Scenario: A stopped API leaves the site up and the web container untouched
 
 - **WHEN** the API container is stopped while the stack is running
 - **THEN** the web container keeps serving the bundle, does not restart and does not enter
   a restart loop
-- **AND** the demonstration mode remains fully operable, including firing scenarios and
-  drilling to a device
+- **AND** the page states that its data source did not answer and shows no reading in either source
 
 #### Scenario: An unreachable API is stated in words
 
@@ -184,61 +182,6 @@ deployment, for a library whose job is wrapping an interface the API can call di
 - **THEN** the messaging client is never imported, and its absence does not prevent the API
   from starting or serving
 
-### Requirement: The stack runs no database of its own, and reaches the platform's on one network name
-
-The compose file SHALL NOT define a database service or a broker service. The API service SHALL
-join the external network `solace-pubsub-geo-filtering_backend` in addition to the project's own
-network, and SHALL reach its store at `http://clickhouse:8123` and the demonstration's broker at
-`mqtt://mosquitto:1883` on a laptop and on the shared host alike. The web service SHALL NOT join
-the platform network. The compose file MUST NOT create or remove that network.
-
-The store is `atlantic-super-admin`'s ClickHouse and the broker is `atlantic-platform/common`'s
-Mosquitto, on the development laptop and on the shared host both (Ray, 30 September 2026). One
-literal name reaches each in both places, so the addresses are identical in both environment
-files and the compose file needs no switch. Mosquitto accepts anonymous clients, so it is reached
-only on that network and never published beyond it. A stack that owned the shared network could
-take it down with its own `down`.
-
-#### Scenario: The compose file carries no database
-
-- **WHEN** the compose file's services are enumerated
-- **THEN** none of them is a database server or a broker
-- **AND** the platform network is declared external, under the name
-  `solace-pubsub-geo-filtering_backend`
-
-#### Scenario: The API reaches the store by the same name in either place
-
-- **WHEN** the stack is up on a machine where a ClickHouse named `clickhouse` is on the
-  platform network
-- **THEN** the API resolves `clickhouse` and its HTTP interface answers from inside the API
-  container
-- **AND** the environment template's store address is `http://clickhouse:8123`
-
-#### Scenario: The API reaches the demonstration's broker by name
-
-- **WHEN** the stack is up on a machine where a Mosquitto named `mosquitto` is on the platform
-  network
-- **THEN** the API's Demo broker session reports connected to `mqtt://mosquitto:1883`
-- **AND** no port of that broker is published by this compose file
-
-#### Scenario: Only the API is on the shared network
-
-- **WHEN** the running containers' networks are inspected
-- **THEN** the API container is on the project network and the platform network
-- **AND** the web container is on the project network only
-
-#### Scenario: No store address still starts
-
-- **WHEN** the stack is brought up with the store address empty
-- **THEN** the web service and the API service reach a running state and the API serves its
-  in-memory window, as *A store is optional* requires
-
-#### Scenario: Seeding is run by name
-
-- **WHEN** the stack is brought up with no argument
-- **THEN** no seeder container is scheduled
-- **AND** `docker compose run --rm seed` seeds whichever store the environment file names
-
 ### Requirement: This stack's store is one database and one user on an existing instance, provisioned once
 
 The repository SHALL carry one provisioning script that creates the `szs` database and its
@@ -277,25 +220,70 @@ borrows it.
 - **THEN** neither the admin's password nor the stack's appears in its output or as an
   argument of any process on the host
 
-### Requirement: A school onboarded during the demonstration survives a restart wherever a store is configured
+### Requirement: The stack runs no database or broker of its own, and reaches the platform's on one network name
 
-With a store configured, the API SHALL record each onboarding in the store and SHALL
-reinstall every recorded school when it starts. With no store configured, an onboarding
-SHALL last until the API restarts, and the runbook SHALL say so.
+The compose file SHALL NOT define a database service or a broker service. The API service SHALL
+join the external network `solace-pubsub-geo-filtering_backend` in addition to the project's own
+network, and SHALL reach its store at `http://clickhouse:8123` — the compose file's default — and
+the demonstration's broker at `mqtt://mosquitto:1883` on a laptop and on the shared host alike. The
+web service SHALL NOT join the platform network. The compose file MUST NOT create or remove that
+network.
 
-A school onboarded on stage is the demonstration of the zero-code onboarding claim, and it
-will be shown again in a later meeting. A package that vanished with a container restart
-would make the claim look like a trick, so wherever a store exists the onboarding outlives
-the container, and where none exists the runbook does not pretend otherwise.
+The store is `atlantic-super-admin`'s ClickHouse and the broker is `atlantic-platform/common`'s
+Mosquitto, on the development laptop and on the shared host both. One literal name reaches each in
+both places, so the addresses are identical in both environment files. Mosquitto accepts anonymous
+clients, so it is reached only on that network and never published beyond it.
+
+#### Scenario: The compose file carries no database
+
+- **WHEN** the compose file's services are enumerated
+- **THEN** none of them is a database server or a broker
+- **AND** the platform network is declared external, under the name
+  `solace-pubsub-geo-filtering_backend`
+
+#### Scenario: The API reaches the store by the same name in either place
+
+- **WHEN** the stack is up on a machine where a ClickHouse named `clickhouse` is on the
+  platform network
+- **THEN** the API resolves `clickhouse` and its HTTP interface answers from inside the API
+  container
+- **AND** the environment template's store address is `http://clickhouse:8123`
+
+#### Scenario: The API reaches the demonstration's broker by name
+
+- **WHEN** the stack is up on a machine where a Mosquitto named `mosquitto` is on the platform
+  network
+- **THEN** the API's Demo broker session reports connected to `mqtt://mosquitto:1883`
+- **AND** no port of that broker is published by this compose file
+
+#### Scenario: Only the API is on the shared network
+
+- **WHEN** the running containers' networks are inspected
+- **THEN** the API container is on the project network and the platform network
+- **AND** the web container is on the project network only
+
+#### Scenario: No store, no API
+
+- **WHEN** the stack is brought up with no ClickHouse answering at the store address
+- **THEN** the web service reaches a running state and says its data source did not answer, and
+  the API exits with the reason and is restarted until the store answers
+
+#### Scenario: Seeding is run by name
+
+- **WHEN** the stack is brought up with no argument
+- **THEN** no seeder container is scheduled
+- **AND** `docker compose run --rm seed` seeds whichever store the environment file names
+
+### Requirement: A school onboarded during the demonstration survives a restart
+
+The API SHALL record each onboarding in the store before the school is installed, and SHALL
+reinstall every recorded school when it starts.
+
+A school onboarded on stage is the demonstration of the zero-code onboarding claim, and it will be
+shown again in a later meeting. A package that vanished with a container restart would make the
+claim look like a trick.
 
 #### Scenario: An onboarded school outlives its container
 
-- **WHEN** a school is onboarded in Live with a store configured and the API container is
-  recreated
+- **WHEN** a school is onboarded in either source and the API container is recreated
 - **THEN** the school is still onboarded
-
-#### Scenario: Without a store the runbook states the limit
-
-- **WHEN** the deployment runbook's note on session state is read
-- **THEN** it states that with no store configured an onboarding lasts until the API
-  restarts
