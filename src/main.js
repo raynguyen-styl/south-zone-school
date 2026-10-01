@@ -24,17 +24,16 @@ import './styles/layout.css';
 import './styles/components.css';
 import './styles/assistant.css';
 
-import { API_BASE, readConfig } from './config/env.js';
+import { API_BASE, assistantSettings, readConfig } from './config/env.js';
 import { formatDemoClock, formatInterval } from './config/clock.js';
 import { campusById, campusExists } from './data/roster.js';
 import { SOURCE_CREDITS } from './data/sources.js';
 import { createBus } from './app/bus/bus.js';
 import { command } from './app/bus/envelope.js';
 import { createStore } from './app/store.js';
-import { sourceWord } from './app/source.js';
+import { sourceSentence, sourceWord } from './app/source.js';
 import { MODE, modeChoice } from './app/transport/modes.js';
-import { createDemoTransport } from './app/transport/demoTransport.js';
-import { createLiveTransport } from './app/transport/liveTransport.js';
+import { createApiTransport } from './app/transport/apiTransport.js';
 import * as router from './app/router.js';
 import { DEFAULT_TAB, tabById } from './ui/tabs.js';
 import { createShell } from './ui/shell.js';
@@ -50,8 +49,6 @@ import { createAssistantPanel } from './ui/assistant.js';
 import { startAuth } from './app/auth/auth.js';
 
 /** Where the demonstration morning starts, in local hours. The walk happens before school opens. */
-const DEMO_START_HOUR = 7;
-const DEMO_START_MINUTE = 0;
 
 /** The role every action in the demonstration is recorded against. A role, never a person. */
 const ACTOR = 'Duty Engineer';
@@ -193,15 +190,14 @@ function boot(auth) {
   const config = readConfig();
 
   // --- the one clock ---------------------------------------------------------
-  const bootRealMs = Date.now();
-  const start = new Date(bootRealMs);
-  start.setHours(DEMO_START_HOUR, DEMO_START_MINUTE, 0, 0);
-  const demoStartMs = start.getTime();
+  //
+  // **THE DEMONSTRATION'S CLOCK IS THE SERVER'S** (broker-fed-both-modes). The API runs the
+  // generator and states its instant and speed; the transport advances that from this module's
+  // clock between fetches. Live's clock is real time.
 
-  /** @returns {number} the current demonstration instant */
-  function demoNowMs() {
-    const elapsed = config.paused ? 0 : Date.now() - bootRealMs;
-    return demoStartMs + elapsed * config.speed;
+  /** @returns {number} the current instant of the source on screen */
+  function sourceNowMs() {
+    return transport?.clock ? transport.clock().nowMs : Date.now();
   }
 
   // --- the pieces ------------------------------------------------------------
@@ -231,7 +227,6 @@ function boot(auth) {
    * survive here until another source is chosen.
    */
   let sourceFailure = null;
-  let ticker = null;
   let paintPending = false;
 
   const shell = createShell(root, {
@@ -253,11 +248,21 @@ function boot(auth) {
 
   // --- the assistant -------------------------------------------------------------
   //
-  // **ASKED THROUGH OUR OWN API, NEVER DIRECTLY.** The client knows only the API base; the agent
-  // platform's address and key will live in the API's environment.
+  // **ASKED OVER THE EVENT MESH, FROM THE PAGE**, as `changi-terminal-demo` asks it
+  // (`assistant-direct-to-mesh`). The broker session opens the first time the panel checks, so a
+  // reader who never opens the panel never loads the broker client.
   const assistant = createAssistantPanel({
     doc: document,
-    client: createAssistantClient({ base: API_BASE }),
+    client: createAssistantClient({
+      settings: assistantSettings(),
+      nowMs: () => Date.now(),
+      schedule: (fn, ms) => window.setTimeout(fn, ms),
+      cancel: (handle) => window.clearTimeout(handle),
+      // A fresh id per question; the response topic is shared, so it is what keeps one reader's
+      // answer off another's screen. `randomUUID` needs a secure context, which a served page is.
+      newId: () => `szs-${globalThis.crypto?.randomUUID?.()
+        ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`}`,
+    }),
     onClose: () => {
       shell.navbar.setAssistantOpen(false);
       shell.navbar.askControl.focus();
@@ -293,21 +298,16 @@ function boot(auth) {
    * @returns {object} the transport
    */
   function transportFor(mode) {
-    if (mode === MODE.LIVE) {
-      return createLiveTransport({
-        bus,
-        base: API_BASE,
-        schedule: (fn, ms) => window.setTimeout(fn, ms),
-        cancel: (handle) => window.clearTimeout(handle),
-        nowMs: () => Date.now(),
-      });
-    }
-    return createDemoTransport({
+    // ONE TRANSPORT FOR BOTH SOURCES: the API judges both, and this names which to read.
+    return createApiTransport({
       bus,
-      seed: config.seed,
-      intervalMs: config.intervalMs,
-      startMs: demoStartMs,
-      emittedAt: () => Date.now(),
+      base: API_BASE,
+      source: mode,
+      schedule: (fn, ms) => window.setTimeout(fn, ms),
+      cancel: (handle) => window.clearTimeout(handle),
+      nowMs: () => Date.now(),
+      // A WRITE CARRIES THE READER'S TOKEN when there is a sign-in; the API verifies it.
+      bearer: auth ? () => auth.bearer() : undefined,
     });
   }
 
@@ -322,10 +322,6 @@ function boot(auth) {
    * @returns {Promise<void>} once the new source is delivering
    */
   async function useMode(mode) {
-    if (ticker !== null) {
-      window.clearInterval(ticker);
-      ticker = null;
-    }
     if (transport) await transport.stop();
     store.clear();
     sourceFailure = null;
@@ -356,24 +352,15 @@ function boot(auth) {
         onStatus: (description) => {
           source = description;
           shell.navbar.setMode(description.mode);
-          shell.setSource(description.sourceLine);
+          shell.setSource(framedSentence(description));
           schedulePaint();
         },
         onDescribe: (registry) => store.describe(registry),
       });
     }
 
-    // ONLY THE DEMONSTRATION HAS A TIMER. In live, reports arrive because a sensor
-    // reported; nothing in the browser decides when. `qa/no-wall-clock.mjs` keeps every
-    // other module out of this business.
-    if (typeof transport.step === 'function') {
-      transport.step(demoNowMs());
-      const realInterval = Math.max(250, config.intervalMs / config.speed);
-      ticker = window.setInterval(() => {
-        if (config.paused) return;
-        transport.step(demoNowMs());
-      }, realInterval);
-    }
+    // NO TIMER IN EITHER MODE. Reports arrive because the API's generator or a device
+    // published one; nothing in the browser decides when.
     store.flush();
   }
 
@@ -427,7 +414,7 @@ function boot(auth) {
         doc: document,
         store,
         theme,
-        nowMs: () => demoNowMs(),
+        nowMs: () => sourceNowMs(),
         selection: () => selection,
         select: (patch) => go(patch),
         onOnboard: (campusId) => openOnboarding(campusId),
@@ -480,11 +467,27 @@ function boot(auth) {
       });
   }
 
+  /**
+   * The session menu's sentence: the API's own account, with the stream's state in front.
+   * @param {object} description the transport's description
+   * @returns {string} the sentence
+   */
+  function framedSentence(description) {
+    return sourceSentence({
+      mode: description.mode,
+      connected: description.connected,
+      reported: store.stream().reported,
+      host: description.host ?? null,
+      depth: null,
+      served: description.sourceLine,
+    });
+  }
+
   /** Repaints whatever is mounted, plus the frame. */
   function repaint() {
     // Asked for, not remembered — see the note where the source line is set below.
     source = transport ? transport.describe() : source;
-    const now = demoNowMs();
+    const now = sourceNowMs();
     const counts = store.counts(now);
     // EACH FIGURE AND WHAT IT IS MADE OF, from the same partition, so the list a presenter
     // opens under a figure always holds exactly that many items.
@@ -502,10 +505,10 @@ function boot(auth) {
     // **AND IT LEADS WITH THE DATA SOURCE.** The word — Demo, or Live and its host — is the
     // part of rule 1 that is on screen without interaction and in every screenshot, now that
     // the chip has gone. The full sentence is under the control in the session menu.
-    const multiplied = source?.canSetSpeed !== false;
+    const speed = source?.canSetSpeed === false ? 1 : (transport?.clock ? transport.clock().speed : 1);
     const word = currentSourceWord();
     shell.setStamp(
-      `${word} · ${formatDemoClock(new Date(now), multiplied ? config.speed : 1, config.paused)}`
+      `${word} · ${formatDemoClock(new Date(now), speed, false)}`
       + ` · ${formatInterval(config.intervalMs)}`,
     );
     // **THE SOURCE LINE IS ASKED FOR, NOT REMEMBERED.** An earlier draft cached whatever
@@ -514,7 +517,7 @@ function boot(auth) {
     // application had left. A sentence that has quietly become false is worse than no
     // sentence, so it is recomposed on every repaint from the transport's own account.
     shell.setFailure(sourceFailure);
-    if (!sourceFailure && source) shell.setSource(source.sourceLine);
+    if (!sourceFailure && source) shell.setSource(framedSentence(source));
     if (assistant.isOpen()) assistant.setContext(assistantContextOf(selection, store, word));
     if (mounted?.render && mountedTab === selection.tab) {
       try {
@@ -535,7 +538,7 @@ function boot(auth) {
    */
   async function send(name, args) {
     const verdict = await transport.command(
-      command({ name, args, actor: ACTOR, at: demoNowMs() }),
+      command({ name, args, actor: ACTOR, at: sourceNowMs() }),
     );
     // **A SCHOOL ONBOARDED ON STAGE IS DESCRIBED THE MOMENT IT EXISTS.** The transport hands
     // the new registry back on the verdict; the store learns of it here, through the same
@@ -581,7 +584,6 @@ function boot(auth) {
   useMode(selection.mode);
 
   window.addEventListener('beforeunload', () => {
-    if (ticker !== null) window.clearInterval(ticker);
     if (mounted?.destroy) mounted.destroy();
   });
 }

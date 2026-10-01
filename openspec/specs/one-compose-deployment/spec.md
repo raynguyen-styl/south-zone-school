@@ -36,40 +36,6 @@ the same and only the environment file differs.
 - **THEN** a single request to the API health endpoint on that port answers, with no
   further setup step
 
-### Requirement: Compose profiles decide which services run, and production runs the web and the API alone
-
-The compose file SHALL place the history database, its seeder, the local broker and the
-local publisher behind named profiles, SHALL declare every profiled dependency as an
-optional dependency, and SHALL bring up the web service and the API service alone when no
-profile is selected.
-
-Without optional dependencies a production start waits forever for a container that was
-never scheduled, and the failure looks like a broken product rather than a configuration
-choice. Profiles are also what keeps the demonstration's local convenience out of a shared
-host that does not have the memory for it.
-
-#### Scenario: No profile brings up the web and the API only
-
-- **WHEN** the stack is brought up with no profile selected
-- **THEN** the web service and the API service reach a running state
-- **AND** no database, broker, seeder or publisher container is scheduled, and neither
-  running service waits on one
-
-#### Scenario: The local profile adds history and seeds it once
-
-- **WHEN** the stack is brought up with the local profile selected
-- **THEN** the history database and a one-shot seeder are scheduled alongside the web
-  service and the API service
-- **AND** the seeder runs to completion and does not restart
-
-#### Scenario: The broker profile is additional and never implied
-
-- **WHEN** the stack is brought up with the local broker profile selected in addition to
-  the local profile
-- **THEN** a broker and a local publisher are scheduled
-- **AND** with that profile unselected neither is scheduled, whatever the other profiles
-  are
-
 ### Requirement: The site keeps serving when the API is absent
 
 The web service SHALL resolve its API upstream lazily at request time, SHALL depend on the
@@ -106,54 +72,64 @@ diagnosis.
 
 ### Requirement: No image takes a build argument, and configuration arrives at runtime
 
-The build SHALL NOT accept a build argument in any container image definition or in the
-compose file, and every value that differs between environments SHALL reach the running
-containers as runtime environment rather than being compiled into an image.
+The build SHALL NOT accept a build argument in any container image definition or in the compose
+file other than the page's assistant settings — `VITE_SOLACE_URL`, `VITE_SOLACE_VPN`,
+`VITE_SOLACE_USER`, `VITE_SOLACE_PASSWORD`, `VITE_SAM_MODE` and `VITE_SAM_TIMEOUT_MS` — and every
+other value that differs between environments SHALL reach the running containers as runtime
+environment rather than being compiled into an image.
 
-An image built with configuration inside it is an image that must be rebuilt to be
-reconfigured, which means the artefact rehearsed is not the artefact deployed. Closing the
-list of build arguments at zero is what makes the claim that one image serves both
-environments checkable rather than stated.
+An image built with configuration inside it is an image that must be rebuilt to be reconfigured,
+which means the artefact rehearsed is not the artefact deployed. The assistant's settings are the
+one exception, by Ray's direction of 30 September 2026, because the page holds its own session
+with the agent's broker as `changi-terminal-demo` does; the list is closed at those six names.
 
 #### Scenario: A build argument in an image definition fails the build
 
-- **WHEN** a build argument declaration is introduced into any container image definition
+- **WHEN** a build argument declaration other than the six assistant settings is introduced into
+  any container image definition
 - **THEN** the build-argument gate fails and the build does not pass
 
 #### Scenario: A build argument in the compose file fails the build
 
-- **WHEN** a build arguments key is introduced into any service in the compose file
+- **WHEN** a build argument other than the six assistant settings is introduced under any service
+  in the compose file
 - **THEN** the build-argument gate fails and the build does not pass
 
 #### Scenario: Changing a value needs no rebuild
 
-- **WHEN** a value in the environment file is changed and the containers are recreated from
-  the existing images
+- **WHEN** a value in the environment file other than the six assistant settings is changed and
+  the containers are recreated from the existing images
 - **THEN** the change takes effect in what the API serves and in what the browser reads at
   runtime, with no image rebuilt
 
 ### Requirement: No credential reaches the browser bundle
 
-Credentials SHALL exist only in the API container's environment, and the built browser
-bundle SHALL contain no environment key name, no broker or database host, user or password,
-and no value shaped like a secret, asserted by a gate that fails the build.
+Credentials SHALL exist only in the API container's environment, with one stated exception: the
+Solace login the page's assistant uses, which is compiled into the bundle by Ray's direction of
+30 September 2026. The store's credentials, the write token and the sign-in client secret SHALL
+never reach the bundle.
 
-Anything in the bundle is public, because the bundle is served to every viewer. A
-demonstration that ships a broker password to the browser has created a real exposure out
-of a screen nobody was looking at, and this deployment is intended to be reachable from a
-shared host.
+Anything in the bundle is public, because the bundle is served to every viewer. The broker login
+is therefore readable by anyone who opens the page; that exposure was named and accepted, and a
+chat-only broker user whose access is limited to the assistant's three topics is what reduces it.
 
 #### Scenario: A credential in the environment does not reach the built output
 
-- **WHEN** a credential value is set in the environment file and the images are built
+- **WHEN** the store password, the write token or the sign-in client secret is set in the
+  environment file and the images are built
 - **THEN** it is present in the API container's environment
 - **AND** it appears in no file of the built browser output
 
 #### Scenario: A leaked key name fails the build
 
-- **WHEN** an environment key name or a value shaped like a password is introduced into the
-  built browser output
+- **WHEN** an environment key name other than the six assistant settings, or a value shaped like
+  a password other than `VITE_SOLACE_PASSWORD`'s, is introduced into the built browser output
 - **THEN** the bundle-leak gate fails and the build does not pass
+
+#### Scenario: The broker login reaches the bundle only through its named build arguments
+
+- **WHEN** the web image is built
+- **THEN** the only credential it can contain is the value passed as `VITE_SOLACE_PASSWORD`
 
 ### Requirement: The environment template carries placeholders and names what has not been measured
 
@@ -186,62 +162,6 @@ and the same habit is what keeps a credential out of the repository.
 - **THEN** it names Build Brief §5 as the source of the figure, states that it has not been
   measured on the host, and names the check to run before the first deployment
 
-### Requirement: The runbook names the profile that must never run on the shared host, and the deployment is guarded against it
-
-The deployment runbook SHALL state prominently that the local profile must never be
-selected in the shared host's environment file, with the reason, and the history database
-SHALL carry a server memory ratio cap of half of host memory so that the mistake degrades
-rather than destabilises the host.
-
-The shared host runs on the order of fifty containers on fifteen gigabytes and the history
-database will take a gigabyte of them. A warning alone is a warning somebody will act
-against at speed under pressure, so the deployment carries both the sentence and the cap. A
-demonstration platform that takes a shared host down has cost more credibility than it can
-win back in the room.
-
-#### Scenario: The runbook states the prohibition with its reason
-
-- **WHEN** the deployment runbook is read
-- **THEN** it states prominently that the local profile must not be selected on the shared
-  host, and gives the memory reason for it
-
-#### Scenario: The database caps its own memory against the mistake
-
-- **WHEN** the history database service starts
-- **THEN** it reads a configuration setting its server memory usage to at most half of host
-  memory
-
-#### Scenario: The production footprint is two containers with declared limits
-
-- **WHEN** the stack is running with no profile selected
-- **THEN** the web service and the API service each declare a memory limit of 256m, for a
-  declared footprint of 512m
-- **AND** no database, broker or publisher container is present
-
-### Requirement: A school onboarded during the demonstration survives a restart
-
-The deployment SHALL hold onboarded school packages on a named persistent volume, and a
-school onboarded while the stack is running SHALL still be onboarded after the API
-container is recreated.
-
-A school onboarded on stage is the demonstration of the zero-code onboarding claim, and it
-will be onboarded again in a later rehearsal or a later meeting. A package that vanished
-with a container restart would make the claim look like a trick, and a package on disk is
-inspectable and diffable in a way a database row is not.
-
-#### Scenario: An onboarded school outlives its container
-
-- **WHEN** a school is onboarded while the stack is running and the API container is
-  recreated
-- **THEN** the school is still onboarded and its package is still present
-
-#### Scenario: Losing history does not lose a school
-
-- **WHEN** the history store's volume is removed between rehearsals and the stack is brought
-  up again
-- **THEN** every previously onboarded school is still onboarded
-- **AND** only history is missing, which the screen states as its depth
-
 ### Requirement: Every image runs on the shared host's architecture with no native build step
 
 Every image in the compose file SHALL be available for the shared host's architecture, and
@@ -263,3 +183,119 @@ deployment, for a library whose job is wrapping an interface the API can call di
 - **WHEN** the API runs with a source other than the messaging source
 - **THEN** the messaging client is never imported, and its absence does not prevent the API
   from starting or serving
+
+### Requirement: The stack runs no database of its own, and reaches the platform's on one network name
+
+The compose file SHALL NOT define a database service or a broker service. The API service SHALL
+join the external network `solace-pubsub-geo-filtering_backend` in addition to the project's own
+network, and SHALL reach its store at `http://clickhouse:8123` and the demonstration's broker at
+`mqtt://mosquitto:1883` on a laptop and on the shared host alike. The web service SHALL NOT join
+the platform network. The compose file MUST NOT create or remove that network.
+
+The store is `atlantic-super-admin`'s ClickHouse and the broker is `atlantic-platform/common`'s
+Mosquitto, on the development laptop and on the shared host both (Ray, 30 September 2026). One
+literal name reaches each in both places, so the addresses are identical in both environment
+files and the compose file needs no switch. Mosquitto accepts anonymous clients, so it is reached
+only on that network and never published beyond it. A stack that owned the shared network could
+take it down with its own `down`.
+
+#### Scenario: The compose file carries no database
+
+- **WHEN** the compose file's services are enumerated
+- **THEN** none of them is a database server or a broker
+- **AND** the platform network is declared external, under the name
+  `solace-pubsub-geo-filtering_backend`
+
+#### Scenario: The API reaches the store by the same name in either place
+
+- **WHEN** the stack is up on a machine where a ClickHouse named `clickhouse` is on the
+  platform network
+- **THEN** the API resolves `clickhouse` and its HTTP interface answers from inside the API
+  container
+- **AND** the environment template's store address is `http://clickhouse:8123`
+
+#### Scenario: The API reaches the demonstration's broker by name
+
+- **WHEN** the stack is up on a machine where a Mosquitto named `mosquitto` is on the platform
+  network
+- **THEN** the API's Demo broker session reports connected to `mqtt://mosquitto:1883`
+- **AND** no port of that broker is published by this compose file
+
+#### Scenario: Only the API is on the shared network
+
+- **WHEN** the running containers' networks are inspected
+- **THEN** the API container is on the project network and the platform network
+- **AND** the web container is on the project network only
+
+#### Scenario: No store address still starts
+
+- **WHEN** the stack is brought up with the store address empty
+- **THEN** the web service and the API service reach a running state and the API serves its
+  in-memory window, as *A store is optional* requires
+
+#### Scenario: Seeding is run by name
+
+- **WHEN** the stack is brought up with no argument
+- **THEN** no seeder container is scheduled
+- **AND** `docker compose run --rm seed` seeds whichever store the environment file names
+
+### Requirement: This stack's store is one database and one user on an existing instance, provisioned once
+
+The repository SHALL carry one provisioning script that creates the `szs` database and its
+tables on an existing ClickHouse, and a user allowed only SELECT and INSERT on `szs.*`
+with a per-query memory ceiling. The script SHALL act as the admin that ClickHouse
+container was started with, from inside that container, and MUST NOT require the admin's
+password to be typed or stored in this repository's environment file. It SHALL generate this
+stack's password into the environment file when none is set, SHALL print no password, and
+SHALL be safe to run again.
+
+A shared instance holds other demos' data. This stack's claim on it is one database, and a
+credential that can do nothing but read and append there is the smallest claim that works.
+The instance's superuser belongs to the stack that owns the instance, not to every demo that
+borrows it.
+
+#### Scenario: Provisioning creates exactly what the stack uses
+
+- **WHEN** the script is run against a ClickHouse with no `szs` database
+- **THEN** the `szs` database holds the tables and the view `init.sql` declares
+- **AND** the stack's user holds SELECT and INSERT on `szs.*` and no other grant
+
+#### Scenario: The script ends by proving the credential
+
+- **WHEN** the script completes
+- **THEN** it has connected as the stack's user with the password in the environment file
+  and read from `szs`
+
+#### Scenario: A second run changes nothing
+
+- **WHEN** the script is run again against the same instance with the same environment file
+- **THEN** it succeeds, no table is recreated or emptied, and the password is unchanged
+
+#### Scenario: No password is printed
+
+- **WHEN** the script runs, whether it generates a password or reuses one
+- **THEN** neither the admin's password nor the stack's appears in its output or as an
+  argument of any process on the host
+
+### Requirement: A school onboarded during the demonstration survives a restart wherever a store is configured
+
+With a store configured, the API SHALL record each onboarding in the store and SHALL
+reinstall every recorded school when it starts. With no store configured, an onboarding
+SHALL last until the API restarts, and the runbook SHALL say so.
+
+A school onboarded on stage is the demonstration of the zero-code onboarding claim, and it
+will be shown again in a later meeting. A package that vanished with a container restart
+would make the claim look like a trick, so wherever a store exists the onboarding outlives
+the container, and where none exists the runbook does not pretend otherwise.
+
+#### Scenario: An onboarded school outlives its container
+
+- **WHEN** a school is onboarded in Live with a store configured and the API container is
+  recreated
+- **THEN** the school is still onboarded
+
+#### Scenario: Without a store the runbook states the limit
+
+- **WHEN** the deployment runbook's note on session state is read
+- **THEN** it states that with no store configured an onboarding lasts until the API
+  restarts

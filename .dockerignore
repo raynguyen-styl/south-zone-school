@@ -11,6 +11,15 @@ test
 *.log
 .DS_Store
 
+# THE ENVIRONMENT FILE NEVER ENTERS A BUILD. The web image's `COPY . .` would otherwise hand it
+# to Vite, which loads `.env` on its own and compiles any `VITE_*` line a module reads into the
+# bundle — past the six build arguments `qa/no-build-args.mjs` allows, and into the build cache
+# on the host. Both images get their configuration another way: the web as those six build
+# arguments, the api as runtime environment through `env_file`.
+.env
+.env.*
+!env.example
+
 # THE QA DIRECTORY IS EXCLUDED EXCEPT FOR ONE FILE, and the exception is load-bearing.
 #
 # `qa/disclosure.mjs` runs INSIDE the image build: it greps the built bundle for the

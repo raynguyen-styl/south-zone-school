@@ -32,17 +32,23 @@ import {
 /**
  * The sentence every surface prints.
  *
- * Composed from the mode's own copy plus whatever the server said about itself, in that
- * order, so a reader gets the most important fact — who made this number — first.
+ * **BOTH SOURCES ARE THE API'S NOW** (broker-fed-both-modes), so when the API has said what it is
+ * serving (`state.served`), that sentence is the body, verbatim. Before it has, the mode's own
+ * copy stands in. Either way the stream's state goes in front — the one fact that changes the
+ * reading of everything after it.
  *
- * @param {SourceState} state what the application currently knows
+ * @param {SourceState & {served?: string}} state what the application currently knows
  * @returns {string} the sentence
  */
 export function sourceSentence(state) {
-  const parts = [PRODUCER_SENTENCE[state.mode], ENGINE_SENTENCE[state.mode]];
+  const parts = state.served
+    ? [state.served]
+    : [PRODUCER_SENTENCE[state.mode], ENGINE_SENTENCE[state.mode]];
 
-  if (state.host) parts.push(hostSentence(state.host));
-  parts.push(state.depth ? storedHistorySentence(state.depth) : IN_MEMORY_HISTORY);
+  if (!state.served) {
+    if (state.host) parts.push(hostSentence(state.host));
+    parts.push(state.depth ? storedHistorySentence(state.depth) : IN_MEMORY_HISTORY);
+  }
 
   // THE STREAM'S STATE GOES LAST AND IS THE ONE THING THAT CHANGES THE READING OF
   // EVERYTHING BEFORE IT. A screen whose feed has stopped is still showing numbers, and

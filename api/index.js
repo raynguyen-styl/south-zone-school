@@ -1,99 +1,105 @@
 /**
- * index.js — the API, hosting the same platform module the browser hosts.
+ * index.js — the API: both data sources, the store, the stream and the door.
  *
- * **IT IS THE SAME FILE.** `src/platform/platform.js` is imported here and imported by the
- * browser's transport, and `qa/platform-purity.mjs` fails the build if that module ever
- * reaches for a DOM, a clock or the network. So the rule engine, the thresholds, the
- * staleness sweeper, both ledgers, the assignment rules and the roll-up are not
- * reimplemented on this side — they are not on this side at all. What is here is a clock, a
- * store, a stream and a door.
+ * **BOTH MODES ARE SERVED HERE, BY THE SAME MODULE** (broker-fed-both-modes, Ray, 30 September
+ * 2026). The only difference between Demo and Live is where the events come from:
  *
- * **NO FRAMEWORK.** Six routes, an event stream and a JSON body parser. Express would be a
- * dependency, a version to track and a middleware surface to audit, in exchange for about
- * forty lines.
+ *     Demo:  generator (here) ─MQTT─► mosquitto ─MQTT─► ingest ─► platform[demo] ─┐
+ *     Live:  devices ─► Solace ────────────────────────► ingest ─► platform[live] ─┤
+ *                                           ClickHouse szs.*, every row data_source ◄┘
+ *                                    /api/*?source=demo|live ─SSE─► the page's toggle
  *
- * **THE WRITE ROUTES FAIL CLOSED AND SAY WHAT THEY ARE.** An origin allow-list and a shared
- * token, both from the runtime environment, plus a kill switch. That is an envelope, not
- * authentication, and the runbook says so in those words: it keeps a passer-by from firing
- * a scenario at a demonstration, and it is not a security control anybody should rely on.
+ * `src/platform/platform.js` is imported once per source; `qa/platform-purity.mjs` keeps it free
+ * of a DOM, a clock and the network. The rule engine, thresholds, staleness, both ledgers, the
+ * assignment rules and the roll-up are not reimplemented here — they are not here at all.
  *
- * **IT COMPOSES ITS OWN SOURCE SENTENCE AND THE BROWSER PRINTS IT VERBATIM.** A client that
- * assembled that sentence from its own assumptions would keep claiming a store after the
- * store had gone away, which is precisely the case the sentence exists for.
+ * **THE ESTATE IS IN THE STORE.** Schools, plans, rooms and devices are read from ClickHouse at
+ * start and written by onboarding and every device change (`api/estateStore.js`), so what a
+ * presenter onboards or fits survives a reload and a restart. With the store down the API installs
+ * the build's own packages, says so, and stores nothing until restarted against a store.
+ *
+ * **EVERY WRITE IS AUTHORISED.** With the CIAM login on, the reader's token is verified against
+ * the realm (`api/verifyToken.js`); with it off, the write token — or `SZS_OPEN_WRITES=1` on a
+ * laptop, stated at start.
+ *
+ * **NO FRAMEWORK.** A dozen routes, two event streams and a JSON body parser.
  *
  * @module api/index
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import process from 'node:process';
 
-import {
-  alarmTopicFor, SYSTEM_SCHOOL_ID, systemTopicFor, workOrderTopicFor,
-} from '../src/data/taxonomy.js';
 import { createPlatform } from '../src/platform/platform.js';
 import {
-  installedPlans, installPlan, isAuthored, isInstalled, packageFor,
+  installedPlans, installPlan, isInstalled, packageFor,
 } from '../src/data/packages/index.js';
-import { campusById, campusForPlan } from '../src/data/roster.js';
+import { CAMPUSES, campusById, campusForPlan } from '../src/data/roster.js';
 import { roomKind } from '../src/data/registry.js';
 import { siteProblems } from '../src/platform/plan/site.js';
 import { refusalSentence } from '../src/platform/package/schema.js';
 import { checkFloorPlan, FLOOR_PLAN_MAX_BYTES } from '../src/platform/package/floorPlan.js';
-import { ENGINE_SENTENCE, hostSentence, storedHistorySentence } from '../src/data/sources.js';
-import { ASSISTANT_LIMITS } from '../src/data/assistant.js';
+import {
+  ENGINE_SENTENCE, hostSentence, PRODUCER_SENTENCE, storedHistorySentence,
+} from '../src/data/sources.js';
 import { createClickHouse } from './clickhouse.js';
-import { createSamRelay } from './sam.js';
-import { assistantSettings } from './samConfig.js';
+import { createEstateStore, roomRows } from './estateStore.js';
+import { readingFromFrame, TICK_TOPIC, tickMarkerAt } from './ingest.js';
+import { meshSettings } from './meshConfig.js';
+import { createMqttBroker } from './mqtt.js';
 import { createSolaceTransport } from './solace.js';
+import { createSourceHub } from './sourceHub.js';
 import {
   authSettings, createTokenProxy, publicAuthSettings, TOKEN_BODY_LIMIT, TOKEN_PATH,
 } from './auth.js';
+import { createTokenVerifier } from './verifyToken.js';
 
 const env = process.env;
 const PORT = Number(env.SZS_API_PORT ?? 8401);
 const HOST = env.SZS_API_BIND ?? '0.0.0.0';
 
 /**
- * How often the API produces a report, in milliseconds.
+ * The reporting interval, in milliseconds.
  *
- * **LIVE RUNS AT ONE TIMES REAL TIME AND OFFERS NO MULTIPLIER.** The demonstration clock is
- * a presentation device and it is honest because the screen states it; a live feed running
- * at sixty times real time would be a false statement about the delivered system. So this
- * is the reporting interval itself, and there is no way to ask for it faster.
+ * **LIVE RUNS AT ONE TIMES REAL TIME.** Live closes a reporting window every interval of real
+ * time; Demo closes one every interval of DEMONSTRATION time, which the screen states.
  */
 const INTERVAL_MS = Number(env.SZS_INTERVAL_MS ?? 600_000);
 
-/** How often the stream heartbeats, so a client can tell a quiet estate from a dead feed. */
+/** How often each stream heartbeats, so a client can tell a quiet estate from a dead feed. */
 const HEARTBEAT_MS = 5_000;
 
-/**
- * How often the store is re-checked.
- *
- * **A STORE THAT COMES BACK HAS TO BE NOTICED.** The first version pinged once at boot and
- * never again, so on `docker compose up` — where the API is ready before ClickHouse has
- * finished starting — the API decided there was no store and went on saying so for the rest
- * of its life, with a healthy database sitting beside it on the same network. It is the same
- * defect from the other direction when a store restarts under a running API.
- *
- * The check is cheap (`SELECT 1`) and the interval is short enough that a developer waiting
- * for `up` to settle does not have to restart anything.
- */
+/** How often the store is re-checked. A store that comes back has to be noticed. */
 const STORE_CHECK_MS = 15_000;
 
-/** How many events the stream remembers, for a client that reconnects with a Last-Event-ID. */
-const RING = 512;
+/** The run seed. Fixed, so a rehearsal reproduces exactly. */
+const SEED = Number(env.SZS_SEED ?? 7);
 
 /**
- * Which producer is feeding the platform.
- *
- * `generator` is the platform's own model, running on this server. `mqtt` would be a broker
- * subscription and is a documented stub: the seam is named, the adapter is not written, and
- * the source sentence says which is running rather than letting a reader assume.
+ * The demonstration clock: it starts at `SZS_DEMO_START` (hh:mm, Singapore time, today) and runs
+ * at `SZS_DEMO_SPEED` times real time. Shared by every viewer, because the demonstration is now
+ * the server's, not a tab's.
  */
-const PRODUCER = env.SZS_PRODUCER ?? 'generator';
+const DEMO_SPEED = Math.max(1, Math.min(600, Number(env.SZS_DEMO_SPEED) || 60));
+const BOOT_MS = Date.now();
+const DEMO_START_MS = (() => {
+  const [h, m] = String(env.SZS_DEMO_START || '07:00').split(':').map(Number);
+  const SGT = 8 * 3_600_000;
+  const dayStart = Math.floor((BOOT_MS + SGT) / 86_400_000) * 86_400_000 - SGT;
+  return dayStart + ((Number.isFinite(h) ? h : 7) * 60 + (Number.isFinite(m) ? m : 0)) * 60_000;
+})();
+/** @returns {number} the demonstration's now */
+const demoNow = () => DEMO_START_MS + (Date.now() - BOOT_MS) * DEMO_SPEED;
 
-/** The token a write must present. Absent means writes are refused entirely. */
+/** The local broker the demonstration's events travel through. Empty: Demo has no broker. */
+const MQTT_URL = (env.SZS_MQTT_URL ?? '').trim();
+
+/** The token a machine caller may write with. */
 const WRITE_TOKEN = env.SZS_WRITE_TOKEN ?? '';
+
+/** Writes open to the page with the login off — a laptop only, stated at start. */
+const OPEN_WRITES = env.SZS_OPEN_WRITES === '1';
 
 /** Origins allowed to write. Empty means same-origin only. */
 const ALLOWED_ORIGINS = (env.SZS_ALLOWED_ORIGINS ?? '')
@@ -105,412 +111,432 @@ const WRITES_DISABLED = env.SZS_DISABLE_WRITES === '1';
 /** What this host calls itself on screen. Never a credential, never an internal address. */
 const PUBLIC_NAME = env.SZS_PUBLIC_NAME ?? `localhost:${PORT}`;
 
-/**
- * The login: CIAM's `demo` realm by default, off unless `SZS_AUTH_ENABLED` says otherwise. The
- * secret stays in this object and in the token proxy; `publicAuthSettings` is what leaves.
- */
+/** How this process names itself to the brokers, and marks the demonstration's frames as its own. */
+const INSTANCE = `szs-api-${PUBLIC_NAME}-${process.pid}`.replace(/[^A-Za-z0-9._-]/g, '-');
+
+/** The login, and the verifier every write passes through when it is on. */
 const AUTH = authSettings(env);
 const tokenProxy = createTokenProxy(AUTH);
+const verifier = AUTH.enabled ? createTokenVerifier(AUTH) : null;
 
 /**
- * The assistant: a SAM agent reached over the event mesh, as `iot-platform` reaches it — a
- * request topic, a response topic and an error topic, matched by correlation id.
- *
- * **THE BROKER LOGIN IS THE API'S, NOT THE PAGE'S.** `iot-platform` compiles it into its bundle;
- * here it is runtime environment, read under either repository's names (`api/samConfig.js`), and
- * the browser asks `/api/assistant/*`. Unset, the assistant is not connected and the panel says so.
+ * The Solace session's settings. It carries Live's readings; the SAM agent's questions go from the
+ * page over its own session since `assistant-direct-to-mesh`.
  */
-const { settings: ASSISTANT, off: ASSISTANT_UNCONFIGURED } = assistantSettings(env);
+const { settings: MESH, off: SOLACE_OFF } = meshSettings(env);
 
-/** A question and its context are a few kilobytes; a body larger than this is not a question. */
-const ASSISTANT_BODY_LIMIT = 64 * 1024;
-
-/**
- * A question from a request body, held to the panel's own limits, or a thrown sentence.
- *
- * **ONLY WHAT THE PANEL SENDS IS FORWARDED.** The context is the reader's selection as the panel
- * composed it; the history is role and text, trimmed to the turns the panel keeps. Nothing else
- * in the body reaches the agent.
- *
- * @param {unknown} body the parsed body
- * @returns {{question: string, context: object|null, history: Array<{role: string, text: string}>}} the question
- */
-function questionFrom(body) {
-  const question = typeof body?.question === 'string' ? body.question.trim() : '';
-  if (!question) throw new Error('There is no question to ask.');
-  if (question.length > ASSISTANT_LIMITS.questionChars) {
-    throw new Error(`A question may be at most ${ASSISTANT_LIMITS.questionChars} characters.`);
-  }
-  const context = body.context && typeof body.context === 'object' && !Array.isArray(body.context)
-    ? body.context
-    : null;
-  const history = (Array.isArray(body.history) ? body.history : [])
-    .filter((t) => (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string')
-    .slice(-ASSISTANT_LIMITS.historyTurns)
-    .map((t) => ({ role: t.role, text: t.text.slice(0, ASSISTANT_LIMITS.questionChars * 4) }));
-  return { question, context, history };
-}
-
-const assistant = ASSISTANT_UNCONFIGURED ? null : createSamRelay({
-  transport: createSolaceTransport({
-    url: ASSISTANT.url,
-    vpn: ASSISTANT.vpn,
-    user: ASSISTANT.user,
-    password: ASSISTANT.password,
-    clientName: `szs-api-${PUBLIC_NAME}-${process.pid}`,
-    log: (what, detail) => log(`assistant: ${what}`, detail),
-  }),
-  topics: ASSISTANT.topics,
-  timeoutMs: ASSISTANT.timeoutMs,
-  requestShape: ASSISTANT.requestShape,
-  singlePendingFallback: ASSISTANT.singlePendingFallback,
-});
+/* ------------------------------------------------------------------ the pieces */
 
 const store = createClickHouse(env);
-const platform = createPlatform({
-  seed: Number(env.SZS_SEED ?? 7),
-  intervalMs: INTERVAL_MS,
-  startMs: Date.now(),
-});
-
-/** @type {Set<object>} Every open stream. */
-const clients = new Set();
-/** @type {Array<{id: number, event: string, data: string}>} The replay ring. */
-const ring = [];
-let nextEventId = 1;
+const estate = store ? createEstateStore(store) : null;
 let storeReachable = false;
+/** Whether the estate on screen was read from the store, and so whether changes are written. */
+let estateStored = false;
+/** @returns {boolean} whether rows can be written now */
+const storeUp = () => Boolean(store) && storeReachable;
+
+/** One platform instance per source, the same module; the Demo calendar is around Demo's clock. */
+const hubs = {
+  demo: createSourceHub({
+    name: 'demo',
+    platform: createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: DEMO_START_MS }),
+    store,
+    storeUp,
+    producer: 'generator',
+    log,
+  }),
+  live: createSourceHub({
+    name: 'live',
+    platform: createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: BOOT_MS }),
+    store,
+    storeUp,
+    producer: 'solace',
+    log,
+  }),
+};
+
+/**
+ * The hub a request names; Demo unless it says Live.
+ * @param {unknown} value the `source` parameter
+ * @returns {object} the hub
+ */
+function hubOf(value) {
+  return value === 'live' ? hubs.live : hubs.demo;
+}
+
+/**
+ * The instant a command on a source happens at: the demonstration's clock, or real time.
+ * @param {object} hub the source
+ * @returns {number} the instant
+ */
+function nowOf(hub) {
+  return hub === hubs.demo ? demoNow() : Date.now();
+}
+
+const mosquitto = MQTT_URL
+  ? createMqttBroker({ url: MQTT_URL, clientId: INSTANCE, log: (w, d) => log(`demo broker: ${w}`, d) })
+  : null;
+
+const solace = SOLACE_OFF ? null : createSolaceTransport({
+  url: MESH.url,
+  vpn: MESH.vpn,
+  user: MESH.user,
+  password: MESH.password,
+  clientName: INSTANCE,
+  log: (w, d) => log(`event mesh: ${w}`, d),
+});
 
 /* ------------------------------------------------------------------ the estate */
 
 /**
- * Brings the installed schools online, restoring anything a previous run onboarded.
+ * Installs one school in both sources — the same structure, judged twice.
+ * @param {string} campusId the school
+ * @param {Readonly<object>} pkg its package
+ * @param {object} [options] `devices` as stored, or `fitted`
+ * @returns {Readonly<object>} the registry
+ */
+function installBoth(campusId, pkg, options = {}) {
+  const onRefused = (r, why) => log(`${campusId}: a stored device was refused (${r.roomId}/${r.type})`, why);
+  hubs.live.platform.install(campusId, pkg, { ...options, onRefused: () => {} });
+  return hubs.demo.platform.install(campusId, pkg, { ...options, onRefused });
+}
+
+/**
+ * Seeds an empty store with the build's own schools and the roster. Once, ever.
+ * @returns {Promise<void>} once written
+ */
+async function seedEstate() {
+  const version = Date.now();
+  await estate.writeRoster(CAMPUSES, version);
+  for (const planId of installedPlans()) {
+    const campusId = campusForPlan(planId);
+    const scratch = createPlatform({ seed: SEED, intervalMs: INTERVAL_MS, startMs: BOOT_MS });
+    await estate.writeSchool(scratch.install(campusId, packageFor(planId)), packageFor(planId), 'build', version);
+  }
+  log('estate: seeded the store with the build\'s schools and the roster');
+}
+
+/**
+ * Brings every school online: from the store when it answers, else from the build.
  * @returns {Promise<void>} once every school is up
  */
-async function bringUp() {
-  const plans = new Set(installedPlans());
-
-  // **AN ONBOARDING SURVIVES A RESTART ON THIS SIDE.** The browser cannot persist one and
-  // says so; the API can, and a demonstration that added a school before lunch should still
-  // have it after the container was restarted.
-  if (store) {
+async function bringUpEstate() {
+  if (estate && storeUp()) {
     try {
-      const rows = await store.query('SELECT plan_id FROM installs');
-      for (const row of rows) if (!plans.has(row.plan_id)) plans.add(row.plan_id);
-    } catch (err) {
-      log('could not read the install log', err.message);
-    }
-  }
-
-  for (const planId of plans) {
-    const campusId = campusForPlan(planId);
-    if (!campusId) continue;
-    // **AN UPLOADED SCHOOL LASTS AS LONG AS THIS PROCESS.** The log says a floor plan was
-    // uploaded; the file itself is not kept, so there is nothing to rebuild it from. The
-    // onboarding screen says so before the upload, and this line says so afterwards.
-    if (!isAuthored(planId)) {
-      log(`${campusId} was onboarded from an uploaded floor plan, which is not kept across a restart`);
-      continue;
-    }
-    if (!isInstalled(planId)) {
-      try {
-        installPlan(planId);
-      } catch {
-        // Already installed at boot; nothing to do.
+      if (!(await estate.hasPlans())) await seedEstate();
+      const plans = await estate.loadPlans();
+      const devices = await estate.loadDevices();
+      for (const p of plans) {
+        installBoth(p.campusId, p.pkg, { devices: devices.get(p.campusId) ?? [] });
+        if (!isInstalled(p.pkg.id)) installPlan(p.pkg.id);
       }
+      estateStored = true;
+      log(`estate: ${plans.length} school(s) read from the store`);
+      return;
+    } catch (err) {
+      log('estate: could not read the store; installing the build\'s own schools', err.message);
     }
-    platform.install(campusId, packageFor(planId));
   }
+  for (const planId of installedPlans()) installBoth(campusForPlan(planId), packageFor(planId));
+  estateStored = false;
+  log('estate: the build\'s own schools, not stored — restart against a store to keep changes');
 }
 
-/* -------------------------------------------------------------------- the stream */
+/* ------------------------------------------------------------ the two sources */
+
+/** The Demo window awaiting its tick marker back from the broker, or null. */
+let awaitingMarker = null;
 
 /**
- * Sends one event to every open stream and remembers it for a reconnection.
- * @param {string} event the event name
- * @param {object} payload the body
+ * Closes one Demo reporting window.
+ * @param {number} at the window's instant
+ * @returns {Promise<void>} once streamed and written
+ */
+async function closeDemoWindow(at) {
+  awaitingMarker = null;
+  await hubs.demo.swept(hubs.demo.platform.sweep(at));
+}
+
+/**
+ * One Demo report: produce, publish to Mosquitto, and mark the end of the batch.
+ *
+ * A window whose marker never came back is closed before the next one opens, so a lost marker
+ * cannot freeze the staleness count; with no broker at all the window closes with nothing in it,
+ * which is what a broker outage is — every device missing its report.
+ *
+ * @returns {Promise<void>} once published
+ */
+async function demoReport() {
+  if (awaitingMarker !== null) await closeDemoWindow(awaitingMarker);
+  const at = demoNow();
+  if (!mosquitto || !mosquitto.connected()) {
+    await closeDemoWindow(at);
+    return;
+  }
+  const produced = hubs.demo.platform.produce(at);
+  for (const r of produced) {
+    mosquitto.publish(r.topic, {
+      at: r.at, values: r.values, quality: r.quality, publisher: INSTANCE,
+    });
+  }
+  mosquitto.publish(TICK_TOPIC, { at, count: produced.length, publisher: INSTANCE });
+  awaitingMarker = at;
+}
+
+/**
+ * One frame off a broker, judged by a source.
+ * @param {object} hub the source
+ * @param {string} topic the topic
+ * @param {unknown} body the body
+ * @param {number} receivedAt when it arrived, on that source's clock
  * @returns {void}
  */
-function emit(event, payload) {
-  const id = nextEventId;
-  nextEventId += 1;
-  const data = JSON.stringify(payload);
-  ring.push({ id, event, data });
-  if (ring.length > RING) ring.shift();
-  for (const res of clients) {
-    try {
-      res.write(`id: ${id}\nevent: ${event}\ndata: ${data}\n\n`);
-    } catch {
-      clients.delete(res);
+function ingestFrame(hub, topic, body, receivedAt) {
+  const frame = readingFromFrame(topic, body, receivedAt);
+  if (!frame.ok) {
+    hub.refused(frame.reason);
+    return;
+  }
+  const judged = hub.platform.ingest(frame.reading);
+  if (!judged) {
+    hub.refused('no device publishes on that topic');
+    return;
+  }
+  hub.ingested(judged, frame.reading.quality);
+}
+
+if (mosquitto) {
+  mosquitto.subscribe('styl/fm/#');
+  mosquitto.onMessage((topic, body) => {
+    // ONLY THIS PROCESS'S DEMONSTRATION. A second API on the same broker — a laptop running two —
+    // would otherwise double every reading and close windows it never opened.
+    if (body?.publisher !== INSTANCE) return;
+    const markerAt = tickMarkerAt(topic, body);
+    if (markerAt !== null) {
+      if (markerAt === awaitingMarker) closeDemoWindow(markerAt).catch((err) => log('demo: a window failed to close', err.message));
+      return;
     }
-  }
+    ingestFrame(hubs.demo, topic, body, demoNow());
+  });
 }
 
-/**
- * An envelope, as the browser's bus expects it.
- * @param {object} spec the envelope
- * @returns {object} the envelope
- */
-function envelopeOf(spec) {
-  return { ...spec, source: PRODUCER, emittedAtMs: Date.now() };
-}
-
-/**
- * A school's structure as a client describes it: its registry and its maintenance year.
- * @param {string} campusId the school
- * @returns {object} the description
- */
-function describeSchool(campusId) {
-  return { ...platform.registryOf(campusId), visits: platform.visits(campusId) };
-}
-
-/**
- * Tells every connected client that a school's structure changed, so each fetches it again.
- *
- * **ON THE PLATFORM'S OWN CHANNEL.** A second screen that went on drawing a device somebody had
- * removed would be drawing a sensor that no longer exists; the announcement names the school
- * and nothing else, and each client asks for the structure itself.
- *
- * @param {string} campusId the school
- * @param {number} at the instant of the command
- * @returns {void}
- */
-function announceStructure(campusId, at) {
-  emit('sys', envelopeOf({
-    kind: 'sys',
-    topic: systemTopicFor('registry'),
-    at: Number.isFinite(at) ? at : Date.now(),
-    schoolId: SYSTEM_SCHOOL_ID,
-    body: { registry: campusId },
-  }));
-}
-
-/**
- * Produces one report and publishes everything it produced.
- * @returns {Promise<void>} once written and streamed
- */
-async function tick() {
-  const at = Date.now();
-  const out = platform.tick(at);
-
-  const rows = [];
-  for (const r of out.readings) {
-    emit('reading', envelopeOf({
-      kind: 'reading',
-      topic: r.topic,
-      at: out.at,
-      schoolId: r.campusId,
-      body: {
-        deviceId: r.deviceId,
-        blockId: r.blockId,
-        roomId: r.roomId,
-        type: r.type,
-        values: r.values,
-        state: r.state,
-        missedReports: 0,
-      },
-      // THE PRODUCER DECIDES THE QUALITY AND THE ROUTE REFUSES A PAYLOAD WITHOUT ONE. With
-      // the generator running these are simulated, and the store, the stream and the screen
-      // all say so.
-      quality: PRODUCER === 'generator' ? 'simulated' : 'measured',
-    }));
-    for (const [metric, value] of Object.entries(r.values)) {
-      if (typeof value !== 'number') continue;
-      rows.push({
-        at: new Date(out.at).toISOString().replace('T', ' ').replace('Z', ''),
-        school_id: r.campusId,
-        building_id: r.blockId,
-        room_id: r.roomId,
-        device_id: r.deviceId,
-        sensor_type: r.type,
-        metric,
-        value,
-        quality: PRODUCER === 'generator' ? 'simulated' : 'measured',
-        source: PRODUCER,
-        seeded: 0,
-        topic: r.topic,
-      });
-    }
-  }
-
-  // A SILENT DEVICE IS ANNOUNCED AS SILENT AND WRITES NO ROW. There is deliberately no
-  // branch that could give the store a value for something that did not report.
-  for (const s of out.silent) {
-    emit('sys', envelopeOf({
-      kind: 'sys',
-      topic: s.topic,
-      at: out.at,
-      schoolId: s.topic.split('/')[2],
-      body: { silenced: s.topic, missedReports: s.missedReports },
-    }));
-  }
-
-  for (const e of out.alarmEvents) {
-    emit('alarm', envelopeOf({
-      kind: 'alarm',
-      topic: alarmTopicFor({ schoolId: e.alarm.campusId }),
-      at: out.at,
-      schoolId: e.alarm.campusId,
-      body: { event: e.status, alarm: e.alarm },
-    }));
-  }
-  for (const e of out.workOrderEvents) {
-    emit('workorder', envelopeOf({
-      kind: 'workorder',
-      topic: workOrderTopicFor({ schoolId: e.workOrder.campusId }),
-      at: out.at,
-      schoolId: e.workOrder.campusId,
-      body: { event: e.status, workOrder: e.workOrder },
-    }));
-  }
-
-  if (store && rows.length > 0) {
-    try {
-      await store.insert('readings', rows);
-      storeReachable = true;
-    } catch (err) {
-      // **A STORE THAT HAS GONE AWAY DOES NOT STOP THE STREAM, AND IT DOES NOT PRETEND.**
-      // The screen keeps working on what it has, the source sentence changes to say history
-      // is unavailable, and the log says why.
-      storeReachable = false;
-      log('the store refused a write', err.message);
-    }
-  }
-
-  if (out.alarmEvents.length > 0 && store) {
-    try {
-      await store.insert('alarms', out.alarmEvents.map((e) => alarmRow(e, out.at)));
-    } catch (err) {
-      log('the store refused an alarm', err.message);
-    }
-  }
-}
-
-/**
- * One alarm, as a stored row.
- * @param {object} e the alarm event
- * @param {number} at the instant
- * @returns {object} the row
- */
-function alarmRow(e, at) {
-  const a = e.alarm;
-  return {
-    at: new Date(at).toISOString().replace('T', ' ').replace('Z', ''),
-    alarm_id: a.id,
-    status: e.status,
-    school_id: a.campusId,
-    building_id: a.blockId ?? '',
-    room_id: a.roomId,
-    device_id: a.deviceId ?? '',
-    kind: a.kind,
-    severity: a.severity,
-    stale: a.stale ? 1 : 0,
-    metric: a.metric ?? '',
-    value: a.value,
-    threshold: a.threshold,
-    unit: a.unit ?? '',
-    summary: a.summary ?? '',
-    basis: a.basis ?? '',
-    actor: a.acknowledgedBy ?? 'rules',
-  };
+if (solace) {
+  solace.subscribe('styl/fm/>');
+  solace.onMessage((topic, body) => {
+    // Only the contract's topics are readings; the platform's own `$sys` channel is not.
+    if (!topic.startsWith('styl/fm/') || topic.startsWith('styl/fm/$sys/')) return;
+    ingestFrame(hubs.live, topic, body, Date.now());
+  });
 }
 
 /* ------------------------------------------------------------------ the sentence */
 
 /**
- * What the API says about itself, which the browser prints verbatim.
+ * What the API says about one source, which the browser prints verbatim.
+ * @param {object} hub the source
  * @returns {Promise<object>} the description
  */
-async function describeSource() {
-  const producing = PRODUCER === 'generator'
-    ? 'Readings are read from the API’s store, produced by the platform’s own model.'
-    : 'Readings are read from the API’s store, fed by the configured broker.';
+async function describeSource(hub) {
+  const demo = hub === hubs.demo;
+  let broker = '';
+  if (demo && !mosquitto) broker = 'No local broker is configured (SZS_MQTT_URL), so nothing is reporting.';
+  else if (demo && !mosquitto.connected()) broker = `The local broker is not connected (${mosquitto.detail()}), so nothing is reporting.`;
+  else if (!demo && !solace) broker = 'No event mesh is configured, so no device can report.';
+  else if (!demo && !solace.connected()) broker = `The event mesh is not connected (${solace.detail()}), so no device can report.`;
 
-  const depth = store && storeReachable
-    ? await store.depth()
-    : null;
-
+  const depth = storeUp() ? await store.depth(hub.name) : null;
   const history = depth
     ? storedHistorySentence(depth)
     : 'History is the window held in the API’s memory — there is no store behind it.';
+  const kept = estateStored ? '' : ' The estate shown is the build’s own and is not being stored.';
 
   return {
-    // THE ONE PLACE THE WORD APPEARS ON THIS SIDE. The browser reads it back and prints it.
-    mode: 'live',
-    sourceLine: `${producing} ${ENGINE_SENTENCE.live} ${hostSentence(PUBLIC_NAME)} ${history}`,
-    quality: PRODUCER === 'generator' ? 'simulated' : 'measured',
+    mode: hub.name,
+    sourceLine: `${PRODUCER_SENTENCE[hub.name]} ${broker ? `${broker} ` : ''}${ENGINE_SENTENCE[hub.name]} `
+      + `${hostSentence(PUBLIC_NAME)} ${history}${kept}`,
+    quality: demo ? 'simulated' : 'measured',
     rulesHost: 'the API container',
     host: PUBLIC_NAME,
     history: {
-      kind: store && storeReachable ? 'store' : 'memory',
+      kind: storeUp() ? 'store' : 'memory',
       depth: depth ?? 'the window held in the API’s memory',
     },
-    // **A COMMAND THIS SIDE CANNOT HONOUR IS REFUSED IN WORDS, NEVER HIDDEN.**
-    refusedCommands: refusedCommands(),
-    refusedReason: refusalReason(),
+    // THE DEMONSTRATION'S CLOCK IS THE SERVER'S. The screen reads it from here.
+    clock: demo
+      ? { nowMs: demoNow(), speed: DEMO_SPEED, startMs: DEMO_START_MS }
+      : { nowMs: Date.now(), speed: 1, startMs: BOOT_MS },
+    broker: { configured: demo ? Boolean(mosquitto) : Boolean(solace), connected: demo ? Boolean(mosquitto?.connected()) : Boolean(solace?.connected()) },
+    refusedCommands: refusedCommands(hub),
+    refusedReason: refusalReason(hub),
   };
 }
 
-/** @returns {string[]} the commands this configuration refuses */
-function refusedCommands() {
-  const refused = [
-    // The demonstration clock does not exist on this side. Live is real time.
-    'step',
-    // The board drives the in-browser generator; this side has its own producer.
-    'fireScenario',
-    'resolveScenario',
-  ];
-  if (WRITES_DISABLED || !WRITE_TOKEN) {
-    refused.push('acknowledge', 'raiseWorkOrder', 'advanceWorkOrder', 'assignWorkOrder',
-      'moveVisit', 'silenceDevice', 'resumeDevice', 'onboard',
-      'addDevice', 'editDevice', 'removeDevice');
-  }
-  return refused;
+/** The control board's commands: the demonstration's generator only. */
+const BOARD_COMMANDS = new Set(['fireScenario', 'resolveScenario', 'silenceDevice', 'resumeDevice']);
+
+/** The commands that change the estate's structure, for both sources at once. */
+const STRUCTURE_COMMANDS = new Set(['onboard', 'addDevice', 'editDevice', 'removeDevice']);
+
+/** Every command that writes. */
+const WRITE_COMMANDS = ['acknowledge', 'raiseWorkOrder', 'advanceWorkOrder', 'assignWorkOrder',
+  'moveVisit', ...BOARD_COMMANDS, ...STRUCTURE_COMMANDS];
+
+/** @returns {boolean} whether the page can write at all, before any credential is looked at */
+function writesPossible() {
+  return !WRITES_DISABLED && (Boolean(verifier) || Boolean(WRITE_TOKEN) || OPEN_WRITES);
 }
 
-/** @returns {string} why, in a sentence fit to show */
-function refusalReason() {
-  if (WRITES_DISABLED) {
-    return 'Writes are switched off on this deployment. The screen is read-only and says so.';
+/**
+ * The commands a source refuses outright, so the page says so before sending.
+ * @param {object} hub the source
+ * @returns {string[]} the names
+ */
+function refusedCommands(hub) {
+  // `step` was the browser's demonstration clock; the clock is the server's now.
+  const refused = ['step'];
+  if (hub === hubs.live) refused.push(...BOARD_COMMANDS);
+  if (!writesPossible()) refused.push(...WRITE_COMMANDS);
+  return [...new Set(refused)];
+}
+
+/**
+ * Why, in a sentence fit to show.
+ * @param {object} hub the source
+ * @returns {string} the reason
+ */
+function refusalReason(hub) {
+  if (WRITES_DISABLED) return 'Writes are switched off on this deployment. The screen is read-only and says so.';
+  if (!writesPossible()) {
+    return 'Writes are closed on this deployment: the sign-in is off, and neither a write token nor '
+      + 'open writes is configured.';
   }
-  if (!WRITE_TOKEN) {
-    return 'No write token is configured, so every write route fails closed. That is the '
-      + 'intended state for a deployment nobody should be able to change from a browser.';
-  }
-  return 'Live runs at real time and has no control board: the board drives the in-browser '
-    + 'generator, and here the readings come from the API’s own producer.';
+  return hub === hubs.live
+    ? 'The control board drives the demonstration’s generator; Live readings come from devices.'
+    : 'That command is not part of this demonstration.';
 }
 
 /* -------------------------------------------------------------------- the door */
 
 /**
- * Whether a request may write.
+ * Whether two strings are equal, in constant time.
+ * @param {string} a one
+ * @param {string} b the other
+ * @returns {boolean} yes
+ */
+function same(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/**
+ * Whether a request may write, and as whom.
  *
- * **FAIL CLOSED, AND THE MESSAGE SAYS WHICH RULE REFUSED.** An envelope that refuses
- * silently is an envelope somebody works around by guessing.
+ * **FAIL CLOSED, AND THE SENTENCE SAYS WHICH RULE REFUSED.** With the login on, the reader's token
+ * must verify; a machine caller may still present the write token. With it off, the write token,
+ * or open writes on a laptop.
  *
  * @param {object} req the request
- * @returns {{ok: boolean, sentence?: string}} the verdict
+ * @returns {Promise<{ok: boolean, sentence?: string, actor?: string}>} the verdict
  */
-function mayWrite(req) {
-  if (WRITES_DISABLED) {
-    return { ok: false, sentence: 'Writes are switched off on this deployment.' };
-  }
-  if (!WRITE_TOKEN) {
-    return {
-      ok: false,
-      sentence: 'No write token is configured, so writes fail closed. This is an envelope '
-        + 'around a demonstration, not authentication.',
-    };
-  }
-  const presented = req.headers['x-szs-token'];
-  if (presented !== WRITE_TOKEN) {
-    return { ok: false, sentence: 'That token is not the one this deployment expects.' };
-  }
+async function mayWrite(req) {
+  if (WRITES_DISABLED) return { ok: false, sentence: 'Writes are switched off on this deployment.' };
   const origin = req.headers.origin;
   if (origin && ALLOWED_ORIGINS.length > 0 && !ALLOWED_ORIGINS.includes(origin)) {
     return { ok: false, sentence: `Requests from ${origin} are not accepted here.` };
   }
-  return { ok: true };
+  const presented = req.headers['x-szs-token'];
+  if (WRITE_TOKEN && typeof presented === 'string' && same(presented, WRITE_TOKEN)) return { ok: true };
+  if (verifier) {
+    const who = await verifier.verify(req.headers.authorization);
+    return who.ok ? { ok: true, actor: who.name } : { ok: false, sentence: who.sentence };
+  }
+  if (OPEN_WRITES) return { ok: true };
+  return {
+    ok: false,
+    sentence: WRITE_TOKEN
+      ? 'That token is not the one this deployment expects.'
+      : 'Writes are closed on this deployment: the sign-in is off, and neither a write token nor open writes is configured.',
+  };
+}
+
+/* -------------------------------------------------------------------- commands */
+
+/**
+ * A structure change, applied to both sources and written to the store.
+ * @param {object} cmd the command
+ * @param {string} actor who
+ * @returns {Promise<object>} the answer
+ */
+async function structureCommand(cmd, actor) {
+  if (cmd.name === 'onboard') {
+    const campusId = cmd.args?.campusId;
+    if (hubs.demo.platform.installed().includes(campusId)) {
+      return { ok: false, sentence: 'That school is already onboarded.' };
+    }
+    // THE SAME CHECK THE BROWSER RAN, BEFORE ANYTHING IS CREATED.
+    const checked = checkFloorPlan(cmd.args?.floorPlan, {
+      campusId, campusById, campusForPlan, roomKind, siteProblems,
+    });
+    if (!checked.ok) return { ok: false, sentence: refusalSentence(checked), problems: checked.problems };
+    const args = { campusId, pkg: checked.pkg };
+    const live = hubs.live.platform.apply({ ...cmd, args, at: Date.now() });
+    const out = hubs.demo.platform.apply({ ...cmd, args, at: demoNow() });
+    if (!out.ok || !live.ok) return { ok: false, sentence: out.sentence ?? live.sentence };
+    if (!isInstalled(checked.pkg.id)) installPlan(checked.pkg.id);
+    if (estateStored && storeUp()) {
+      const version = Date.now();
+      try {
+        await estate.writeSchool(hubs.demo.platform.registryOf(campusId), checked.pkg, 'upload', version);
+        await estate.logInstall(campusId, checked.pkg.id, actor, version);
+      } catch (err) {
+        log(`estate: ${campusId} was onboarded but not stored`, err.message);
+      }
+    }
+    for (const hub of Object.values(hubs)) hub.announceStructure(campusId, nowOf(hub));
+    return { ok: true, campusId, registry: describeSchool(hubs.demo, campusId) };
+  }
+
+  // A device: added, edited or removed — in both sources, then stored.
+  const campusId = cmd.args?.campusId;
+  const before = hubs.demo.platform.registryOf(campusId);
+  const live = hubs.live.platform.apply({ ...cmd, at: Date.now(), actor });
+  const out = hubs.demo.platform.apply({ ...cmd, at: demoNow(), actor });
+  if (!out.ok) return out;
+  if (!live.ok) log(`${campusId}: Live refused a device change Demo took`, live.sentence);
+  if (estateStored && storeUp()) {
+    const version = Date.now();
+    try {
+      if (cmd.name === 'removeDevice') {
+        await estate.writeDevice(out.device, before, version, true);
+      } else {
+        // A room-scoped setting (a room's capacity) changes the room and every device in it, so
+        // every device in that room is written, and the room.
+        const registry = out.registry;
+        for (const d of registry.devices.filter((x) => x.roomId === out.device.roomId)) {
+          await estate.writeDevice(d, registry, version);
+        }
+        const roomRow = roomRows(registry, version).filter((r) => r.room_id === out.device.roomId);
+        if (roomRow.length > 0) await store.insert('rooms', roomRow);
+      }
+    } catch (err) {
+      log(`estate: a device change at ${campusId} was applied but not stored`, err.message);
+    }
+  }
+  for (const hub of Object.values(hubs)) hub.announceStructure(campusId, nowOf(hub));
+  return {
+    ok: true, campusId, device: out.device, registry: describeSchool(hubs.demo, campusId),
+  };
+}
+
+/**
+ * A school as a client describes it: its registry and, for this source, its maintenance year.
+ * @param {object} hub the source
+ * @param {string} campusId the school
+ * @returns {object} the description
+ */
+function describeSchool(hub, campusId) {
+  return { ...hub.platform.registryOf(campusId), visits: hub.platform.visits(campusId) };
 }
 
 /* -------------------------------------------------------------------- the routes */
@@ -530,37 +556,6 @@ function json(res, status, body) {
     'Cache-Control': 'no-store',
   });
   res.end(text);
-}
-
-/**
- * Reads a JSON request body, refusing anything oversized.
- * @param {object} req the request
- * @returns {Promise<object>} the body
- */
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on('data', (chunk) => {
-      size += chunk.length;
-      // A COMMAND IS A FEW HUNDRED BYTES, and an onboarding carries one floor plan file.
-      // Anything larger is neither. Only reached after the write check.
-      if (size > FLOOR_PLAN_MAX_BYTES + 64 * 1024) {
-        reject(new Error('that request body is too large to be a command'));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
-      } catch {
-        reject(new Error('that request body is not JSON'));
-      }
-    });
-    req.on('error', reject);
-  });
 }
 
 /**
@@ -587,283 +582,161 @@ function readText(req, limit) {
   });
 }
 
-const server = createServer(async (req, res) => {
+/**
+ * Reads a command body — a few hundred bytes, or one floor plan file for an onboarding.
+ * @param {object} req the request
+ * @returns {Promise<object>} the body
+ */
+async function readBody(req) {
+  const text = await readText(req, FLOOR_PLAN_MAX_BYTES + 64 * 1024);
+  try {
+    return JSON.parse(text || '{}');
+  } catch {
+    throw new Error('that request body is not JSON');
+  }
+}
+
+/**
+ * Handles one request.
+ * @param {object} req the request
+ * @param {object} res the response
+ * @returns {Promise<void>} once answered
+ */
+async function route(req, res) {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
   const path = url.pathname;
+  const hub = hubOf(url.searchParams.get('source'));
 
-  try {
-    if (path === '/api/health') {
-      json(res, 200, {
-        ok: true,
-        schools: platform.installed().length,
-        reports: platform.ticks(),
-        store: store ? (storeReachable ? 'reachable' : 'unreachable') : 'none',
-      });
-      return;
-    }
-
-    // THE LOGIN'S SETTINGS, asked for before the page builds anything, in either mode.
-    if (path === '/api/auth/config') {
-      json(res, 200, publicAuthSettings(AUTH));
-      return;
-    }
-
-    if (path === TOKEN_PATH) {
-      if (req.method !== 'POST') {
-        json(res, 405, { error: 'method_not_allowed' });
-        return;
-      }
-      const body = await readText(req, TOKEN_BODY_LIMIT);
-      const out = await tokenProxy.forward(req.headers['content-type'] ?? '', body)
-        .catch((err) => {
-          log('token proxy failed', err.message);
-          return { status: 502, body: JSON.stringify({ error: 'temporarily_unavailable', error_description: 'The sign-in service could not be reached.' }) };
-        });
-      res.writeHead(out.status, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'no-store',
-        Pragma: 'no-cache',
-      });
-      res.end(out.body);
-      return;
-    }
-
-    // THE ASSISTANT. Whether it can be asked, and one question at a time over the event mesh.
-    if (path === '/api/assistant/status') {
-      json(res, 200, assistant
-        ? { ...assistant.status(), name: ASSISTANT.name }
-        : { connected: false, reason: ASSISTANT_UNCONFIGURED });
-      return;
-    }
-
-    if (path === '/api/assistant/ask') {
-      if (req.method !== 'POST') {
-        json(res, 405, { error: 'Ask with POST.' });
-        return;
-      }
-      if (!assistant) {
-        json(res, 503, { error: ASSISTANT_UNCONFIGURED });
-        return;
-      }
-      const origin = req.headers.origin;
-      if (origin && ALLOWED_ORIGINS.length > 0 && !ALLOWED_ORIGINS.includes(origin)) {
-        json(res, 403, { error: `Requests from ${origin} are not accepted here.` });
-        return;
-      }
-      let asked;
-      try {
-        asked = questionFrom(JSON.parse(await readText(req, ASSISTANT_BODY_LIMIT) || '{}'));
-      } catch (err) {
-        json(res, 400, { error: err.message });
-        return;
-      }
-      try {
-        const answer = await assistant.ask(asked);
-        json(res, 200, { answer });
-      } catch (err) {
-        json(res, err.status ?? 502, { error: err.message });
-      }
-      return;
-    }
-
-    if (path === '/api/config') {
-      json(res, 200, {
-        source: await describeSource(),
-        schools: platform.installed(),
-        intervalMs: INTERVAL_MS,
-      });
-      return;
-    }
-
-    if (path.startsWith('/api/school/')) {
-      const campusId = decodeURIComponent(path.slice('/api/school/'.length));
-      const registry = platform.registryOf(campusId);
-      if (!registry) {
-        json(res, 404, { error: `no school "${campusId}" is online here` });
-        return;
-      }
-      // THE SAME SHAPE THE BROWSER-HOSTED TRANSPORT DESCRIBES, which is what lets the twin
-      // be written once and fed by either.
-      json(res, 200, { ...registry, visits: platform.visits(campusId) });
-      return;
-    }
-
-    if (path === '/api/snapshot') {
-      json(res, 200, platform.snapshot());
-      return;
-    }
-
-    if (path === '/api/ledgers') {
-      // Both ledgers as envelopes, so a reconnecting client republishes them through the
-      // same path every other event takes.
-      const events = [
-        ...platform.alarms.all().map((a) => envelopeOf({
-          kind: 'alarm',
-          topic: alarmTopicFor({ schoolId: a.campusId }),
-          at: a.raisedAt,
-          schoolId: a.campusId,
-          body: { event: a.status, alarm: a },
-        })),
-        ...platform.workOrders.all().map((w) => envelopeOf({
-          kind: 'workorder',
-          topic: workOrderTopicFor({ schoolId: w.campusId }),
-          at: w.raisedAt,
-          schoolId: w.campusId,
-          body: { event: w.status, workOrder: w },
-        })),
-      ];
-      json(res, 200, { events });
-      return;
-    }
-
-    if (path === '/api/history') {
-      const school = url.searchParams.get('school');
-      if (!store || !storeReachable) {
-        // NOT AN EMPTY ARRAY. A client that received one would draw an empty chart, which
-        // reads as "nothing happened" rather than as "there is no store".
-        json(res, 200, {
-          series: [],
-          note: 'There is no store behind this API, so no history can be served. The screen '
-            + 'states the depth it actually has.',
-        });
-        return;
-      }
-      const from = Number(url.searchParams.get('from') ?? 0);
-      const to = Number(url.searchParams.get('to') ?? Date.now());
-      // **THE PROJECTION IS ALIASED `at_ms`, NOT `at`, AND THAT IS NOT A STYLE CHOICE.**
-      // ClickHouse resolves an identifier in WHERE against the SELECT aliases first, so
-      // `toUnixTimestamp64Milli(at) AS at` made the filter compare a millisecond integer
-      // against a DateTime64 and match nothing at all. No error, no warning: a route that
-      // returned an empty series over a store holding a hundred thousand rows, which on
-      // screen is a chart politely saying there is no history.
-      const rows = await store.query(
-        'SELECT device_id, metric, toUnixTimestamp64Milli(at) AS at_ms, value, quality '
-        + 'FROM readings WHERE school_id = '
-        + `'${school.replace(/'/g, '')}' `
-        + `AND at BETWEEN fromUnixTimestamp64Milli(${from}) `
-        + `AND fromUnixTimestamp64Milli(${to}) ORDER BY at LIMIT 20000`,
-      );
-      json(res, 200, { series: rows.map((r) => ({ ...r, at: Number(r.at_ms) })) });
-      return;
-    }
-
-    if (path === '/api/stream') {
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-        // Without this a proxy buffers the stream and every event arrives at once, at the
-        // end, which looks exactly like a frozen screen.
-        'X-Accel-Buffering': 'no',
-      });
-      clients.add(res);
-
-      // A RECONNECTING CLIENT SAYS WHERE IT GOT TO, AND THE STREAM RESUMES. Without this a
-      // dropped connection silently loses every event in the gap, and the screen is wrong
-      // in a way nothing on it indicates.
-      const resumeFrom = Number(req.headers['last-event-id'] ?? 0);
-      if (resumeFrom > 0) {
-        for (const e of ring) {
-          if (e.id <= resumeFrom) continue;
-          res.write(`id: ${e.id}\nevent: ${e.event}\ndata: ${e.data}\n\n`);
-        }
-      }
-
-      req.on('close', () => clients.delete(res));
-      return;
-    }
-
-    if (path === '/api/command' && req.method === 'POST') {
-      const verdict = mayWrite(req);
-      if (!verdict.ok) {
-        json(res, 403, verdict);
-        return;
-      }
-      const cmd = await readBody(req);
-      if (refusedCommands().includes(cmd.name)) {
-        json(res, 200, { ok: false, sentence: refusalReason() });
-        return;
-      }
-
-      if (cmd.name === 'onboard') {
-        const campusId = cmd.args?.campusId;
-        if (platform.installed().includes(campusId)) {
-          json(res, 200, { ok: false, sentence: 'That school is already onboarded.' });
-          return;
-        }
-        // **THE SAME CHECK THE BROWSER RAN, BEFORE ANYTHING IS CREATED.** A server that trusted
-        // the client here would install a file the client had not actually checked, and the
-        // command route is reachable by anything holding the token.
-        const checked = checkFloorPlan(cmd.args?.floorPlan, {
-          campusId, campusById, campusForPlan, roomKind, siteProblems,
-        });
-        if (!checked.ok) {
-          json(res, 200, {
-            ok: false,
-            sentence: refusalSentence(checked),
-            problems: checked.problems,
-          });
-          return;
-        }
-        const out = platform.apply({ ...cmd, args: { campusId, pkg: checked.pkg } });
-        if (out.ok && !isInstalled(checked.pkg.id)) installPlan(checked.pkg.id);
-        if (out.ok && store) {
-          await store.insert('installs', [{
-            at: new Date().toISOString().replace('T', ' ').replace('Z', ''),
-            school_id: campusId,
-            plan_id: checked.pkg.id,
-            actor: cmd.actor ?? 'unknown',
-          }]).catch((err) => log('could not record the install', err.message));
-        }
-        if (out.ok) announceStructure(campusId, cmd.at);
-        json(res, 200, {
-          ok: out.ok,
-          sentence: out.sentence,
-          campusId,
-          registry: out.ok ? describeSchool(campusId) : undefined,
-        });
-        return;
-      }
-
-      const out = platform.apply(cmd);
-      for (const e of out.events ?? []) {
-        if (e.alarm) {
-          emit('alarm', envelopeOf({
-            kind: 'alarm',
-            topic: alarmTopicFor({ schoolId: e.alarm.campusId }),
-            at: cmd.at,
-            schoolId: e.alarm.campusId,
-            body: { event: e.status, alarm: e.alarm },
-          }));
-        }
-        if (e.workOrder) {
-          emit('workorder', envelopeOf({
-            kind: 'workorder',
-            topic: workOrderTopicFor({ schoolId: e.workOrder.campusId }),
-            at: cmd.at,
-            schoolId: e.workOrder.campusId,
-            body: { event: e.status, workOrder: e.workOrder },
-          }));
-        }
-      }
-      // A CHANGE TO A SCHOOL'S STRUCTURE answers the sender with the school and tells every
-      // other client to fetch it again.
-      if (out.ok && out.registry) {
-        announceStructure(out.campusId, cmd.at);
-        json(res, 200, {
-          ok: true, campusId: out.campusId, device: out.device, registry: describeSchool(out.campusId),
-        });
-        return;
-      }
-      json(res, 200, { ok: out.ok, sentence: out.sentence });
-      return;
-    }
-
-    json(res, 404, { error: `no route ${path}` });
-  } catch (err) {
-    log('a request failed', err.message);
-    json(res, 500, { error: err.message });
+  if (path === '/api/health') {
+    json(res, 200, {
+      ok: true,
+      schools: hubs.demo.platform.installed().length,
+      reports: { demo: hubs.demo.platform.ticks(), live: hubs.live.platform.ticks() },
+      ingested: { demo: hubs.demo.counts.ingested, live: hubs.live.counts.ingested },
+      refused: { demo: hubs.demo.counts.refused, live: hubs.live.counts.refused },
+      brokers: { mosquitto: Boolean(mosquitto?.connected()), solace: Boolean(solace?.connected()) },
+      store: store ? (storeReachable ? 'reachable' : 'unreachable') : 'none',
+      estate: estateStored ? 'stored' : 'build',
+    });
+    return;
   }
+
+  if (path === '/api/auth/config') {
+    json(res, 200, publicAuthSettings(AUTH));
+    return;
+  }
+
+  if (path === TOKEN_PATH) {
+    if (req.method !== 'POST') {
+      json(res, 405, { error: 'method_not_allowed' });
+      return;
+    }
+    const body = await readText(req, TOKEN_BODY_LIMIT);
+    const out = await tokenProxy.forward(req.headers['content-type'] ?? '', body)
+      .catch((err) => {
+        log('token proxy failed', err.message);
+        return { status: 502, body: JSON.stringify({ error: 'temporarily_unavailable', error_description: 'The sign-in service could not be reached.' }) };
+      });
+    res.writeHead(out.status, {
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Pragma: 'no-cache',
+    });
+    res.end(out.body);
+    return;
+  }
+
+  if (path === '/api/config') {
+    json(res, 200, {
+      source: await describeSource(hub),
+      schools: hub.platform.installed(),
+      intervalMs: INTERVAL_MS,
+    });
+    return;
+  }
+
+  if (path.startsWith('/api/school/')) {
+    const campusId = decodeURIComponent(path.slice('/api/school/'.length));
+    if (!hub.platform.registryOf(campusId)) {
+      json(res, 404, { error: `no school "${campusId}" is online here` });
+      return;
+    }
+    json(res, 200, describeSchool(hub, campusId));
+    return;
+  }
+
+  if (path === '/api/snapshot') {
+    json(res, 200, hub.platform.snapshot());
+    return;
+  }
+
+  if (path === '/api/ledgers') {
+    json(res, 200, { events: hub.ledgerEnvelopes() });
+    return;
+  }
+
+  if (path === '/api/history') {
+    if (!storeUp()) {
+      // NOT AN EMPTY ARRAY ALONE: the note says why, so a chart never reads "nothing happened".
+      json(res, 200, {
+        series: [],
+        note: 'There is no store behind this API, so no history can be served. The screen states the depth it actually has.',
+      });
+      return;
+    }
+    const school = String(url.searchParams.get('school') ?? '').replace(/[^a-z0-9-]/g, '');
+    const from = Number(url.searchParams.get('from') ?? 0) || 0;
+    const to = Number(url.searchParams.get('to') ?? 0) || nowOf(hub);
+    // Aliased `at_ms`, not `at`: ClickHouse resolves WHERE against SELECT aliases first.
+    const rows = await store.query(
+      'SELECT device_id, metric, toUnixTimestamp64Milli(at) AS at_ms, value, quality '
+      + `FROM readings WHERE data_source = '${hub.name}' AND school_id = '${school}' `
+      + `AND at BETWEEN fromUnixTimestamp64Milli(${Math.trunc(from)}) `
+      + `AND fromUnixTimestamp64Milli(${Math.trunc(to)}) ORDER BY at LIMIT 20000`,
+    );
+    json(res, 200, { series: rows.map((r) => ({ ...r, at: Number(r.at_ms) })) });
+    return;
+  }
+
+  if (path === '/api/stream') {
+    hub.attach(req, res);
+    return;
+  }
+
+  if (path === '/api/command' && req.method === 'POST') {
+    const verdict = await mayWrite(req);
+    if (!verdict.ok) {
+      json(res, 403, verdict);
+      return;
+    }
+    const cmd = await readBody(req);
+    const target = hubOf(cmd.source);
+    if (refusedCommands(target).includes(cmd.name)) {
+      json(res, 200, { ok: false, sentence: refusalReason(target) });
+      return;
+    }
+    const actor = verdict.actor ?? (typeof cmd.actor === 'string' && cmd.actor ? cmd.actor.slice(0, 80) : 'unknown');
+
+    if (STRUCTURE_COMMANDS.has(cmd.name)) {
+      json(res, 200, await structureCommand(cmd, actor));
+      return;
+    }
+
+    // A LEDGER OR BOARD COMMAND belongs to one source, at that source's own instant.
+    const at = nowOf(target);
+    const out = target.platform.apply({ ...cmd, at, actor });
+    await target.commanded(out.events, at, actor);
+    const { events: _events, ...answer } = out;
+    json(res, 200, answer);
+    return;
+  }
+
+  json(res, 404, { error: `no route ${path}` });
+}
+
+const server = createServer((req, res) => {
+  route(req, res).catch((err) => {
+    log('a request failed', err.message);
+    if (!res.headersSent) json(res, 500, { error: err.message });
+  });
 });
 
 /**
@@ -877,52 +750,53 @@ function log(what, detail) {
   console.log(`[szs-api] ${what}${detail ? `: ${detail}` : ''}`);
 }
 
-await bringUp();
-if (assistant) {
-  assistant.start();
-  log('assistant: asking over the event mesh', `${ASSISTANT.topics.request} → ${ASSISTANT.topics.response}`);
-} else {
-  log('assistant: not connected', ASSISTANT_UNCONFIGURED);
-}
+/* ---------------------------------------------------------------------- start */
+
+// THE STORE FIRST, WITH A FEW TRIES, because on `docker compose up` ClickHouse may still be
+// starting — and the estate is read from it.
 if (store) {
-  storeReachable = await store.ping();
+  for (let i = 0; i < 6 && !storeReachable; i += 1) {
+    storeReachable = await store.ping();
+    if (!storeReachable) await new Promise((r) => { setTimeout(r, 2000); });
+  }
   log(storeReachable ? `store reachable at ${store.describe()}` : 'store did not answer');
 } else {
   log('no store configured; history is the window held in memory');
 }
 
-// The first report goes out immediately, so a client connecting at boot does not wait a
-// reporting interval to see anything.
-await tick();
-setInterval(() => { tick().catch((err) => log('a report failed', err.message)); }, INTERVAL_MS);
+await bringUpEstate();
+
+mosquitto?.connect();
+solace?.connect();
+log(`demo: generator → ${MQTT_URL || 'no broker'} at ${DEMO_SPEED}× real time, from ${new Date(DEMO_START_MS).toISOString()}`);
+log(`live: ${solace ? `devices on ${MESH.url} (styl/fm/>)` : SOLACE_OFF}`);
+if (!writesPossible()) log('writes: closed — no sign-in, no write token, no open writes');
+else if (OPEN_WRITES && !verifier) log('writes: OPEN to the page (SZS_OPEN_WRITES=1) — a laptop only');
+else log(`writes: ${verifier ? 'signed-in readers' : 'the write token'}${WRITE_TOKEN ? ' and the write token' : ''}`);
+
+// THE DEMONSTRATION'S REPORTS, on its own clock; the first one straight away.
+setTimeout(() => { demoReport().catch((err) => log('demo: a report failed', err.message)); }, 1500);
+setInterval(() => { demoReport().catch((err) => log('demo: a report failed', err.message)); },
+  Math.max(250, Math.round(INTERVAL_MS / DEMO_SPEED)));
+
+// LIVE'S WINDOWS, on real time: a device that sent nothing in one misses a report.
+setInterval(() => {
+  hubs.live.swept(hubs.live.platform.sweep(Date.now())).catch((err) => log('live: a window failed to close', err.message));
+}, INTERVAL_MS);
 
 if (store) {
   setInterval(async () => {
     const was = storeReachable;
     storeReachable = await store.ping();
-    // LOGGED ON THE TRANSITION ONLY. A line every fifteen seconds saying the database is
-    // still there is a line nobody reads, and then nobody reads the one that matters.
     if (was !== storeReachable) {
       log(storeReachable
-        ? `store came back at ${store.describe()}`
+        ? `store came back at ${store.describe()}${estateStored ? '' : ' — restart the API to read the stored estate'}`
         : 'store stopped answering; history is the window held in memory until it returns');
     }
   }, STORE_CHECK_MS);
 }
-setInterval(() => {
-  for (const res of clients) {
-    try {
-      res.write(': heartbeat\n\n');
-    } catch {
-      clients.delete(res);
-    }
-  }
-}, HEARTBEAT_MS);
+setInterval(() => { for (const h of Object.values(hubs)) h.heartbeat(); }, HEARTBEAT_MS);
 
 server.listen(PORT, HOST, () => {
-  log(
-    `listening on ${HOST}:${PORT} · ${platform.installed().length} schools · `
-    + `producer ${PRODUCER} · reports every ${Math.round(INTERVAL_MS / 60000)} min · `
-    + `writes ${WRITE_TOKEN && !WRITES_DISABLED ? 'enabled' : 'refused'}`,
-  );
+  log(`listening on ${HOST}:${PORT} · ${hubs.demo.platform.installed().length} schools · reports every ${Math.round(INTERVAL_MS / 60000)} min`);
 });

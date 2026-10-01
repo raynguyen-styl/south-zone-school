@@ -139,12 +139,14 @@ export function createClickHouse(env) {
      * hours. A screen that says "30 days" over four hours of data is a screen making a
      * promise the store cannot keep.
      *
+     * @param {'demo'|'live'} [dataSource] one source's history (broker-fed-both-modes)
      * @returns {Promise<string>} the depth
      */
-    async depth() {
+    async depth(dataSource) {
       try {
+        const where = dataSource === 'demo' || dataSource === 'live' ? ` WHERE data_source = '${dataSource}'` : '';
         const [row] = await this.query(
-          'SELECT min(at) AS oldest, count() AS rows FROM readings',
+          `SELECT min(at) AS oldest, count() AS rows FROM readings${where}`,
         );
         if (!row || !row.rows || Number(row.rows) === 0) {
           return 'the store is empty; nothing has been written yet';

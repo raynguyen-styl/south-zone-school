@@ -424,3 +424,43 @@ test('the snapshot holds no reading for a device that has not reported', () => {
   assert.ok(snap.devices.length > 0);
   for (const d of snap.devices) assert.equal(d.values, null);
 });
+
+test('produce, ingest and sweep across a broker judge exactly as the single-call tick', () => {
+  const direct = boot();
+  const brokered = boot();
+  const fingerprint = (p) => JSON.stringify(p.alarms.all().map((a) => [a.id, a.status, a.severity, a.deviceId]));
+  for (let i = 0; i < DAY; i += 1) {
+    const at = START + i * INTERVAL;
+    direct.tick(at);
+    // What the API does: publish what the generator produced, take it back off the broker in
+    // the order it arrives, and close the window when the tick marker comes back.
+    const wire = JSON.parse(JSON.stringify(brokered.produce(at)));
+    for (const reading of wire) brokered.ingest(reading);
+    brokered.sweep(at);
+  }
+  assert.ok(direct.alarms.all().length > 0, 'the day raised nothing to compare');
+  assert.equal(fingerprint(brokered), fingerprint(direct));
+});
+
+test('a reading lost between the generator and the API is a missed report', () => {
+  const p = boot();
+  p.tick(START);
+  const next = START + INTERVAL;
+  const [lost, ...arrived] = p.produce(next);
+  for (const reading of arrived) p.ingest(reading);
+  const out = p.sweep(next);
+  assert.ok(out.silent.some((s) => s.topic === lost.topic && s.missedReports === 1));
+  assert.equal(p.devices().get(lost.topic).missedReports, 1);
+});
+
+test('a reading for a topic no device publishes on is refused', () => {
+  const p = boot();
+  assert.equal(p.ingest({ topic: 'styl/fm/nowhere/block-a/a1-01-classroom/sensor/classroom-co2', at: START, values: { co2: 900 } }), null);
+});
+
+test('a device that has never reported misses nothing: it reads no report yet', () => {
+  const p = boot();
+  for (let i = 0; i < 6; i += 1) p.sweep(START + i * INTERVAL);
+  assert.ok([...p.devices().values()].every((d) => d.missedReports === 0 && d.last === null));
+  assert.equal(p.alarms.all().length, 0, 'an estate that never reported raised an alarm');
+});

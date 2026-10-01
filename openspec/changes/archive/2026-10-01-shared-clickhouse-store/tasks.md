@@ -32,8 +32,13 @@
 - [x] 3.4 `npm run verify` green (18 gates, 154 tests)
 - [ ] 3.5 **Blocked on Ray:** the laptop's `.env` pointed at bibo-bus's ClickHouse after
       `provision.sh backend-clickhouse-1`, then `/api/health` reads `"store":"reachable"`
+      — **superseded and carried forward** (archived 1 October 2026): the laptop's store is now
+      `atlantic-super-admin`'s ClickHouse, as on EC2 (Ray, 30 September 2026); the check lives
+      on as `broker-fed-both-modes` 2.4 and 7.2.
 - [ ] 3.6 **Blocked on Ray, on the host:** `provision.sh clickhouse` against the shared
       instance, then the deploy and its verification from `DEPLOY.md`
+      — **carried forward** as `broker-fed-both-modes` 7.2–7.5, which run the same provisioning
+      and deploy against the schema that change adds.
 
 ## Recorded during implementation
 

@@ -243,7 +243,8 @@ export function createAssistantPanel({ doc, client, onClose = () => {} }) {
     state.textContent = s.word;
     state.setAttribute(
       'aria-label',
-      `${s.word}${status?.reason && !status.connected ? `. ${status.reason}` : ''}. Check again.`,
+      // A reason is a sentence with its own full stop; the label does not add a second one.
+      `${s.word}${status?.reason && !status.connected ? `. ${status.reason.replace(/\.\s*$/, '')}` : ''}. Check again.`,
     );
     if (status?.reason && !status.connected) state.title = `${status.reason} Select to check again.`;
   }

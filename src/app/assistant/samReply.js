@@ -12,9 +12,10 @@
  *   reading `{"correlationId":…,"reply":"…"}` as the answer;
  * - the `«correlationId: x» «reply: y»` template form, from `mpa-oob-monitoring-demo`'s edge.
  *
- * Pure: no broker, no clock.
+ * Pure: no broker, no clock. It lived in `api/` while the API relayed the question; it moved
+ * with the question into the page (`assistant-direct-to-mesh`), unchanged.
  *
- * @module api/samReply
+ * @module app/assistant/samReply
  */
 
 /** The longest frame text parsed as structure; the broker's own messages are far smaller. */

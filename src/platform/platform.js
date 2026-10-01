@@ -86,16 +86,27 @@ export function createPlatform({ seed, intervalMs, startMs }) {
    * @param {object} [options] how
    * @param {boolean} [options.fitted] derive devices from the rooms (a boot install), or
    *   create the rooms alone (a school onboarded from a floor plan file)
+   * @param {ReadonlyArray<object>} [options.devices] the devices AS THE STORE HOLDS THEM, in
+   *   their stored order — `{ roomId, type, label, settings }` — fitted through the same checks
+   *   as a device added from the room panel. Given, it replaces the derived fit: the store is the
+   *   estate. Order matters, because a school's readings are drawn from its stream in device order.
+   * @param {(record: object, sentence: string) => void} [options.onRefused] told of a stored
+   *   device the checks refuse; that device is skipped rather than the school
    * @returns {Readonly<object>} its registry
    * @throws {Error} if the school is already online
    */
-  function install(campusId, pkg, { fitted = true } = {}) {
+  function install(campusId, pkg, { fitted = true, devices = null, onRefused = () => {} } = {}) {
     if (registries.has(campusId)) {
       throw new Error(`school "${campusId}" is already online`);
     }
-    const registry = buildRegistry({
-      campusId, pkg, seed, fitted,
+    let registry = buildRegistry({
+      campusId, pkg, seed, fitted: devices ? false : fitted,
     });
+    for (const record of devices ?? []) {
+      const out = addDevice(registry, record);
+      if (out.ok) registry = out.registry;
+      else onRefused(record, out.sentence);
+    }
     registries.set(campusId, registry);
     // Each school draws from its OWN stream, so the order schools are ticked in cannot
     // affect any school's readings — and so the third school cannot move the first's.
@@ -148,6 +159,11 @@ export function createPlatform({ seed, intervalMs, startMs }) {
         state: null,
         breaches: new Map(),
         silenced: false,
+        // The reporting window: set by a reading, read and cleared by the sweep. A window that
+        // closes with it unset is one missed report — for either broker.
+        reported: false,
+        // The conditions this device's latest reading sustained, handed to the sweep.
+        conditions: [],
       });
     }
     for (const [topic, held] of byTopic) {
@@ -301,128 +317,182 @@ export function createPlatform({ seed, intervalMs, startMs }) {
     },
 
     /**
-     * Advances the platform by one reporting interval.
+     * The generator: one reading for every device that is reporting, on the contract topic.
+     *
+     * **THE DEMONSTRATION'S PUBLISHER, AND NOTHING ELSE.** It changes no judgement — no held
+     * value, no missed report, no alarm. In the API it runs on the demonstration clock and its
+     * readings go to Mosquitto; they come back through `ingest`. A silenced device, or one the
+     * control board has silenced, produces nothing: absence is made by not publishing.
+     *
+     * The order is the registry's device order per school, drawn from each school's own stream,
+     * which is what keeps a school's readings independent of every other school's.
      *
      * @param {number} at the instant, epoch milliseconds
-     * @returns {object} what happened
+     * @returns {Array<{topic: string, at: number, values: object, quality: string}>} the readings
      */
-    tick(at) {
+    produce(at) {
+      const when = new Date(at);
+      const out = [];
+      for (const [campusId, registry] of registries) {
+        const rng = streams.get(campusId);
+        for (const device of registry.devices) {
+          const state = byTopic.get(device.topic);
+          const deviation = deviations.get(device.topic);
+          if (state.silenced || deviation?.silenced) continue;
+          out.push({
+            topic: device.topic, at, values: readingFor(device, when, rng, deviation), quality: 'simulated',
+          });
+        }
+      }
+      return out;
+    },
+
+    /**
+     * Judges one reading, from whichever broker it arrived on.
+     *
+     * Holds the value, the state and the sustain count, and the conditions the reading sustains;
+     * the alarms follow at the next `sweep`. A reading for a topic no device publishes on is
+     * refused — never guessed at.
+     *
+     * @param {{topic: string, at: number, values: object}} reading the reading
+     * @returns {object|null} the reading as the stream and the store carry it, or null if refused
+     */
+    ingest({ topic, at, values }) {
+      const held = byTopic.get(topic);
+      if (!held || !values || typeof values !== 'object') return null;
+      const { device } = held;
+      const when = new Date(at);
+      const campus = campusById(device.campusId);
+
+      held.reported = true;
+      held.missedReports = 0;
+      held.last = values;
+      held.state = stateOf(device, values);
+      held.history.push(values);
+      if (held.history.length > WINDOW) held.history.shift();
+
+      const raised = conditionsFrom(device, values, when);
+      held.severity = raised.reduce(
+        (worstSoFar, c) => (c.severity === 'CRITICAL' ? 'CRITICAL' : worstSoFar ?? c.severity),
+        null,
+      );
+
+      const sustained = [];
+      const breaching = new Set();
+      for (const c of raised) {
+        // --- the sustain rule ------------------------------------------------------
+        // A single report touching a limit is noise. The condition is raised when the
+        // reading REPEATS, which is what separates a sensor twitching against a threshold
+        // from a room that is actually in trouble.
+        breaching.add(c.metric);
+        const runs = (held.breaches.get(c.metric) ?? 0) + 1;
+        held.breaches.set(c.metric, runs);
+        if (runs < sustainFor(device.type, c.metric, intervalMs)) continue;
+        sustained.push({
+          id: `${device.topic}:${c.metric}`,
+          kind: conditionKind(device.type),
+          severity: c.severity,
+          campusId: device.campusId,
+          schoolName: campus.name,
+          blockId: device.blockId,
+          roomId: device.roomId,
+          location: roomLabel(device.campusId, device.roomId),
+          deviceId: device.id,
+          topic: device.topic,
+          summary: c.summary,
+          metric: c.metric,
+          value: c.value,
+          unit: c.unit,
+          threshold: c.threshold ?? null,
+          basis: c.basis,
+          stale: false,
+          acknowledged: false,
+          // NO ASSIGNEE, NO TRADE, NO PARTS, NO DUE TIME. A condition is a threshold
+          // crossing; a work order is a different entity with a different lifecycle.
+        });
+      }
+      // One clean report and the count starts again. A metric that oscillates across a limit
+      // never sustains, which is the behaviour being bought.
+      for (const metric of held.breaches.keys()) {
+        if (!breaching.has(metric)) held.breaches.delete(metric);
+      }
+      held.conditions = sustained;
+
+      return {
+        topic: device.topic,
+        deviceId: device.id,
+        campusId: device.campusId,
+        blockId: device.blockId,
+        roomId: device.roomId,
+        type: device.type,
+        values,
+        state: held.state,
+        missedReports: 0,
+        at,
+      };
+    },
+
+    /**
+     * Closes one reporting window: missed reports, staleness, the alarm ledger, planned work.
+     *
+     * **A MISSED REPORT IS A WINDOW THAT CLOSED WITH NOTHING IN IT**, counted here and nowhere
+     * else — so it holds at any clock speed and for either broker, and a reading lost between the
+     * generator and the API is a missed report, which is the truth.
+     *
+     * @param {number} at the instant the window closes, epoch milliseconds
+     * @returns {object} what changed: silent devices, the conditions in force, alarm and
+     *   work-order events
+     */
+    sweep(at) {
       ticks += 1;
       lastAt = at;
-      const when = new Date(at);
       const before = alarmStatuses();
-
-      /** @type {Array<object>} */
-      const readings = [];
       /** @type {Array<object>} */
       const silent = [];
       /** @type {Array<object>} */
       const conditions = [];
 
       for (const [campusId, registry] of registries) {
-        const rng = streams.get(campusId);
         const campus = campusById(campusId);
-
         for (const device of registry.devices) {
-          const state = byTopic.get(device.topic);
-          const deviation = deviations.get(device.topic);
-
-          // ---- criterion 3 --------------------------------------------------
-          // A silenced device produces NO READING. There is deliberately no branch here
-          // that could emit a placeholder: the only way to get a number out of this loop
-          // is to actually report one.
-          if (state.silenced || deviation?.silenced) {
-            state.missedReports += 1;
-            silent.push({ topic: device.topic, missedReports: state.missedReports });
+          const held = byTopic.get(device.topic);
+          if (!held.reported) {
+            held.conditions = [];
+            // A DEVICE THAT HAS NEVER REPORTED HAS NOT STOPPED REPORTING. It reads *no report
+            // yet* — commissioning, not a fault — and misses nothing until its first reading.
+            // Without this a Live estate with no device wired yet would raise a stale alarm for
+            // every one of its hundreds of devices within the hour.
+            if (held.last === null) continue;
+            // ---- criterion 3 --------------------------------------------------------
+            // Nothing arrived, so nothing is judged: no placeholder value, no condition from
+            // an old reading. The only way to get a number out of this platform is to report.
+            held.missedReports += 1;
+            held.conditions = [];
+            silent.push({ topic: device.topic, missedReports: held.missedReports });
             continue;
           }
-
-          state.missedReports = 0;
-          const values = readingFor(device, when, rng, deviation);
-          state.last = values;
-          state.state = stateOf(device, values);
-          state.history.push(values);
-          if (state.history.length > WINDOW) state.history.shift();
-
-          const raised = conditionsFrom(device, values, when);
-          state.severity = raised.reduce(
-            (worstSoFar, c) => (c.severity === 'CRITICAL' ? 'CRITICAL' : worstSoFar ?? c.severity),
-            null,
-          );
-
-          readings.push({
-            topic: device.topic,
-            deviceId: device.id,
-            campusId,
-            blockId: device.blockId,
-            roomId: device.roomId,
-            type: device.type,
-            values,
-            state: state.state,
-            missedReports: 0,
-          });
-
-          const breaching = new Set();
-          for (const c of raised) {
-            // --- the sustain rule ------------------------------------------
-            // A single report touching a limit is noise. The condition is raised when the
-            // reading REPEATS, which is what separates a sensor twitching against a
-            // threshold from a room that is actually in trouble.
-            breaching.add(c.metric);
-            const runs = (state.breaches.get(c.metric) ?? 0) + 1;
-            state.breaches.set(c.metric, runs);
-            if (runs < sustainFor(device.type, c.metric, intervalMs)) continue;
-
-            conditions.push({
-              id: `${device.topic}:${c.metric}`,
-              kind: conditionKind(device.type),
-              severity: c.severity,
-              campusId,
-              schoolName: campus.name,
-              blockId: device.blockId,
-              roomId: device.roomId,
-              location: roomLabel(campusId, device.roomId),
-              deviceId: device.id,
-              topic: device.topic,
-              summary: c.summary,
-              metric: c.metric,
-              value: c.value,
-              unit: c.unit,
-              threshold: c.threshold ?? null,
-              basis: c.basis,
-              stale: false,
-              acknowledged: false,
-              // NO ASSIGNEE, NO TRADE, NO PARTS, NO DUE TIME. A condition is a threshold
-              // crossing; a work order is a different entity with a different lifecycle.
-            });
-          }
-
-          // One clean report and the count starts again. A metric that oscillates across a
-          // limit never sustains, which is the behaviour being bought.
-          for (const metric of state.breaches.keys()) {
-            if (!breaching.has(metric)) state.breaches.delete(metric);
-          }
+          conditions.push(...held.conditions);
         }
-
-        // ---- staleness, counted in reports -----------------------------------
+        // ---- staleness, counted in reports -------------------------------------------
         for (const device of registry.devices) {
-          const state = byTopic.get(device.topic);
-          if (!isStale(device.type, state.missedReports)) continue;
+          const held = byTopic.get(device.topic);
+          if (!isStale(device.type, held.missedReports)) continue;
           conditions.push(staleCondition({
             device,
-            missedReports: state.missedReports,
+            missedReports: held.missedReports,
             location: roomLabel(campusId, device.roomId),
             schoolName: campus.name,
           }));
         }
+        for (const device of registry.devices) byTopic.get(device.topic).reported = false;
       }
 
       alarms.sync(conditions, at);
       const planned = raiseDueVisits(at);
 
-      // What CHANGED, so the transport can publish events rather than a full state dump
-      // every report. A client that has been connected since boot should not have to
-      // re-read the whole estate to learn that one alarm cleared.
+      // What CHANGED, so the transport can publish events rather than a full state dump every
+      // report. A client that has been connected since boot should not have to re-read the
+      // whole estate to learn that one alarm cleared.
       const after = alarmStatuses();
       const alarmEvents = [];
       for (const [id, status] of after) {
@@ -433,12 +503,30 @@ export function createPlatform({ seed, intervalMs, startMs }) {
       return {
         at,
         tick: ticks,
-        readings,
         silent,
         conditions,
         alarmEvents,
         workOrderEvents: planned.map((w) => ({ id: w.id, status: w.status, workOrder: w })),
       };
+    },
+
+    /**
+     * One whole reporting interval in-process: produce, ingest every reading, sweep.
+     *
+     * **KEPT FOR THE GATES AND THE TESTS**, which run a simulated day without a broker. It is the
+     * composition of the three steps the API runs across Mosquitto, so what a gate proves about a
+     * day here is what the API does with the same readings.
+     *
+     * @param {number} at the instant, epoch milliseconds
+     * @returns {object} what happened
+     */
+    tick(at) {
+      const readings = [];
+      for (const r of this.produce(at)) {
+        const judged = this.ingest(r);
+        if (judged) readings.push(judged);
+      }
+      return { ...this.sweep(at), readings };
     },
 
     /**

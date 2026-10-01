@@ -16,19 +16,23 @@ no database server of its own.
 | TLS | terminated at the load balancer. The containers serve plain HTTP. |
 | Public hostname | **open question** — see *Routing* |
 
-> ### No database server of our own
+> ### No database and no broker of our own
 >
-> The host already runs a shared ClickHouse, the atlantic stack's `clickhouse`, on the
-> platform network `solace-pubsub-geo-filtering_backend`. The API joins that network and
-> keeps its history in a database of its own there, `szs`, as a user that can only read and
-> append in it. It is the arrangement `smartbuddy` and `bibo-bus` already use on this box.
+> Both modes go through the API and the store (broker-fed-both-modes, Ray, 30 September 2026):
+> Demo's events through Mosquitto, Live's through Solace, both written to ClickHouse. All three
+> are the platform's, on the network `solace-pubsub-geo-filtering_backend`:
 >
-> The laptop mirrors it: bibo-bus's local ClickHouse sits on a network of the same name, so
-> the store address is `http://clickhouse:8123` in both places and the two `.env` files
-> differ in the password and little else.
+> | Service | Owner | The API reaches it as |
+> |---|---|---|
+> | ClickHouse | `atlantic-super-admin` | `http://clickhouse:8123`, database `szs`, user `szs_api` (read and insert only) |
+> | Mosquitto | `atlantic-platform/common` | `mqtt://mosquitto:1883` — anonymous, so never published beyond the network |
+> | Solace | the SAM POC | `SZS_SOLACE_*` in `.env` |
 >
-> `docker compose ps` on the host shows **two** services, `api` and `web`. There is no
-> database container in this stack to start by mistake.
+> The laptop runs the same two containers, from the same two repositories, so the addresses
+> are the same in both places and the two `.env` files differ in passwords and little else.
+>
+> `docker compose ps` here shows **two** services, `api` and `web`. There is no database or
+> broker container in this stack to start by mistake.
 
 > **Never memorise the VM address.** The host takes a new public IP when it restarts. Get
 > today's address from whoever owns the environment; do not paste one from an old runbook.
@@ -55,16 +59,23 @@ is necessary and is not sufficient — three of the defects fixed during the las
 invisible to every gate and obvious within ten seconds of opening the page.
 
 ```bash
-cp env.example .env
-sh db/clickhouse/provision.sh backend-clickhouse-1   # once: szs on bibo-bus's local ClickHouse
+cp env.example .env                     # and SZS_OPEN_WRITES=1, on a laptop only
+docker network create solace-pubsub-geo-filtering_backend   # once per machine, if absent
+docker compose -f ../common/docker-compose.yml up -d        # Mosquitto
+docker compose -f ../atlantic-super-admin/docker-compose.yml up -d clickhouse
+sh db/clickhouse/provision.sh clickhouse   # once, and again after a schema change
 docker compose up -d --build
 SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run verify:served
 ```
 
-That needs bibo-bus's backend up with its local ClickHouse (`COMPOSE_PROFILES=local` in
-*its* `.env`); `docker ps` names the container, and `backend-clickhouse-1` is the default.
-It also needs the platform network, which bibo-bus's README creates once per machine:
-`docker network create solace-pubsub-geo-filtering_backend`.
+**Only one container may answer to `clickhouse` on the network.** bibo-bus's local
+`backend-clickhouse-1` also carries that alias; with both running, the API reaches either at
+random. Stop one (`docker stop backend-clickhouse-1`) before starting the other.
+`atlantic-super-admin`'s needs `CLICKHOUSE_PASSWORD` in *its* `.env` to start.
+
+`provision.sh` is idempotent: it creates the `szs` tables — history and estate — adds the
+`data_source` column to older ones, and backfills the rebuilt daily aggregate once. The API
+seeds the estate itself on its first start against an empty store.
 
 `npm ci --dry-run` is not optional politeness. The `Dockerfile` uses `npm ci`, which is
 strict about the lockfile, and a mismatch fails several minutes into a build on a
@@ -321,10 +332,19 @@ cd /data/south-zone-schools
 git log --oneline -1                           # what is running, by commit
 docker compose ps                              # exactly two, api and web, both Up (healthy)
 curl -sI http://127.0.0.1:8300/ | head -3      # expect 200, text/html
-curl -s http://127.0.0.1:8300/api/health; echo # through nginx: "ok":true, "schools":2, "store":"reachable"
+curl -s http://127.0.0.1:8300/api/health; echo # through nginx: see below
 ```
 
-`"store":"reachable"` is the check that the API found the shared ClickHouse and signed in.
+What `/api/health` must say:
+
+| Field | Expect | If not |
+|---|---|---|
+| `store` | `reachable` | the API did not find `clickhouse`, or `szs_api` could not sign in |
+| `estate` | `stored` | the store was down at start: the build's schools are on screen and nothing is stored — restart the API once the store answers |
+| `brokers.mosquitto` | `true` | `common`'s Mosquitto is not up, or not on the platform network: Demo reports nothing |
+| `ingested.demo` | rising | the generator's readings are not coming back off Mosquitto |
+| `brokers.solace` | `true` once `SZS_SOLACE_*` is set | the event mesh refused the login or the VPN |
+| `refused.demo` / `refused.live` | `0` | frames off contract or naming no device; the count is what the API dropped |
 `"unreachable"` is the network or the password: `docker compose logs api` says which, and
 re-running `provision.sh clickhouse` fixes the second. `"none"` means `SZS_CLICKHOUSE_URL` is
 empty and the API is holding an in-memory window.
@@ -502,24 +522,23 @@ The variables that matter on this host:
 
 ### The write door
 
-The API's command routes — acknowledge, assign, onboard, silence a device, add, edit or
-remove a device — are protected by an **origin allow-list and a shared token**, both read
-from the API container's runtime environment, plus a kill switch.
+Every write — acknowledge, assign, onboard, fire or silence from the control board, add, edit or
+remove a device — goes to the API's `/api/command`, in **both** modes now, and changes one
+shared store. So every write is authorised, in this order:
 
-**That is an envelope, not authentication, and this runbook says so in those words.** It
-keeps a passer-by from firing a scenario at a demonstration. It is not a security control
-anybody should rely on. The CIAM login (below) gates the page, not the API, so the write
-routes should still not be publicly reachable on this token alone.
+| | A write is accepted with |
+|---|---|
+| `SZS_AUTH_ENABLED=true` (the shared host) | the signed-in reader's **CIAM access token**, which the page sends and the API verifies against the realm's published keys — RS256 only, the realm's issuer, not expired, issued to this site's client. The reader's username becomes the recorded actor. |
+| any | `x-szs-token` equal to `SZS_WRITE_TOKEN` — for a machine caller, a script, `curl` |
+| sign-in off and `SZS_OPEN_WRITES=1` | nothing — **a laptop only**; the API says so in its log at start |
+| sign-in off, no token, no open writes | nothing is accepted; every write fails closed and the screen says it is read-only |
 
-**With `SZS_WRITE_TOKEN` empty, every write route fails closed** and the screen states that
-it is read-only. That is the correct state for a deployment nobody should be able to change
-from a browser, and it is the default in `env.example`. Demo mode is unaffected: it runs in
-the browser and writes nothing to the API.
+`SZS_ALLOWED_ORIGINS` and the kill switch `SZS_DISABLE_WRITES=1` still apply on top.
 
-> **Open question for whoever owns the environment:** whether these routes may be publicly
-> reachable on this shared host at all. Until that is answered, deploy with the token empty.
+**On the shared host, turn the sign-in on.** With it off and open writes off, the page is
+read-only; with it off and open writes on, anyone who reaches the page can change the estate.
 
-Generate one, if the answer is yes and somebody needs to drive Live:
+Generate a write token, if a machine caller needs one:
 
 ```bash
 openssl rand -hex 32
@@ -570,57 +589,58 @@ reachable from the internet.
 
 ### The assistant
 
-The Ask panel reaches a SAM agent over the event mesh, with the topic convention
-`changi-terminal-demo`, `iot-platform` and `farm-monitoring` use. The API holds one broker session and relays; the page asks
-`/api/assistant/status` and `/api/assistant/ask` and never sees the broker.
+The Ask panel reaches a SAM agent over the event mesh **from the page itself**, the way
+`changi-terminal-demo` and `farm-monitoring` do it (`assistant-direct-to-mesh`, Ray's direction
+of 30 September 2026). The page opens its own Solace session the first time the panel is opened,
+publishes each question on the request topic, and waits for the response or error topic to name
+its `correlationId`. No API route stands in between; the API's own session carries Live's
+readings only.
 
 | Topic | Direction |
 |---|---|
-| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/request` | API → SAM gateway → agent |
-| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/response` | agent → API |
-| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/error` | agent → API |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/request` | page → SAM gateway → agent |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/response` | agent → page |
+| `STYL/iot/south-zone-school/system/shared/v1/sam/chat/error` | agent → page |
 
-**In `.env`:** `SZS_SOLACE_URL` (as the API container reaches the broker: `tcps://…:55443`,
-`tcp://…:55555`, or the WebSocket port, `wss://…` / `ws://…`),
-`SZS_SOLACE_USER` and the user's password in `SZS_SOLACE_PASSWORD`; `SZS_SOLACE_VPN` only if the
-broker uses a VPN other than the built-in `default`. That
-client username needs publish on the request topic and subscribe on the response and error
-topics, and nothing else. With the URL or the user unset the panel says *Not connected*.
+**THE BROKER LOGIN IS IN THE BUNDLE.** The six settings below are build arguments of the `web`
+image, compiled into the page's JavaScript, and anyone who opens the page can read them — the
+password included. That was named and accepted when this was decided. **Give the page a
+chat-only client username**, whose ACL allows publishing the request topic and subscribing the
+response and error topics and nothing else; the login the API uses for Live can publish
+readings the Live screen would judge as real, and should not be the one in the bundle.
 
-**Or copy `iot-platform`'s environment as it is.** The SAM POC's login is already on the host in
-`iot-platform`'s `.env`. Its lines can be pasted into this repository's `.env` unchanged, because
-the API service reads the whole `.env` (`env_file` in `docker-compose.yml`, that service only) and
-accepts these names:
+**In `.env`**, read by `docker compose build web` and nowhere else:
 
-| Setting | Read from, first wins |
+| Build argument | Value |
 |---|---|
-| Broker address | `SZS_SOLACE_URL`, `SOLACE_URL`, `VITE_SOLACE_URL` |
-| Message VPN | `SZS_SOLACE_VPN`, `SOLACE_VPN`, `VITE_SOLACE_VPN`; else `default` |
-| Username | `SZS_SOLACE_USER`, `SOLACE_USER`, `VITE_SOLACE_USER` |
-| Password | `SZS_SOLACE_PASSWORD`, `SOLACE_PASSWORD`, `VITE_SOLACE_PASSWORD` |
-| Mode | `SZS_SAM_MODE`, `VITE_SAM_MODE` — `solace` or unset is on; anything else (`mock`) is off |
-| Timeout | `SZS_SAM_TIMEOUT_MS`, `VITE_SAM_TIMEOUT_MS` |
-| Request shape | `SZS_SAM_REQUEST_SHAPE`, `VITE_SAM_SOLACE_REQUEST_SHAPE` |
-| Lenient correlation | `SZS_SAM_LENIENT_CORRELATION`, `VITE_SAM_LENIENT_CORRELATION` (farm's) — off unless `true` |
+| `VITE_SAM_MODE` | `solace` to switch the assistant on; anything else, or unset, is off |
+| `VITE_SOLACE_URL` | the broker's **WebSocket** address, `wss://…` — a browser cannot open the `tcps://` SMF address the API uses |
+| `VITE_SOLACE_VPN` | the message VPN; unset is `default` |
+| `VITE_SOLACE_USER` | the chat-only client username |
+| `VITE_SOLACE_PASSWORD` | its password |
+| `VITE_SAM_TIMEOUT_MS` | optional; 40 000 by default, farm's measured figure. Changi's is 25 000 |
 
-`iot-platform`'s `VITE_SAM_SINGLE_PENDING_FALLBACK` is **not** read: it defaults on there, and
-pasting it would loosen the matching here.
+**Changing any of them is a rebuild**, not a restart: `docker compose up -d --build --no-deps web`.
+`.dockerignore` keeps `.env` out of the build context, so these six build arguments are the only
+way a value reaches the bundle, and `qa/no-build-args.mjs` fails the build on any other.
 
-**The topics are not copied.** `VITE_SOLACE_TOPIC_DOMAIN` and `VITE_SAM_SOLACE_TOPIC_*` name
-`iot-platform`'s own agent and are ignored; only `SZS_SAM_TOPIC_*` moves this repository's topics.
-The `VITE_*` values are read by the API at run time here, never compiled into this bundle.
+The API still reads `VITE_SOLACE_*` as a fallback for its own session, so lines pasted from
+`iot-platform` work for both. Set `SZS_SOLACE_URL` to the SMF address when the page's
+`VITE_SOLACE_URL` is the WebSocket one; the `SZS_*` name wins for the API.
+
+**The topics are not configurable.** `VITE_SOLACE_TOPIC_DOMAIN` and `VITE_SAM_SOLACE_TOPIC_*` in a
+sibling's env name that demonstration's agent; the page ignores them and always uses
+`south-zone-school`.
 
 **On the SAM side** — the agent and the event rule in the SAM POC console — follow
 [`docs/sam-poc-setup.md`](docs/sam-poc-setup.md): the rule's topics and switches, the
 Additional Instructions that make the agent reply with ONE raw JSON object echoing
 `correlationId`, and how to watch it on the wire.
 
-**Strict correlation.** A reply that does not carry the question's `correlationId` inside its body
-is shown to nobody: the response topic is shared by every reader, and `farm-monitoring` made
-strict its default after two tabs on its deployment each rendered the other's answer. A rule that
-appends the id to the topic path, or an agent that answers without it, times out.
-`SZS_SAM_LENIENT_CORRELATION=true` lets an id-less reply reach a lone waiting question — for a
-gateway that cannot echo the id, and unsafe with two readers.
+**Correlation, as Changi does it.** A reply naming another question's `correlationId` is never
+shown. A reply naming no id goes to the question waiting in that page when exactly one is
+waiting — the gateway's known quirk, tolerated on purpose — so two readers who ask within the same
+few seconds of an agent that does not echo the id can see each other's answer. Echo the id.
 
 The request the agent receives:
 
@@ -634,33 +654,31 @@ The request the agent receives:
 ```
 
 That is the estate's flat request, the shape the gateway's *Try Me* takes, with the conversation
-inside `context` as `iot-platform` sends it. `SZS_SAM_REQUEST_SHAPE=payload` or `message` wraps
-it one level down, for a gateway configured to read it there.
+inside `context` as `iot-platform` sends it — the same body the API's relay used to send, so an
+event rule set up for it needs no change.
 
-**What the API waits through.** The gateway's receipt (*"Request received by gateway…"*),
+**What the page waits through.** The gateway's receipt (*"Request received by gateway…"*),
 progress frames, and A2A frames marked `final: false` or still `working`; the answer is read from
 `reply`, `text`, `answer`, `content`, `output`, or an A2A frame's `message.parts`. A reply
 carrying SAM's own `[Template Error …]` is reported as a failure, not shown as the answer. A raw
 line break inside the agent's JSON — the commonest malformation — is repaired before parsing.
+Past the timeout the question fails in words and a late answer is discarded. The agent's own
+ClickHouse connector should be the read-only `szs_agent` user described in
+`agent-draft/szs-agent-config.md`, never `szs_api`.
 
-**Bounded, not authenticated per reader.** The route answers anyone who can reach the page, as
-every read route here does until the API verifies CIAM tokens. So a question is capped at the
-panel's length, at most four wait at once and twenty are accepted a minute, and the answer times
-out at `SZS_SAM_TIMEOUT_MS` (40 s, farm's measured figure; set the agent's own timeout below it). The agent's own ClickHouse connector should be the read-only
-`szs_agent` user described in `agent-draft/szs-agent-config.md`, never `szs_api`.
+**Check it:** open the panel. *Connected* means the page's session is up; *Not connected* carries
+the reason on hover — the mode, a missing setting, a `tcps://` address, or the broker's own
+refusal. Then ask a question and watch `…/sam/chat/>` in the broker's Try-Me console.
 
-**Check it:** `curl -s http://<host>/api/assistant/status` reads `"connected": true` once the
-session is up; the API logs `assistant: broker session up`.
-
-### No build arguments, and the list is closed at zero
+### Six build arguments, all the assistant's, and the list is closed at them
 
 A value passed into a browser bundle at build time is compiled into the shipped JavaScript
-and readable by anyone who opens the page — sibling demos in this estate pass broker and
-administrator credentials that way, which means those values are not secrets once built.
-
-`qa/no-build-args.mjs` fails the build on an `ARG` in either Dockerfile or an `args:` in the
-compose file. Configuration reaches the API from its runtime environment and reaches the
-browser from the API, at runtime, which is the only direction it is allowed to travel.
+and readable by anyone who opens the page. The assistant's Solace settings are passed that way
+by decision, above. Nothing else is: `qa/no-build-args.mjs` fails the build on any other `ARG` in
+either Dockerfile or any other key under an `args:` in the compose file. Every other setting
+reaches the API from its runtime environment and the browser from the API, at runtime, and every
+other credential — the store's, the write token, the sign-in client secret — stays in the api
+container.
 
 ### Convenience aliases
 

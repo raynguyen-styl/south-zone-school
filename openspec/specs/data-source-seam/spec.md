@@ -8,77 +8,22 @@ file, checked by a build gate.
 
 ## Requirements
 
-### Requirement: One platform module is hosted by the browser in demonstration mode and by the API in live mode
-
-The reading generator, the rule engine, the staleness sweeper, both ledgers and the device
-registry SHALL live in one module that imports no view module, touches no document and
-reads no clock, and both hosts SHALL run that same module. Time SHALL enter it as an
-argument on every call rather than being read inside it.
-
-The first question a technical evaluator asks is whether the live system is the same system
-as the one on the presenter's laptop. "The same file, the same tests" is only a defensible
-answer while it is mechanically checked. The day a view import or a call to the current time
-slips in, the two hosts begin to judge differently, quietly, and the claim becomes something
-nobody noticed was no longer true.
-
-#### Scenario: A view import or a clock read fails the build
-
-- **WHEN** a module in the platform layer imports a view module, touches the document or
-  reads the current time
-- **THEN** the build fails and names the file and the reference
-
-#### Scenario: Both hosts reach the same judgement
-
-- **WHEN** the platform is booted from a browser-shaped harness and from a server-shaped
-  harness over the same 200-tick simulated day
-- **THEN** both produce identical alarm sequences, entry for entry
-
-#### Scenario: One module owns the clock in the browser
-
-- **WHEN** the browser modules are searched for a wall-clock read
-- **THEN** only the entry module reads the URL, asks for the current time or holds a timer
-
-### Requirement: The demonstration runs with no server, no database and no network
-
-In demonstration mode the platform SHALL be hosted in the browser, and the whole
-demonstration, including firing a scenario, raising an alarm, drilling to a device and
-onboarding a school package, SHALL complete with no API process, no database and no
-outbound request. No capability the demonstration depends on SHALL be reachable only
-through a server.
-
-The pitch is the deliverable and the pitch machine may be borrowed, on a network that is not
-ours. A demonstration that needs a container to start before it shows anything has a failure
-mode whose recovery time is longer than the meeting, and the buyer watching that recovery
-concludes the product is fragile rather than that the venue is.
-
-#### Scenario: The built bundle works with the network off
-
-- **WHEN** the built bundle is opened with no API running and every network interface
-  disabled
-- **THEN** the estate, the school twin, the control board and package onboarding all work,
-  and no request leaves the page
-
-#### Scenario: The demonstration survives the API being down
-
-- **WHEN** the API host is unavailable and the application is in demonstration mode
-- **THEN** the full demonstration walk completes unchanged
-- **AND** nothing on screen reports an error against a service the demonstration does not use
-
 ### Requirement: Changing mode swaps the transport and nothing above it
 
-Both modes SHALL be served through one transport interface, and changing mode SHALL stop one
-transport, start the other and remount the current section without recreating the store, the
-views or the ledgers. No module above the transport SHALL branch on which mode is running.
+Both data sources SHALL be served through one transport interface, constructed with the source,
+and changing mode SHALL stop one transport, start one for the other source and remount the
+current section without recreating the store or the views. No module above the transport SHALL
+branch on which source is shown.
 
-The claim being made on stage is that these are two hostings of one system. If the screens
+The claim being made on stage is that these are one system with two event sources. If the screens
 are written twice, once per mode, then the mode that was rehearsed is not the mode that is
 demonstrated, and every per-mode branch is a defect that only one audience ever sees.
 
 #### Scenario: A mode change keeps the screen it was on
 
-- **WHEN** the mode is changed from demonstration to live and back while a section is open
-- **THEN** the same section is on screen afterwards with the same selection, and the store
-  and both ledgers were never recreated
+- **WHEN** the mode is changed from Demo to Live and back while a section is open
+- **THEN** the same section is on screen afterwards with the same selection, and each source's
+  ledgers are as the API holds them
 
 #### Scenario: No view names a mode
 
@@ -89,8 +34,7 @@ demonstrated, and every per-mode branch is a defect that only one audience ever 
 #### Scenario: One interface answers for both hosts
 
 - **WHEN** the operations a view may call on the transport are enumerated
-- **THEN** the same set is implemented by both transports, and no view calls anything outside
-  it
+- **THEN** one transport implements them for both sources, and no view calls anything outside it
 
 ### Requirement: A reading is classified once, by the platform, and never again by a view
 
@@ -289,3 +233,61 @@ unchanged.
 
 - **WHEN** a school's updated structure no longer carries a device
 - **THEN** no reading or history for that device's topic is held, counted or charted
+
+### Requirement: One platform module is hosted by the API for both data sources
+
+The reading generator, the rule engine, the staleness sweeper, both ledgers and the device
+registry SHALL live in one module that imports no view module, touches no document and reads no
+clock, and the API SHALL host one instance of it per data source. Time SHALL enter it as an
+argument on every call rather than being read inside it.
+
+The question a technical evaluator asks — is the demonstration the same system as the delivered
+one — now has a structural answer: it is the same process, the same module and the same store,
+with a different broker in front of it. The purity gate keeps the module host-agnostic, which is
+what lets a simulated day still run in-process in the gates.
+
+#### Scenario: A view import or a clock read fails the build
+
+- **WHEN** a module in the platform layer imports a view module, touches the document or reads
+  the current time
+- **THEN** the build fails and names the file and the reference
+
+#### Scenario: One module owns the clock in the browser
+
+- **WHEN** the browser modules are searched for a wall-clock read
+- **THEN** only the entry module reads the URL, asks for the current time or holds a timer
+
+### Requirement: A screen that opens between reports is sent what the API holds
+
+When a screen opens a data source's stream and cannot resume one, the API SHALL first send it the
+current picture: each installed device's last reading, each silent device's silence after it,
+both ledgers and the last window's tick. The picture SHALL be written before the screen joins the
+stream's clients, so no later event can be applied before an older one from the picture. A
+replayed reading SHALL carry no release stamp, so no delivery figure is computed for it. A screen
+resuming a stream whose gap the API still holds SHALL be sent that gap and not the picture.
+
+The page no longer generates its own readings, so without this a screen opened in Live read "no
+report yet" on every device for up to a whole reporting interval while the API held every one of
+them.
+
+#### Scenario: A screen opened between reports draws every device
+
+- **WHEN** a screen opens a source whose devices have reported, one of them since silenced
+- **THEN** it holds every device that has reported, the silent one with its missed reports, and
+  both ledgers, before the next report arrives
+
+#### Scenario: A replayed reading is not timed as a delivery
+
+- **WHEN** a device's detail is opened on a screen that received its reading in the picture
+- **THEN** the delivery block says the report was released before the screen opened and states
+  no figure
+
+#### Scenario: A removed device is not replayed
+
+- **WHEN** a device is removed after it reported and a screen then opens the source
+- **THEN** the picture does not carry that device
+
+#### Scenario: A screen from before a restart gets the picture
+
+- **WHEN** a screen resumes with an event id this API process never issued
+- **THEN** it is sent the picture rather than nothing

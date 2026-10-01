@@ -23,7 +23,9 @@
 import { chromium } from '@playwright/test';
 import process from 'node:process';
 
-const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:4173';
+// THE COMPOSE STACK BY DEFAULT (broker-fed-both-modes): Demo is served by the API now, so a static
+// preview of dist/ with no API behind it can no longer show it.
+const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:8300';
 
 /** What a rendered topic looks like, wherever it has been printed. */
 const TOPIC = /styl\/fm\//;

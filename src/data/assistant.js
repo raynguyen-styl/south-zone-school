@@ -5,11 +5,42 @@
  * cannot word the same statement two ways — and so a reviewer reading `src/data/` sees
  * everything the panel claims.
  *
- * **NO ANSWER LIVES HERE.** The suggestions are questions, not replies. Until the assistant is
- * wired to the API the panel says it is not connected; nothing in this file stands in for it.
+ * **NO ANSWER LIVES HERE.** The suggestions are questions, not replies. When the page cannot
+ * reach the agent the panel says it is not connected; nothing in this file stands in for it.
  *
  * @module data/assistant
  */
+
+/**
+ * The agent's topic domain. **PINNED, NOT CONFIGURED**: a sibling demonstration's env pasted
+ * into this one carries its own domain, and following it would send this estate's questions to
+ * that demonstration's agent.
+ */
+export const SAM_TOPIC_DOMAIN = 'south-zone-school';
+
+/** The topic triple `changi-terminal-demo` and its siblings use, for this estate's domain. */
+export const SAM_TOPICS = Object.freeze({
+  request: `STYL/iot/${SAM_TOPIC_DOMAIN}/system/shared/v1/sam/chat/request`,
+  response: `STYL/iot/${SAM_TOPIC_DOMAIN}/system/shared/v1/sam/chat/response`,
+  error: `STYL/iot/${SAM_TOPIC_DOMAIN}/system/shared/v1/sam/chat/error`,
+});
+
+/** How the page names itself on the shared topics. The agent may branch on it. */
+export const SAM_SOURCE = 'south-zone-schools';
+
+/** Who answers, at the head of each reply. */
+export const ASSISTANT_AGENT_NAME = 'South Zone Schools Analyst';
+
+/**
+ * `farm-monitoring`'s measured timeout: a history question is three to five tool calls through
+ * the gateway and the database connector. Changi's is 25 s. Past it the question fails and a late
+ * answer is discarded. The agent's own timeout on the SAM POC should be set BELOW it, so a slow
+ * answer arrives as an error frame rather than as silence.
+ */
+export const SAM_TIMEOUT_MS = 40_000;
+
+/** How long the panel's first check waits for the page's broker session to open. */
+export const SAM_CONNECT_WAIT_MS = 10_000;
 
 /** The panel's name, in the band and at the head of the panel. */
 export const ASSISTANT_TITLE = 'Assistant';
@@ -21,11 +52,12 @@ export const ASSISTANT_INTRO = 'Ask about anything on screen — why an alarm fi
 /**
  * Where the answers come from, under the conversation.
  *
- * The agent reads the Live history and the platform's rules. It cannot see a session running
- * in the presenter's browser, and the panel says so rather than letting a reader assume it can.
+ * The agent reads the stored history and the platform's rules. Both sources are stored since
+ * `broker-fed-both-modes`, each row naming its own, so the sentence no longer says the agent
+ * cannot see Demo — that stopped being true when Demo stopped running in the browser.
  */
-export const ASSISTANT_BASIS = 'Answers come from the Live history and the platform’s rules. '
-  + 'The assistant cannot see a Demo session. Check anything important against the screen.';
+export const ASSISTANT_BASIS = 'Answers come from the stored history — Demo and Live, kept '
+  + 'apart — and the platform’s rules. Check anything important against the screen.';
 
 /** The connection states, as the words the panel prints. */
 export const ASSISTANT_STATE = Object.freeze({

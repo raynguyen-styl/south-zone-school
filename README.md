@@ -48,14 +48,29 @@ model seen at different distances, not four screens.
 ledgers, the assignment rules and the roll-up. It imports no view, touches no DOM and reads
 no clock.
 
-- **Demo** hosts it in the browser, driven by the control board. No API, no database, no
-  network — a pitch that depends on a container starting is a pitch that can fail in the
-  room.
-- **Live** hosts it in the API container, reading from a store.
+**Both sources go through the API and the store; only the event source differs** (Ray, 30
+September 2026):
 
-It is the same file in both, and `qa/platform-purity.mjs` fails the build if it ever stops
-being. A test boots it from a browser-shaped harness and a Node-shaped one and asserts
-byte-identical alarm sequences over a simulated day.
+```
+Demo:  API generator ──MQTT──► mosquitto ──MQTT──► API ─┐
+Live:  devices ──► Solace ────────────────────────► API ─┤ one platform instance per source
+                                                         ▼
+                     ClickHouse szs.* — every row says data_source demo | live
+                                                         ▼
+                         the page, one transport, the toggle picks the source
+```
+
+- **Demo** — the API produces the readings, driven by the control board, publishes them to
+  `atlantic-platform/common`'s Mosquitto, takes them back off it and judges them. The
+  demonstration's clock (07:00 SGT, 60× real time by default) is the server's, shared by every
+  viewer.
+- **Live** — the API takes readings from devices on the Solace event mesh, at real time.
+
+Both write to `atlantic-super-admin`'s ClickHouse, which also holds **the estate itself** —
+roster, plans, rooms, devices — seeded from the build's packages on first start. The platform
+module is the same file for both; `qa/platform-purity.mjs` fails the build if it ever reaches
+for a DOM or a clock, and a test proves that producing, publishing, ingesting and sweeping a day
+judges it exactly as the in-process `tick` the gates run.
 
 ### The third school, from its floor plan file
 
@@ -84,11 +99,11 @@ because that is what the topic contract can name; a label of at most forty chara
 the settings `src/data/registry.js` declares for that type, within its bounds. A refusal comes
 back in words.
 
-**A change lives where the platform lives.** In Demo, that is this browser's session. In Live,
-it is the API process, which tells every connected screen on `styl/fm/$sys/registry`. Nothing is
-written back to a school's package under `src/data/packages/`, so a reload in Demo or an API
-restart in Live returns a school to its package. In Live the commands are writes, so they fail
-closed without `SZS_WRITE_TOKEN` ([DEPLOY.md](DEPLOY.md)).
+**A change is written to the store.** A device added, edited or removed — and a school onboarded
+— is applied to both sources, written to ClickHouse, and announced to every connected screen on
+`styl/fm/$sys/registry`, so it survives a reload and a restart. Every write is authorised: the
+signed-in reader's CIAM token when the sign-in is on, otherwise the write token, or
+`SZS_OPEN_WRITES=1` on a laptop ([DEPLOY.md](DEPLOY.md)).
 
 ### The control board
 
@@ -108,20 +123,25 @@ what to click, what to say, and where the answer to every question is on screen.
 
 ```bash
 cp env.example .env          # once; the only file that differs between local and prod
-sh db/clickhouse/provision.sh backend-clickhouse-1   # once; see below
+docker compose -f ../common/docker-compose.yml up -d                       # Mosquitto
+docker compose -f ../atlantic-super-admin/docker-compose.yml up -d clickhouse
+sh db/clickhouse/provision.sh clickhouse   # once, and after a schema change
 docker compose up -d --build
 ```
 
-Then **http://localhost:8300**.
+Then **http://localhost:8300**. On a laptop, `SZS_OPEN_WRITES=1` in `.env` lets the page write
+without signing in; never on the shared host.
 
-One compose file for both deployments, and no database of its own. The API joins the
-platform network `solace-pubsub-geo-filtering_backend` and keeps Live's history in a `szs`
-database on the ClickHouse it finds there as `clickhouse`: bibo-bus's local one on a laptop,
-which needs bibo-bus's backend up with its `local` profile, and the shared one on the UAT
-host. `provision.sh` creates that database and its user once per machine. Empty
-`SZS_CLICKHOUSE_URL` and the API runs an in-memory window instead, and the screen states
-that depth rather than implying a database. `docker compose run --rm seed` writes a few days
-of marked history into an empty store.
+One compose file for both deployments, and no database or broker of its own. The API joins the
+platform network `solace-pubsub-geo-filtering_backend` and finds `clickhouse`
+(`atlantic-super-admin`'s) and `mosquitto` (`atlantic-platform/common`'s) there, on the laptop
+and on EC2 alike; Live's broker is the SAM POC's Solace, from `SZS_SOLACE_*`. The Ask panel
+reaches the SAM agent over that broker **from the page**, as `changi-terminal-demo` does, with
+the `web` image's six `VITE_SOLACE_*` / `VITE_SAM_*` build arguments — compiled into the bundle,
+login included, so give it a chat-only broker user (`DEPLOY.md`, *The assistant*). `provision.sh`
+creates the `szs` database — history and estate — and its user. With the store unreachable the
+API installs the build's own schools, keeps history in memory, stores nothing, and the screen
+says so. `docker compose run --rm seed` writes a few days of marked history into an empty store.
 
 `npm run dev` remains the inner loop for editing the frontend, and is not how the
 demonstration is run.
@@ -134,8 +154,10 @@ Useful query parameters:
 | `?tab=dashboard\|operations\|devices\|analysis` | Which working area. |
 | `?school=&block=&level=&room=&device=` | Open the dashboard at any altitude, cold. |
 | `?panel=board` | Open the control board in the dashboard's side panel. |
-| `?seed=<int>` | Reproducible run, so a rehearsal matches the pitch. |
-| `?speed=<int>` | Demonstration clock multiplier. Demo only; the screen states it. |
+
+The demonstration's seed, start and speed are the API's (`SZS_SEED`, `SZS_DEMO_START`,
+`SZS_DEMO_SPEED`), because the demonstration is now shared by every viewer; `?seed=` and
+`?speed=` no longer do anything.
 
 ## Verification
 

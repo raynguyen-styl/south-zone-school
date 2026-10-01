@@ -17,15 +17,16 @@
  * no screen captions itself as simulated, and that nothing prints a zero where it means
  * nothing.
  *
- * Run: `npm run smoke` against the dev preview, or
- * `SZS_SMOKE_BASE=http://127.0.0.1:8300 npm run smoke` against the compose deployment.
+ * Run: `npm run smoke` against the compose stack on :8300 — Demo is served by the API now
+ * (broker-fed-both-modes), so a static preview with no API behind it cannot show it — or
+ * `SZS_SMOKE_BASE=https://<host> npm run smoke` against a deployment.
  */
 
 import process from 'node:process';
 import { chromium } from '@playwright/test';
 import { STAGED_FLOOR_PLAN_PATH } from './lib/stagedFloorPlan.mjs';
 
-const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:4173';
+const BASE = process.env.SZS_SMOKE_BASE ?? 'http://127.0.0.1:8300';
 /** How long to let a report settle before reading the screen. */
 const SETTLE_MS = Number(process.env.SZS_SMOKE_SETTLE_MS ?? 2_500);
 
@@ -608,8 +609,13 @@ notes.push(`control board offers ${tiles} scenarios`);
 
 // A FIGURE OPENS WHAT IT COUNTS, AND AN ITEM GOES TO ITS ROOM.
 {
-  const cell = page.locator('.navbar__cell:not([hidden])').first();
-  if (await cell.count() > 0) {
+  // PINNED BY ITS KIND, not by being first: the scenario just fired raises its alarm at the next
+  // report, and a cell that appears to the left of this one mid-step would otherwise become
+  // "first" and have its closed list clicked.
+  const firstShown = page.locator('.navbar__cell:not([hidden])').first();
+  const kind = await firstShown.count() > 0 ? await firstShown.getAttribute('data-kind') : null;
+  const cell = page.locator(`.navbar__cell[data-kind="${kind}"]`);
+  if (kind && await cell.count() > 0) {
     const figure = Number(await cell.locator('.navbar__cellValue').textContent());
     await cell.locator('summary').click();
     await page.waitForTimeout(300);
@@ -827,24 +833,38 @@ await page.waitForTimeout(1_000);
         check(await page.locator('.palette__item').count() === 12, 'fitting', 'the level panel does not offer the twelve sensor types.');
         const target = await pointInside('.plan__room:not([data-kind="corridor"]) .plan__roomFill', '.plan__room');
         const source = page.locator('.palette__item').first();
-        if (target && await source.count() === 1) {
+        // THE ROOM IS FOLLOWED BY ITS IDENTITY, NOT BY ITS STATE. Its "waiting" state lasts until
+        // the API's next report, which at the demonstration's speed is seconds away, so a room
+        // found by being NO_DATA is found or not depending on where in the report cycle the walk is.
+        const roomId = target
+          ? await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.plan__room')?.getAttribute('data-room') ?? null, target)
+          : null;
+        if (target && roomId && await source.count() === 1) {
           const from = await source.boundingBox();
           await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
           await page.mouse.down();
           await page.mouse.move(target.x, target.y, { steps: 12 });
           await page.mouse.up();
+          // Drawn as waiting as soon as the new structure is drawn, and before its first report.
+          const waited = await page.waitForFunction(
+            (id) => document.querySelector(`.plan__room[data-room="${id}"]`)?.getAttribute('data-status') === 'NO_DATA',
+            roomId,
+            { timeout: SETTLE_MS, polling: 50 },
+          ).then(() => true, () => false);
+          const drawn = await page.evaluate((id) => document.querySelector(`.plan__room[data-room="${id}"]`)?.getAttribute('data-status') ?? 'absent', roomId);
+          check(waited, 'fitting', `the room a device was dropped on was never drawn as waiting for its first report; it is drawn ${drawn}.`);
           await page.waitForTimeout(SETTLE_MS);
           const said = await page.evaluate(() => document.querySelector('.palette__status')?.textContent ?? '');
           check(/^Fitted a /.test(said), 'fitting', `dragging a type onto a room did not fit it: "${said}"`);
-          check((await page.locator('.plan__room[data-status="NO_DATA"]').count()) === 1, 'fitting', 'the room a device was dropped on is not drawn as waiting for its first report.');
           notes.push(`dragged a sensor type onto a room: ${said}`);
         } else {
           fail('fitting', 'no room on the floor plan, or no palette entry, to drag between.');
         }
 
         // Into that room, and fit a second type without dragging.
-        const fitted = page.locator('.roomList__button[data-status="NO_DATA"]').first();
-        if (await fitted.count() === 1) {
+        const fitted = page.locator(`.roomList__button[data-room="${roomId}"]`);
+        check(!roomId || await fitted.count() === 1, 'fitting', 'the room a device was fitted to is not in the room list.');
+        if (roomId && await fitted.count() === 1) {
           await fitted.click();
           await page.waitForTimeout(SETTLE_MS);
           check((await page.locator('.palette__item[data-fitted="true"]').count()) === 1, 'fitting', 'the room panel does not mark the fitted type as fitted.');
@@ -921,9 +941,9 @@ await open('?tab=operations');
 
 // ----------------------------------------------------------------- the assistant
 
-// **ASKED FROM THE BAND, HONEST ABOUT ITS CONNECTION, AND NEVER ANSWERING FOR ITSELF.** Until
-// the API has an assistant route the panel must say it is not connected and mark a question
-// as not sent; once it is wired, a question gets a reply bubble instead.
+// **ASKED FROM THE BAND, HONEST ABOUT ITS CONNECTION, AND NEVER ANSWERING FOR ITSELF.** A page
+// built without the assistant's Solace settings must say it is not connected and mark a question
+// as not sent; one built with them and reaching the agent gets a reply bubble instead.
 {
   await page.locator('.navbar__ask').click();
   check(await page.locator('.assistant').isVisible(), 'assistant', 'the Ask control did not open the assistant panel.');

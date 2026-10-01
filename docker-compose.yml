@@ -12,11 +12,12 @@
 # this stack's database and user on either, once. With no store address the API runs an
 # in-memory window and the screen says so.
 #
-# **NO BUILD ARGUMENTS ANYWHERE, AND THE LIST IS CLOSED AT ZERO.** Anything passed to a
-# browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
-# who opens the page. Configuration reaches the browser from the API at runtime and reaches
-# the API from the environment. `qa/no-build-args.mjs` fails the build on an `ARG` in any
-# Dockerfile or an `args:` here.
+# **SIX BUILD ARGUMENTS, ALL THE PAGE'S ASSISTANT, AND THE LIST IS CLOSED AT THEM.** Anything
+# passed to a browser bundle at build time is compiled into the shipped JavaScript and readable
+# by anyone who opens the page — which, for the assistant's Solace login, was accepted by Ray on
+# 30 September 2026 to wire the page as changi-terminal-demo is. Every other setting reaches
+# the browser from the API at runtime and the API from the environment. `qa/no-build-args.mjs`
+# fails the build on any other `ARG` or `args:` key.
 #
 #   cp env.example .env
 #   docker compose up -d --build
@@ -27,6 +28,20 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # THE SIX BUILD ARGUMENTS, AND THE LIST IS CLOSED AT THEM (assistant-direct-to-mesh). The
+      # page asks the SAM agent over its own Solace session, as changi-terminal-demo does, so the
+      # broker login is COMPILED INTO THE BUNDLE and readable by anyone who opens the page — Ray's
+      # decision of 30 September 2026, made after that was named. Each takes its value from
+      # `.env` by name. VITE_SOLACE_URL is the broker's WebSocket address (wss://…), not the
+      # API's tcps:// one. Changing any of them is a rebuild: `docker compose up -d --build web`.
+      # `qa/no-build-args.mjs` fails on any other.
+      args:
+        - VITE_SAM_MODE
+        - VITE_SOLACE_URL
+        - VITE_SOLACE_VPN
+        - VITE_SOLACE_USER
+        - VITE_SOLACE_PASSWORD
+        - VITE_SAM_TIMEOUT_MS
     image: szs-facilities-web
     container_name: szs-facilities-web
     restart: unless-stopped
@@ -38,8 +53,7 @@ services:
       - "${SZS_HTTP_PORT:-8300}:8080"
     environment:
       # The page and the API are same-origin: nginx proxies /api to the api service, so the
-      # browser makes no cross-origin request and there is nothing for a build argument to
-      # carry. This is the name it proxies to.
+      # browser makes no cross-origin request to it. This is the name it proxies to.
       SZS_API_UPSTREAM: "api:${SZS_API_PORT:-8401}"
     depends_on:
       - api
@@ -67,10 +81,10 @@ services:
     container_name: szs-facilities-api
     restart: unless-stopped
     # THE WHOLE `.env`, TO THIS CONTAINER ONLY. So the SAM POC's broker login can be pasted from
-    # iot-platform's environment under its own names (SOLACE_* / VITE_SOLACE_* / VITE_SAM_*) and
-    # reach the API without a line here per name. The API is already the one place credentials
-    # live; the web container gets none of this. `required: false` keeps a checkout with no
-    # `.env` starting. Values under `environment:` below still win.
+    # iot-platform's environment under its own names (SOLACE_* / VITE_SOLACE_*) and reach the
+    # API without a line here per name. The web container's environment gets none of this; its
+    # bundle gets the six build arguments above and nothing else. `required: false` keeps a
+    # checkout with no `.env` starting. Values under `environment:` below still win.
     env_file:
       - path: .env
         required: false
@@ -108,18 +122,19 @@ services:
       SZS_OIDC_CLIENT_SECRET: "${SZS_OIDC_CLIENT_SECRET:-}"
       SZS_OIDC_REDIRECT_URI: "${SZS_OIDC_REDIRECT_URI:-}"
       SZS_OIDC_TOKEN_ENDPOINT: "${SZS_OIDC_TOKEN_ENDPOINT:-}"
-      # THE ASSISTANT: a SAM agent over the event mesh, the Changi topic convention. The broker
-      # login stays in this container; the page asks /api/assistant/*. Unset = not connected.
+      # LIVE'S EVENT MESH: the Solace session that takes in devices' readings on styl/fm/>. The
+      # SMF address (tcps://…) works here; the page's assistant has its own session, above.
       SZS_SOLACE_URL: "${SZS_SOLACE_URL:-}"
       SZS_SOLACE_VPN: "${SZS_SOLACE_VPN:-}"
       SZS_SOLACE_USER: "${SZS_SOLACE_USER:-}"
-      SZS_SAM_TOPIC_DOMAIN: "${SZS_SAM_TOPIC_DOMAIN:-south-zone-school}"
-      SZS_SAM_TOPIC_REQUEST: "${SZS_SAM_TOPIC_REQUEST:-}"
-      SZS_SAM_TOPIC_RESPONSE: "${SZS_SAM_TOPIC_RESPONSE:-}"
-      SZS_SAM_TOPIC_ERROR: "${SZS_SAM_TOPIC_ERROR:-}"
-      SZS_SAM_TIMEOUT_MS: "${SZS_SAM_TIMEOUT_MS:-40000}"
-      SZS_SAM_REQUEST_SHAPE: "${SZS_SAM_REQUEST_SHAPE:-flat}"
-      SZS_ASSISTANT_NAME: "${SZS_ASSISTANT_NAME:-South Zone Schools Analyst}"
+      # THE DEMONSTRATION'S BROKER: atlantic-platform/common's Mosquitto, by name on the platform
+      # network, never published beyond it. The API's generator publishes here and reads back.
+      SZS_MQTT_URL: "${SZS_MQTT_URL:-mqtt://mosquitto:1883}"
+      # The demonstration clock, shared by every viewer: start (hh:mm SGT, today) and speed.
+      SZS_DEMO_START: "${SZS_DEMO_START:-07:00}"
+      SZS_DEMO_SPEED: "${SZS_DEMO_SPEED:-60}"
+      # Writes open to the page with the sign-in off. A laptop only; never on the shared host.
+      SZS_OPEN_WRITES: "${SZS_OPEN_WRITES:-}"
     deploy:
       resources:
         limits:

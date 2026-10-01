@@ -4,21 +4,20 @@
 # package manager and no application source, because a static prototype that needs a
 # process is a prototype that can fall over mid-meeting.
 #
-# BUILD ARGUMENTS: THERE ARE NONE, AND THE LIST IS CLOSED AT ZERO.
+# BUILD ARGUMENTS: SIX, ALL THE PAGE'S ASSISTANT, AND THE LIST IS CLOSED AT THEM.
 #
-# That is a decision, not an oversight, so it is stated here rather than left to be inferred
-# from an absence. Anything passed to a browser bundle at build time is compiled into the
-# shipped JavaScript and readable by anyone who opens the page or fetches the asset. Sibling
-# demos in this estate pass broker and administrator credentials that way, which means those
-# values are not secrets once built.
+# Anything passed to a browser bundle at build time is compiled into the shipped JavaScript and
+# readable by anyone who opens the page or fetches the asset. Until `assistant-direct-to-mesh`
+# this image took none. Since Ray's decision of 30 September 2026 the page asks the SAM agent
+# over its own Solace session, as changi-terminal-demo and farm-monitoring do, and the six
+# arguments below are that session's settings — INCLUDING THE BROKER LOGIN, which is therefore
+# public once built. That was named and accepted; a chat-only broker user limited to the
+# assistant's three topics is what reduces it.
 #
-# This prototype has no backend, no broker, no identity provider and no history API, so it
-# has nothing to configure that could be sensitive — see the same statement at the top of
-# `src/config/env.js`, which is the only module that reads build-time configuration.
-#
-# IF THAT EVER CHANGES: the credential belongs in a server-side container that holds it as
-# RUNTIME environment, where `docker history` cannot show it. It does not belong here, and
-# no `ARG` may be added to this file to carry one.
+# Every other credential — the store's, the write token, the sign-in client secret — belongs in
+# the api container's RUNTIME environment, where `docker history` cannot show it and no bundle
+# can carry it. `qa/no-build-args.mjs` fails the build on any `ARG` not listed below, and
+# `.dockerignore` keeps `.env` out of this build, so these six are the only way in.
 #
 # ARCHITECTURE: build this ON the target host. The UAT host is aarch64 (AWS Graviton).
 # node:22-alpine and nginx:alpine are both multi-arch and vanilla JS has no native
@@ -45,6 +44,16 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
 COPY . .
+
+# The assistant's settings, read by `src/config/env.js` `assistantSettings()` and nothing else.
+# An ARG is in the environment of the RUN lines of its stage, which is where Vite reads it; it
+# never reaches the nginx stage below except as what the bundle was built with.
+ARG VITE_SAM_MODE
+ARG VITE_SOLACE_URL
+ARG VITE_SOLACE_VPN
+ARG VITE_SOLACE_USER
+ARG VITE_SOLACE_PASSWORD
+ARG VITE_SAM_TIMEOUT_MS
 
 RUN npm run build
 

@@ -128,6 +128,9 @@ test('a room’s capacity is the room’s, and every device in it carries the ne
 test('a removed device’s alarm clears through the rule engine, and its work order does not move', () => {
   const p = boot();
   const device = p.registryOf(SCHOOL).devices.find((d) => d.type === 'washroom-air');
+  // It reports once first: a device that has never reported reads "no report yet" and misses
+  // nothing, so only one that STOPPED reporting goes stale.
+  p.tick(START);
   run(p, 'silenceDevice', { topic: device.topic });
   const reports = sensorTypeById(device.type).staleAfterMissed + 1;
   let at = START;

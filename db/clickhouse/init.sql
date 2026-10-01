@@ -177,3 +177,152 @@ CREATE TABLE IF NOT EXISTS szs.installs
 )
 ENGINE = ReplacingMergeTree(at)
 ORDER BY school_id;
+
+-- ================================================================== the data source
+--
+-- **BOTH MODES WRITE HERE NOW** (broker-fed-both-modes, Ray, 30 September 2026). Demo readings
+-- come from the API's generator through Mosquitto, Live readings from devices through Solace,
+-- and every row says which. Rows written before this column existed were all Live, which is
+-- what the default keeps them meaning. Alarm and work-order ids are numbered per source, so a
+-- current-state query groups by (data_source, id) — never by the id alone.
+ALTER TABLE szs.readings    ADD COLUMN IF NOT EXISTS data_source LowCardinality(String) DEFAULT 'live';
+ALTER TABLE szs.alarms      ADD COLUMN IF NOT EXISTS data_source LowCardinality(String) DEFAULT 'live';
+ALTER TABLE szs.work_orders ADD COLUMN IF NOT EXISTS data_source LowCardinality(String) DEFAULT 'live';
+
+-- ---------------------------------------------------------- the daily aggregate, v2
+--
+-- **REPLACES `readings_daily`, WHICH WAS WRONG TWICE.** It had no source in its key, so Demo and
+-- Live sums would merge into one row; and as a plain SummingMergeTree it summed `min_value` and
+-- `max_value` whenever parts merged, so a stored minimum was the sum of the minimums of whatever
+-- had merged. It is derived data, so it is rebuilt rather than repaired: true min and max as
+-- SimpleAggregateFunction, the source in the key, and a one-time backfill from the raw readings
+-- still held. The old table and view are left in place, unread, for an administrator to drop.
+CREATE TABLE IF NOT EXISTS szs.readings_daily_v2
+(
+    data_source   LowCardinality(String),
+    day           Date,
+    school_id     LowCardinality(String),
+    room_id       String,
+    device_id     String,
+    metric        LowCardinality(String),
+    samples       SimpleAggregateFunction(sum, UInt64),
+    simulated     SimpleAggregateFunction(sum, UInt64),
+    min_value     SimpleAggregateFunction(min, Float64),
+    max_value     SimpleAggregateFunction(max, Float64),
+    sum_value     SimpleAggregateFunction(sum, Float64)
+)
+ENGINE = AggregatingMergeTree
+ORDER BY (data_source, school_id, room_id, device_id, metric, day)
+TTL day + INTERVAL 400 DAY;
+
+-- ONCE, AND BEFORE THE VIEW: backfilled only while the table is empty, and before the view that
+-- feeds it exists, so no reading is counted by both.
+INSERT INTO szs.readings_daily_v2
+SELECT
+    data_source,
+    toDate(at)                     AS day,
+    school_id,
+    room_id,
+    device_id,
+    metric,
+    count()                        AS samples,
+    countIf(quality = 'simulated') AS simulated,
+    min(value)                     AS min_value,
+    max(value)                     AS max_value,
+    sum(value)                     AS sum_value
+FROM szs.readings
+WHERE (SELECT count() FROM szs.readings_daily_v2) = 0
+GROUP BY data_source, day, school_id, room_id, device_id, metric;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS szs.readings_daily_v2_mv
+TO szs.readings_daily_v2
+AS SELECT
+    data_source,
+    toDate(at)                     AS day,
+    school_id,
+    room_id,
+    device_id,
+    metric,
+    count()                        AS samples,
+    countIf(quality = 'simulated') AS simulated,
+    min(value)                     AS min_value,
+    max(value)                     AS max_value,
+    sum(value)                     AS sum_value
+FROM szs.readings
+GROUP BY data_source, day, school_id, room_id, device_id, metric;
+
+-- ======================================================================= the estate
+--
+-- **THE ESTATE IS DATA IN THE STORE, FOR BOTH SOURCES.** The roster, each onboarded school's
+-- plan, its rooms and its devices. Written by INSERT only — a change is a new row with a higher
+-- `version`, a removal is a row with `deleted = 1` — so `szs_api` keeps its SELECT, INSERT grant
+-- and nothing is rewritten in place. Read with FINAL and `deleted = 0`. Seeded by the API on its
+-- first start from the packages the build installs, and never again.
+
+-- The contract roster. Real and public: names, addresses, clusters and coordinates.
+CREATE TABLE IF NOT EXISTS szs.schools
+(
+    school_id     LowCardinality(String),
+    name          String,
+    cluster       LowCardinality(String),
+    level         LowCardinality(String),
+    address       String,
+    postal_code   String,
+    lat           Float64,
+    lng           Float64,
+    version       UInt64,
+    deleted       UInt8 DEFAULT 0
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY school_id;
+
+-- Each onboarded school's plan: its footprint and its rooms, as the package or the uploaded
+-- floor plan file states them. `origin` is `build` (a package in the bundle) or `upload`.
+CREATE TABLE IF NOT EXISTS szs.school_plans
+(
+    school_id     LowCardinality(String),
+    plan_id       String,
+    origin        LowCardinality(String),
+    package       String,
+    version       UInt64,
+    deleted       UInt8 DEFAULT 0
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY school_id;
+
+-- Every room, derived from its school's plan when the school is installed. Here so a room can
+-- be found by its name — the agent's connector reads it — not as a second authority on geometry.
+CREATE TABLE IF NOT EXISTS szs.rooms
+(
+    school_id     LowCardinality(String),
+    room_id       String,
+    block_id      LowCardinality(String),
+    level         UInt16,
+    kind          LowCardinality(String),
+    label         String,
+    area_m2       Float64,
+    capacity      Nullable(UInt32),
+    version       UInt64,
+    deleted       UInt8 DEFAULT 0
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (school_id, room_id);
+
+-- Every fitted device. `settings` is the JSON of the settings the device's type declares, and
+-- `position` keeps the order a school's devices are read in, which is the order its readings
+-- are generated in.
+CREATE TABLE IF NOT EXISTS szs.devices
+(
+    school_id     LowCardinality(String),
+    device_id     String,
+    room_id       String,
+    block_id      LowCardinality(String),
+    sensor_type   LowCardinality(String),
+    label         String,
+    settings      String,
+    position      UInt32,
+    version       UInt64,
+    deleted       UInt8 DEFAULT 0
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY (school_id, device_id);

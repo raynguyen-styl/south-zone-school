@@ -27,17 +27,22 @@ context: |
   checks under qa/.
 
   Architecture rules a change must respect:
-  - ONE SYSTEM, ONE SEAM, TWO PRODUCERS. Demo and Live are not two applications. There
-    is exactly one consumer of events — the store — and exactly two producers behind one
-    interface: the in-browser generator driven by the control board, and the live client
-    fed by the API. `src/platform/` is the same module hosted by both; it imports no
-    view, touches no DOM and reads no clock, and `qa/platform-purity.mjs` fails the build
-    if that stops being true. If a change makes a view ask "which mode am I in", the
-    change is wrong.
-  - THE DEMONSTRATION MUST RUN WITH NOTHING BUT A BROWSER. No API, no database, no
-    container, no network request. A pitch that depends on a service starting is a pitch
-    that can fail in the room. Live adds one process and one store and never becomes a
-    prerequisite for showing the product.
+  - ONE SYSTEM, ONE PIPELINE, TWO EVENT SOURCES (Ray, 30 September 2026). Both modes hook
+    to the database; the only difference is where the events come from. Demo's events are
+    produced by the API's generator, driven by the control board, through the local
+    Mosquitto broker; Live's come from devices through Solace. The API ingests both on the
+    topic contract, judges each with its own instance of `src/platform/` — which imports no
+    view, touches no DOM and reads no clock (`qa/platform-purity.mjs`) — writes every row
+    to ClickHouse with its `data_source`, and the page reads either through one transport
+    with a source. If a change makes a view ask "which mode am I in", the change is wrong.
+  - THE ESTATE IS IN THE STORE. The roster, each school's plan, its rooms and its devices
+    are ClickHouse tables, seeded once from the build's packages and written by onboarding
+    and every device change, so both sources describe one estate that survives a restart.
+    The store and both brokers are the platform's (atlantic-super-admin's ClickHouse,
+    atlantic-platform/common's Mosquitto), never this repository's own. The page reads the
+    estate from the API and never connects to Mosquitto; its one broker session is the
+    assistant's, to the SAM POC's Solace, whose login is compiled into the bundle by Ray's
+    decision of 30 September 2026 (assistant-direct-to-mesh).
   - THE DEMONSTRATION IS NOT A SCRIPT. Every condition the platform can raise is one
     button away on the control board, derived from the taxonomy and the published
     threshold table rather than authored. A scripted demo cannot answer the only question

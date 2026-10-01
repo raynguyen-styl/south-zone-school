@@ -27,13 +27,16 @@
 export const PRODUCER_SENTENCE = Object.freeze({
   // `qa/disclosure.mjs` greps the built bundle for "driven by the control board", so a
   // bundle that has lost the demonstration's sentence cannot become an image.
-  demo: 'Readings are driven by the control board in this browser.',
-  live: 'Readings are read from the API’s store.',
+  //
+  // **BOTH SOURCES ARE THE API'S NOW** (broker-fed-both-modes): the same path, a different broker.
+  demo: 'Readings are driven by the control board: produced by the platform in the API, carried '
+    + 'through the local broker and judged on arrival.',
+  live: 'Readings are read from the API, which takes them from devices on the Solace event mesh.',
 });
 
-/** Where the rule engine is running, in each mode. */
+/** Where the rule engine is running, in each mode — the same place for both. */
 export const ENGINE_SENTENCE = Object.freeze({
-  demo: 'Rule engine, ledgers and roll-up run here.',
+  demo: 'Rule engine, ledgers and roll-up run in the API container.',
   live: 'Rule engine, ledgers and roll-up run in the API container.',
 });
 
@@ -70,7 +73,7 @@ export const STREAM_STOPPED = 'The stream has stopped — no reading here is cur
 export const AWAITING_FIRST_REPORT = 'Waiting for the first report.';
 
 /** How the history depth is stated when the store holds only what the tab holds. */
-export const IN_MEMORY_HISTORY = 'History is the reports held in this tab.';
+export const IN_MEMORY_HISTORY = 'History is the window held in the API’s memory — there is no store behind it.';
 
 /**
  * How the history depth is stated when a store is behind the API.

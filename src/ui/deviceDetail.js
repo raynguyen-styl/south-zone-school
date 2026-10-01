@@ -256,11 +256,22 @@ function deliveryBlock(doc, held) {
   const box = doc.createElement('div');
   box.appendChild(heading(doc, 'Delivery'));
 
-  if (!held || held.deliveredMs === null || held.deliveredMs === undefined) {
+  if (!held) {
     box.appendChild(line(
       doc,
       'empty',
       'No report has arrived, so nothing has been timed. Nothing is shown in place of it.',
+    ));
+    return box;
+  }
+  // HELD FROM BEFORE THIS SCREEN OPENED. The API hands a screen each device's last report when
+  // it connects, without its release stamp, because the minutes it sat in the API would read as
+  // the transport's latency.
+  if (held.deliveredMs === null || held.deliveredMs === undefined) {
+    box.appendChild(line(
+      doc,
+      'empty',
+      'This report was released before this screen opened, so its delivery was not timed. The next report will be.',
     ));
     return box;
   }

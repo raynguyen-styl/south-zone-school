@@ -1,10 +1,10 @@
 /**
- * seam.test.js — the two transports are one interface, and the store cannot tell them apart.
+ * seam.test.js — one transport for both data sources, and the store cannot tell them apart.
  *
- * **THE FAILURE THIS GUARDS IS SLOW.** Nothing breaks the day one transport grows an
- * operation the other lacks; a view starts calling it, works in the mode it was developed
- * in, and does nothing in the other. By the time anybody notices, the two modes are two
- * products. So the interface is asserted rather than assumed.
+ * **BOTH SOURCES ARE THE API'S NOW** (broker-fed-both-modes). The store tests run the API's own
+ * stream module (`api/sourceHub.js`) into the page's own bus and store, parsing the event-stream
+ * frames exactly as the browser receives them — so what they prove about the store is what the
+ * store does with what the API actually sends.
  */
 
 import assert from 'node:assert/strict';
@@ -12,49 +12,125 @@ import test from 'node:test';
 
 import { createBus } from '../src/app/bus/bus.js';
 import { createStore } from '../src/app/store.js';
-import { createDemoTransport } from '../src/app/transport/demoTransport.js';
-import { createLiveTransport } from '../src/app/transport/liveTransport.js';
+import { createApiTransport } from '../src/app/transport/apiTransport.js';
 import { missingOperations, TRANSPORT_OPERATIONS } from '../src/app/transport/Transport.js';
 import { MODE, MODE_CHOICES, isMode, modeChoice } from '../src/app/transport/modes.js';
 import { sourceSentence, sourceWord } from '../src/app/source.js';
+import { createPlatform } from '../src/platform/platform.js';
+import { installedPlans, packageFor } from '../src/data/packages/index.js';
+import { campusForPlan } from '../src/data/roster.js';
 import { STATUS } from '../src/platform/rollup.js';
 import { TABS, isTab, DEFAULT_TAB } from '../src/ui/tabs.js';
 import * as router from '../src/app/router.js';
+import { createSourceHub } from '../api/sourceHub.js';
 
 const START = Date.UTC(2026, 8, 22, 23, 0, 0);
 const INTERVAL = 600_000;
 
 /**
- * A demonstration transport wired to a fresh bus and store.
- * @returns {object} the pieces
+ * The API's Demo source, streaming into a page's bus and store.
+ * @returns {object} the pieces, and `report(at)` — one reporting window through the hub
  */
-function wired() {
+function served() {
   const bus = createBus();
   const store = createStore({ bus });
-  const transport = createDemoTransport({
-    bus, seed: 7, intervalMs: INTERVAL, startMs: START, emittedAt: () => START,
+  const platform = createPlatform({ seed: 7, intervalMs: INTERVAL, startMs: START });
+  for (const planId of installedPlans()) platform.install(campusForPlan(planId), packageFor(planId));
+  const hub = createSourceHub({
+    name: 'demo', platform, store: null, storeUp: () => false, producer: 'generator', log: () => {}, now: () => START,
   });
-  return { bus, store, transport };
+  // THE BROWSER'S SIDE OF THE STREAM: event-stream frames, parsed as EventSource would.
+  hub.attach({ headers: {}, on: () => {} }, {
+    writeHead() {},
+    write(text) {
+      for (const block of text.split('\n\n')) {
+        const data = block.split('\n').find((l) => l.startsWith('data: '));
+        if (data) bus.publish(JSON.parse(data.slice(6)));
+      }
+    },
+  });
+  for (const id of platform.installed()) store.describe({ ...platform.registryOf(id), visits: platform.visits(id) });
+
+  /** One reporting window, as the API runs it: produce, ingest, sweep — all through the hub. */
+  async function report(at) {
+    for (const r of platform.produce(at)) {
+      const judged = platform.ingest(r);
+      if (judged) hub.ingested(judged, r.quality);
+    }
+    await hub.swept(platform.sweep(at));
+    store.flush();
+  }
+  return {
+    bus, store, platform, hub, report,
+  };
 }
 
-test('both transports satisfy the one interface', () => {
-  const { bus } = wired();
-  const demo = createDemoTransport({
-    bus, seed: 7, intervalMs: INTERVAL, startMs: START, emittedAt: () => START,
-  });
-  const live = createLiveTransport({
-    bus, base: '', schedule: () => 0, cancel: () => {}, nowMs: () => START,
-  });
+/**
+ * A fetch that records what the transport asked and answers like the API.
+ * @returns {{calls: Array<object>, fetchImpl: Function}} the fake
+ */
+function fakeApi() {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, init });
+    const body = url.includes('/api/config')
+      ? { source: { sourceLine: 'x', clock: { nowMs: 1000, speed: 60 }, refusedCommands: [] }, schools: [] }
+      : { ok: true };
+    return { ok: true, status: 200, json: async () => body, text: async () => '' };
+  };
+  return { calls, fetchImpl };
+}
 
-  assert.deepEqual(missingOperations(demo), [], 'the demonstration transport is incomplete');
-  assert.deepEqual(missingOperations(live), [], 'the live transport is incomplete');
+test('one transport satisfies the interface, for either source', () => {
+  for (const source of ['demo', 'live']) {
+    const t = createApiTransport({
+      bus: createBus(), base: '', source, schedule: () => 0, cancel: () => {}, nowMs: () => START,
+    });
+    assert.deepEqual(missingOperations(t), [], `the ${source} transport is incomplete`);
+    for (const op of TRANSPORT_OPERATIONS) assert.equal(typeof t[op], 'function');
+    assert.equal(t.describe().mode, source);
+    assert.equal(typeof t.clock, 'function');
+  }
+});
 
-  // NEITHER MAY GROW AN OPERATION THE OTHER LACKS. Extra members are allowed — the
-  // demonstration transport has `step`, because only it decides when a report happens —
-  // but everything in the contract has to be in both.
-  for (const op of TRANSPORT_OPERATIONS) {
-    assert.equal(typeof demo[op], 'function');
-    assert.equal(typeof live[op], 'function');
+test('every request names its source, and a write carries the reader\'s token', async () => {
+  const { calls, fetchImpl } = fakeApi();
+  const real = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  try {
+    const t = createApiTransport({
+      bus: createBus(), base: '', source: 'live', schedule: () => 0, cancel: () => {}, nowMs: () => START, bearer: async () => 'tok-1',
+    });
+    await t.command({ name: 'acknowledge', args: { alarmId: 'a-1' }, actor: 'Duty Engineer', at: 0 });
+    await t.snapshot();
+    await t.history({ schoolId: 's', fromMs: 0, toMs: 1 });
+    assert.ok(calls.every((c) => /[?&]source=live(&|$)/.test(c.url)), calls.map((c) => c.url).join(' '));
+    const command = calls.find((c) => c.url.startsWith('/api/command'));
+    assert.equal(JSON.parse(command.init.body).source, 'live');
+    assert.equal(command.init.headers.Authorization, 'Bearer tok-1');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('the demonstration\'s clock is the server\'s, advanced by the host between fetches', async () => {
+  const { fetchImpl } = fakeApi();
+  const real = globalThis.fetch;
+  globalThis.fetch = fetchImpl;
+  // No EventSource under node: the start stops after the config it needs.
+  const realES = globalThis.EventSource;
+  globalThis.EventSource = class { addEventListener() {} close() {} };
+  let host = 5000;
+  try {
+    const t = createApiTransport({
+      bus: createBus(), base: '', source: 'demo', schedule: () => 0, cancel: () => {}, nowMs: () => host,
+    });
+    await t.start({});
+    host += 1000; // one real second
+    assert.deepEqual(t.clock(), { nowMs: 1000 + 60_000, speed: 60 });
+  } finally {
+    globalThis.fetch = real;
+    globalThis.EventSource = realES;
   }
 });
 
@@ -83,7 +159,7 @@ test('the source sentence is composed once and says what it is', () => {
   });
   assert.match(demoLine, /driven by the control board/, 'the demonstration sentence lost its producer');
   assert.doesNotMatch(demoLine, /simulat|generated|no sensor/i, 'the sentence captions the product as simulated');
-  assert.match(demoLine, /reports held in this tab/);
+  assert.match(demoLine, /held in the API’s memory/);
 
   const liveLine = sourceSentence({
     mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: '30 days',
@@ -91,6 +167,15 @@ test('the source sentence is composed once and says what it is', () => {
   assert.match(liveLine, /API/);
   assert.match(liveLine, /uat-host/);
   assert.match(liveLine, /30 days/);
+
+  // WHEN THE API HAS SPOKEN, ITS SENTENCE IS THE BODY, VERBATIM, with the stream's state first.
+  const served = 'Readings are read from the API, which takes them from devices.';
+  assert.equal(sourceSentence({
+    mode: MODE.LIVE, connected: true, reported: true, host: 'h', depth: null, served,
+  }), served);
+  assert.ok(sourceSentence({
+    mode: MODE.LIVE, connected: false, reported: true, host: 'h', depth: null, served,
+  }).startsWith('The stream has stopped'));
 });
 
 test('a stopped stream says so before it says anything else', () => {
@@ -106,30 +191,16 @@ test('a stopped stream says so before it says anything else', () => {
   }), /stream stopped/);
 });
 
-/**
- * The word in the clock line is what rule 1 leaves on screen without interaction.
- *
- * Every caption came off the frame at Ray's direction; what remains in every screenshot is
- * the name of the data source — and in live the host it is served by — in the line that
- * already carries the clock. The full sentence is under the control in the session menu.
- */
 test('the clock line names the data source, and the host in live', () => {
   for (const choice of MODE_CHOICES) {
     const word = sourceWord({
       mode: choice.id, connected: true, reported: true, host: 'uat-host', depth: null,
     });
-    assert.ok(
-      word.startsWith(choice.label),
-      `the ${choice.id} word does not lead with the source's name: "${word}"`,
-    );
+    assert.ok(word.startsWith(choice.label), `the ${choice.id} word does not lead with the source's name: "${word}"`);
   }
-  assert.match(
-    sourceWord({
-      mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: null,
-    }),
-    /uat-host/,
-    'the live word did not name the host that served the readings',
-  );
+  assert.match(sourceWord({
+    mode: MODE.LIVE, connected: true, reported: true, host: 'uat-host', depth: null,
+  }), /uat-host/);
   assert.doesNotMatch(
     sourceWord({ mode: MODE.DEMO, connected: true, reported: true, host: null, depth: null }),
     /·/,
@@ -138,15 +209,12 @@ test('the clock line names the data source, and the host in live', () => {
   assert.match(
     sourceWord({ mode: MODE.DEMO, connected: true, reported: false, host: null, depth: null }),
     /waiting for the first report/,
-    'a source that has not reported does not say so in the clock line',
   );
 });
 
-test('the store holds nothing it was not told', async () => {
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-
-  // Described but never ticked: structure known, nothing reported.
+test('the store holds nothing it was not told', () => {
+  const { store } = served();
+  // Described but never reported: structure known, nothing reported.
   assert.ok(store.schools().length > 0);
   assert.equal(store.devices().size, 0);
   for (const campusId of store.schools()) {
@@ -154,60 +222,115 @@ test('the store holds nothing it was not told', async () => {
   }
 });
 
-test('one report through the seam reaches the store as envelopes', async () => {
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-
-  const out = transport.step(START);
-  assert.ok(out.readings.length > 0);
-  assert.equal(
-    store.devices().size,
-    out.readings.length,
-    'the store did not receive one entry per reading',
-  );
-
+test('one window from the API reaches the store as envelopes', async () => {
+  const { store, platform, report } = served();
+  await report(START);
+  const expected = [...platform.devices().values()].filter((d) => d.last !== null).length;
+  assert.ok(expected > 0);
+  assert.equal(store.devices().size, expected, 'the store did not receive one entry per reading');
   for (const held of store.devices().values()) {
     assert.equal(held.quality, 'simulated', 'a reading arrived without stating its quality');
     assert.ok(held.values !== null);
   }
-  assert.equal(store.stream().connected, true);
   assert.equal(store.stream().reported, true);
 });
 
 test('a silenced device reaches the store as silence, not as a reading', async () => {
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-  transport.step(START);
-
+  const { store, platform, report } = served();
+  await report(START);
   const [topic] = [...store.devices().keys()];
-  await transport.command({
-    name: 'silenceDevice', args: { topic }, actor: 'Duty Engineer', at: START,
-  });
-
+  platform.apply({ name: 'silenceDevice', args: { topic }, actor: 'Duty Engineer', at: START });
   const before = store.deviceAt(topic).values;
-  for (let i = 1; i <= 5; i += 1) transport.step(START + i * INTERVAL);
-
+  for (let i = 1; i <= 5; i += 1) await report(START + i * INTERVAL);
   const after = store.deviceAt(topic);
   assert.deepEqual(after.values, before, 'a silent device published a new reading');
   assert.ok(after.missedReports >= 5, 'the store did not count the missed reports');
 });
 
 test('the store never sums alarms and work orders', async () => {
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-  for (let i = 0; i < 24; i += 1) transport.step(START + i * INTERVAL);
-
+  const { store, report } = served();
+  for (let i = 0; i < 24; i += 1) await report(START + i * INTERVAL);
   const c = store.counts(START + 24 * INTERVAL);
   assert.ok('alarmsActive' in c && 'workOpen' in c);
   assert.ok(!('total' in c), 'the store offered a figure that could only be a sum');
 });
 
-test('clearing the store leaves it holding nothing, not holding zeros', async () => {
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-  transport.step(START);
-  assert.ok(store.devices().size > 0);
+/**
+ * A second screen opening on a hub that has been running: its own bus and store, fed by the
+ * frames `attach` writes, with the ids those frames carry.
+ * @param {object} hub the source's hub
+ * @param {object} platform its platform
+ * @param {number} [lastEventId] the id a resuming EventSource would send
+ * @returns {{store: object, ids: number[]}} what the screen holds
+ */
+function openScreen(hub, platform, lastEventId) {
+  const bus = createBus();
+  const store = createStore({ bus, receivedAt: () => START });
+  for (const id of platform.installed()) store.describe({ ...platform.registryOf(id), visits: platform.visits(id) });
+  const ids = [];
+  hub.attach({ headers: lastEventId ? { 'last-event-id': String(lastEventId) } : {}, on: () => {} }, {
+    writeHead() {},
+    write(text) {
+      for (const block of text.split('\n\n')) {
+        const id = block.split('\n').find((l) => l.startsWith('id: '));
+        if (id) ids.push(Number(id.slice(4)));
+        const data = block.split('\n').find((l) => l.startsWith('data: '));
+        if (data) bus.publish(JSON.parse(data.slice(6)));
+      }
+    },
+  });
+  store.flush();
+  return { store, ids };
+}
 
+test('a screen opened between reports draws what the API holds, and times none of it', async () => {
+  const { store, platform, hub, report } = served();
+  await report(START);
+  const [topic] = [...store.devices().keys()];
+  platform.apply({ name: 'silenceDevice', args: { topic }, actor: 'Duty Engineer', at: START });
+  for (let i = 1; i <= 4; i += 1) await report(START + i * INTERVAL);
+
+  const later = openScreen(hub, platform).store;
+  assert.equal(later.devices().size, store.devices().size, 'a screen opened late does not hold every device');
+  assert.equal(later.deviceAt(topic).missedReports, store.deviceAt(topic).missedReports, 'a silent device came back as reporting');
+  assert.equal(later.alarms().length, store.alarms().length, 'the ledger is not in the picture');
+  assert.equal(later.stream().tick, store.stream().tick, 'the picture does not carry the tick');
+  for (const held of later.devices().values()) {
+    assert.equal(held.deliveredMs, null, 'a report released before the screen opened was timed as a delivery');
+  }
+});
+
+test('a device removed since it reported is not brought back by the picture', async () => {
+  const { platform, hub, report } = served();
+  await report(START);
+  const campusId = platform.installed()[0];
+  const device = platform.registryOf(campusId).devices[0];
+  const removed = platform.apply({
+    name: 'removeDevice', args: { campusId, deviceId: device.id }, actor: 'Duty Engineer', at: START,
+  });
+  assert.equal(removed.ok, true, removed.sentence);
+  assert.equal(openScreen(hub, platform).store.deviceAt(device.topic), null, 'the removed device was replayed');
+});
+
+test('a screen resuming inside the ring gets the gap; one from before a restart gets the picture', async () => {
+  const { platform, hub, report } = served();
+  await report(START);
+  const first = openScreen(hub, platform);
+  const resumeFrom = first.ids.at(-1);
+  assert.ok(resumeFrom > 0, 'the picture does not say where the screen resumes from');
+  await report(START + INTERVAL);
+
+  const resumed = openScreen(hub, platform, resumeFrom);
+  assert.ok(resumed.ids.length > 0 && resumed.ids.every((id) => id > resumeFrom), 'the resume replayed what the screen already had');
+
+  const stranger = openScreen(hub, platform, 10 ** 9).store;
+  assert.ok(stranger.devices().size > 0, 'a screen from before a restart was sent nothing');
+});
+
+test('clearing the store leaves it holding nothing, not holding zeros', async () => {
+  const { store, report } = served();
+  await report(START);
+  assert.ok(store.devices().size > 0);
   store.clear();
   assert.equal(store.devices().size, 0);
   assert.equal(store.schools().length, 0);
@@ -282,41 +405,3 @@ test('going up an altitude keeps the school and drops the room, then the block',
   assert.equal(router.up(school).school, null);
 });
 
-test('onboarding through the seam is a command, and refuses a school with no package', async () => {
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-
-  const refused = await transport.command({
-    name: 'onboard',
-    args: { campusId: 'ang-mo-kio-primary' },
-    actor: 'Estates Manager',
-    at: START,
-  });
-  assert.equal(refused.ok, false);
-  assert.match(refused.sentence, /refused/);
-});
-
-test('onboarding through the seam carries the floor plan file and creates the school empty', async () => {
-  const { stagedFloorPlan } = await import('../qa/lib/stagedFloorPlan.mjs');
-  const { store, transport } = wired();
-  await transport.start({ onStatus: () => {}, onDescribe: (r) => store.describe(r) });
-  const floorPlan = stagedFloorPlan();
-
-  const wrong = await transport.command({
-    name: 'onboard', args: { campusId: 'ang-mo-kio-primary', floorPlan }, actor: 'Estates Manager', at: START,
-  });
-  assert.equal(wrong.ok, false, 'a file for one school onboarded another');
-
-  const verdict = await transport.command({
-    name: 'onboard', args: { campusId: floorPlan.schoolId, floorPlan }, actor: 'Estates Manager', at: START,
-  });
-  assert.equal(verdict.ok, true, verdict.sentence);
-  assert.equal(verdict.registry.devices.length, 0);
-  assert.equal(verdict.registry.rooms.length, floorPlan.manifest.counts.rooms);
-
-  const again = await transport.command({
-    name: 'onboard', args: { campusId: floorPlan.schoolId, floorPlan }, actor: 'Estates Manager', at: START,
-  });
-  assert.equal(again.ok, false);
-  assert.match(again.sentence, /already onboarded/);
-});

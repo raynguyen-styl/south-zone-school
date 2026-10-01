@@ -1,11 +1,16 @@
 /**
- * liveTransport.js — the same system, read from the API.
+ * apiTransport.js — both data sources, read from the API.
  *
- * **IT ADDS ONE PROCESS AND ONE STORE, AND NOTHING ABOVE IT CHANGES.** The API hosts the
- * same platform module this browser hosts in the other mode, so the rule engine, the
- * thresholds, the ledgers and the twin are not reimplemented here — they are not here at
- * all. This file is an event stream, four fetches, and the discipline to print what the
- * server says about itself rather than what the browser assumes.
+ * **ONE TRANSPORT, CONSTRUCTED WITH A SOURCE** (broker-fed-both-modes). Demo and Live are both
+ * judged by the API — Demo's events from its own generator through the local broker, Live's from
+ * devices through Solace — so the page reads either the same way: an event stream, a handful of
+ * fetches, every one of them naming the source, and the discipline to print what the server says
+ * about itself rather than what the browser assumes. The rule engine, the thresholds, the ledgers
+ * and the twin are not here at all.
+ *
+ * **THE DEMONSTRATION'S CLOCK IS THE SERVER'S.** Every viewer of Demo sees the same instant; the
+ * API states it with its speed, and `clock()` advances it between fetches from the host's own
+ * clock, which `src/main.js` hands down.
  *
  * **THE SOURCE SENTENCE COMES FROM THE SERVER, VERBATIM.** A browser that composed its own
  * live sentence would keep printing "reading from the store" after the store had gone away,
@@ -17,12 +22,12 @@
  * up, every number still reads as current, and nothing about the picture says the feed died
  * four minutes ago. So the heartbeat is watched, and its absence is an event.
  *
- * @module app/transport/liveTransport
+ * @module app/transport/apiTransport
  */
 
 import { isEnvelope, KIND } from '../bus/envelope.js';
 import { SYSTEM_SCHOOL_ID, systemTopicFor } from '../../data/taxonomy.js';
-import { MODE, modeChoice } from './modes.js';
+import { modeChoice } from './modes.js';
 
 /**
  * How long without a heartbeat before the stream is declared stopped, in milliseconds.
@@ -34,17 +39,24 @@ import { MODE, modeChoice } from './modes.js';
 const HEARTBEAT_GRACE_MS = 16_000;
 
 /**
- * Creates the live transport.
+ * Creates the transport for one data source.
  *
  * @param {object} options options
  * @param {object} options.bus the event bus
  * @param {string} options.base the API's base path
+ * @param {string} options.source the data source: `demo` or `live`
  * @param {(fn: Function, ms: number) => number} options.schedule the host's timer
  * @param {(handle: number) => void} options.cancel the host's timer cancel
- * @param {() => number} options.nowMs the host's clock, for the heartbeat watch only
+ * @param {() => number} options.nowMs the host's clock, for the heartbeat watch and the clock
+ * @param {() => Promise<string|null>} [options.bearer] the signed-in reader's token, for writes
  * @returns {object} the transport
  */
-export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
+export function createApiTransport({
+  bus, base, source: dataSource, schedule, cancel, nowMs, bearer = async () => null,
+}) {
+  const choice = modeChoice(dataSource);
+  /** A path with this transport's source on it. */
+  const at = (path) => `${path}${path.includes('?') ? '&' : '?'}source=${encodeURIComponent(dataSource)}`;
   /** @type {EventSource|null} */
   let source = null;
   let onStatus = () => {};
@@ -63,7 +75,10 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
     host: '',
     refusedCommands: [],
     refusedReason: '',
+    clock: null,
   };
+  /** When the host received the served clock, for advancing it between fetches. */
+  let clockReceivedMs = 0;
 
   /**
    * What the screen says about where its data comes from.
@@ -71,7 +86,7 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
    */
   function describe() {
     return {
-      mode: MODE.LIVE,
+      mode: dataSource,
       // VERBATIM. If the API has said nothing yet, the screen says that rather than
       // guessing on the server's behalf.
       sourceLine: served.sourceLine
@@ -84,8 +99,9 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
       refusedCommands: served.refusedCommands,
       refusedReason: served.refusedReason,
       host: served.host,
-      board: modeChoice(MODE.LIVE).board,
-      canSetSpeed: modeChoice(MODE.LIVE).canSetSpeed,
+      board: choice.board,
+      canSetSpeed: choice.canSetSpeed,
+      speed: served.clock?.speed ?? 1,
     };
   }
 
@@ -127,7 +143,7 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
    * @returns {Promise<object>} the body
    */
   async function json(path, init) {
-    const res = await fetch(`${base}${path}`, {
+    const res = await fetch(`${base}${at(path)}`, {
       ...init,
       headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     });
@@ -154,13 +170,14 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
       // never showing numbers it cannot yet describe the source of.
       const config = await json('/api/config');
       served = { ...served, ...config.source };
+      clockReceivedMs = nowMs();
       announce();
 
       for (const campusId of config.schools ?? []) {
         onDescribe(await json(`/api/school/${encodeURIComponent(campusId)}`));
       }
 
-      source = new EventSource(`${base}/api/stream`);
+      source = new EventSource(`${base}${at('/api/stream')}`);
       source.onopen = () => {
         connected = true;
         missedHeartbeats = 0;
@@ -255,7 +272,25 @@ export function createLiveTransport({ bus, base, schedule, cancel, nowMs }) {
             || `The API does not accept "${cmd.name}" in this mode.`,
         };
       }
-      return json('/api/command', { method: 'POST', body: JSON.stringify(cmd) });
+      // THE READER'S TOKEN, when there is a sign-in: the API verifies it before it applies
+      // anything, because both sources now write to one shared store.
+      const token = await bearer();
+      return json('/api/command', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: JSON.stringify({ ...cmd, source: dataSource }),
+      });
+    },
+
+    /**
+     * The source's clock: the demonstration's instant and speed as the API states them, advanced
+     * by the host's clock since they were read. Live's speed is one.
+     * @returns {{nowMs: number, speed: number}} the clock
+     */
+    clock() {
+      const c = served.clock;
+      if (!c) return { nowMs: nowMs(), speed: 1 };
+      return { nowMs: c.nowMs + (nowMs() - clockReceivedMs) * c.speed, speed: c.speed };
     },
 
     /**

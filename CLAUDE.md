@@ -29,12 +29,16 @@ live estate, and it does not come off. A dashboard that reads as live and is not
 misrepresentation to a buyer, not a rounding error. `qa/disclosure.mjs` fails the build when a durable phrase leaves
 the bundle and `qa/smoke.mjs` fails it when the word leaves the frame.
 
-**2. One system, one seam.** Demo and Live are not two applications. There is exactly one
-consumer of events — the store — and exactly two producers behind one interface: the
-in-browser generator driven by the control board, and the live client fed by the API. The
-rule engine, the twin roll-up, the alarm ledger, the work-order ledger and every view are
-shared code that neither mode may special-case. If a change makes a view ask "which mode am
-I in", the change is wrong.
+**2. One system, one pipeline, two event sources.** Demo and Live are not two applications,
+and since 30 September 2026 (Ray) they are not two hostings either: **both hook to the
+database, and the only difference is where the events come from.** Demo's events are
+produced by the API's generator, driven by the control board, and travel through the local
+Mosquitto broker; Live's come from real devices through the Solace broker. Both are ingested
+by the API on the same topic contract, judged by one platform instance per source, written to
+ClickHouse with their `data_source`, and read by the page through one transport with a
+source. The rule engine, the twin roll-up, the alarm ledger, the work-order ledger and every
+view are shared code that neither source may special-case. If a change makes a view ask
+"which mode am I in", the change is wrong.
 
 **3. One platform, not one dashboard per school.** The taxonomy is the product; a school is
 data. Only the site plan and the device registry change between campuses. **If you find
@@ -107,9 +111,13 @@ it rather than adding the dependency.
   The API service has its own clock and that is fine; it is a server.
 - **No cameras anywhere in the sensor model.** People counting is doorway thermal or
   mmWave. This is a school.
-- **The Dockerfiles take no build arguments.** Anything baked into the browser bundle is
-  public. Runtime configuration reaches the browser from the API at runtime and reaches the
-  API from the environment. Credentials live only in the API's environment.
+- **The Dockerfiles take six build arguments, all the assistant's, and no others.** Anything
+  baked into the browser bundle is public. The page asks the SAM agent over its own Solace
+  session, as `changi-terminal-demo` does, so `VITE_SOLACE_URL` / `_VPN` / `_USER` /
+  `_PASSWORD`, `VITE_SAM_MODE` and `VITE_SAM_TIMEOUT_MS` are compiled in — **the broker login
+  is readable by anyone who opens the page**, accepted by Ray on 30 September 2026 after it was
+  named. Every other setting reaches the browser from the API at runtime and the API from the
+  environment, and every other credential lives only in the API's environment.
 
 ## The topic contract
 
@@ -158,7 +166,10 @@ on the second half until it is.
 
 ```bash
 cp env.example .env
-sh db/clickhouse/provision.sh backend-clickhouse-1   # once per machine; `clickhouse` on the host
+# the shared infrastructure, on the platform network solace-pubsub-geo-filtering_backend:
+docker compose -f ../common/docker-compose.yml up -d                 # Mosquitto
+docker compose -f ../atlantic-super-admin/docker-compose.yml up -d clickhouse
+sh db/clickhouse/provision.sh clickhouse   # once per machine, and after a schema change
 docker compose up -d --build
 ```
 
@@ -167,20 +178,34 @@ them is `.env`.** Not a second file, not an override, not a branch — a deploym
 a second compose file is a deployment where the thing you tested is not the thing you
 shipped, and the difference shows up on the day it matters.
 
-**No database of its own.** `web` and `api` run everywhere; the API also joins the platform
-network `solace-pubsub-geo-filtering_backend` and keeps Live's history in a `szs` database on
-whichever `clickhouse` is there — bibo-bus's local one on a laptop, the shared one on the UAT
-host — as a `szs_api` user that can only read and insert in `szs`. `db/clickhouse/provision.sh`
-creates both once per machine, as that instance's own admin inside its container. With
-`SZS_CLICKHOUSE_URL` empty the API holds an in-memory window and the screen says so. The
-`seed` service runs only by name: `docker compose run --rm seed`.
+**No database and no broker of its own.** `web` and `api` run everywhere; the API also joins
+the platform network `solace-pubsub-geo-filtering_backend`, where it finds:
 
-**No image takes a build argument and the list is closed at zero.** Anything passed to a
-browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
-who opens the page. Configuration reaches the browser from the API at runtime and reaches the
-API from the environment; credentials live only in the API's environment.
-[`qa/no-build-args.mjs`](./qa/no-build-args.mjs) fails the build on an `ARG` in either
-Dockerfile or an `args:` in the compose file.
+- **ClickHouse** — `atlantic-super-admin`'s, as `clickhouse`, on the laptop and on EC2. The
+  `szs` database holds both sources' history *and the estate itself* — roster, plans, rooms,
+  devices — as a `szs_api` user that can only read and insert. `db/clickhouse/provision.sh`
+  creates both, as that instance's own admin inside its container.
+- **Mosquitto** — `atlantic-platform/common`'s, as `mosquitto:1883`, for Demo's events. It
+  accepts anonymous clients, so it is never published beyond the network, and the page never
+  connects to it.
+- **Solace** — the SAM POC's broker. The API reaches it from `SZS_SOLACE_*` (the `tcps://`
+  SMF address) for Live's events; the page reaches it from its `VITE_SOLACE_*` build
+  arguments (the `wss://` WebSocket address) for the assistant, on
+  `STYL/iot/south-zone-school/system/shared/v1/sam/chat/{request,response,error}`.
+
+With the store unreachable the API installs the build's own schools, keeps history in memory,
+stores nothing, and the screen says so. The `seed` service runs only by name:
+`docker compose run --rm seed`.
+
+**The web image takes six build arguments, all the assistant's, and the list is closed at
+them.** Anything passed to a browser bundle at build time is compiled into the shipped
+JavaScript and readable by anyone who opens the page — which, for the assistant's Solace
+login, is the accepted cost of wiring the page as `changi-terminal-demo` is
+(`assistant-direct-to-mesh`). Everything else reaches the browser from the API at runtime and
+the API from the environment; every other credential lives only in the API's environment.
+[`qa/no-build-args.mjs`](./qa/no-build-args.mjs) fails the build on any other `ARG` or
+`args:` key, and `.dockerignore` keeps `.env` out of the build, so those six are the only way
+a value reaches the bundle. Changing one is a rebuild of `web`, not a restart.
 
 [`DEPLOY.md`](./DEPLOY.md) documents what actually ships. `npm run dev` remains the inner
 loop for editing the frontend and is not how the demonstration is run.

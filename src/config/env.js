@@ -1,11 +1,13 @@
 /**
  * env.js — the single reader of build-time configuration and query parameters.
  *
- * **NO SECRET IS READ HERE AND NONE MAY BE ADDED.** Anything passed to a browser bundle at
- * build time is compiled into the shipped JavaScript and readable by anyone who opens the
- * page. Sibling demos in this estate pass broker and administrator credentials that way,
- * which means those values are not secrets once built. `qa/no-build-args.mjs` closes the
- * door at the other end by failing the build on an `ARG` in any Dockerfile.
+ * **ONE CREDENTIAL IS READ HERE, BY DECISION, AND NO OTHER MAY BE ADDED.** Anything passed to a
+ * browser bundle at build time is compiled into the shipped JavaScript and readable by anyone
+ * who opens the page. The assistant's Solace login is passed that way since
+ * `assistant-direct-to-mesh` — Ray's direction of 30 September 2026, to wire the page to the SAM
+ * agent as `changi-terminal-demo` does — so that login is public once built, and was accepted as
+ * such when it was named. `qa/no-build-args.mjs` allows exactly the six names
+ * `assistantSettings()` reads and fails the build on any other.
  *
  * **THERE IS AN API NOW, AND IT CHANGES NOTHING HERE.** Its address reaches the browser as
  * a same-origin path, and everything sensitive — the store's credentials, the write token —
@@ -19,6 +21,7 @@
  */
 
 import { DEFAULT_MODE, isMode } from '../app/transport/modes.js';
+import { SAM_TIMEOUT_MS } from '../data/assistant.js';
 
 /** @type {Record<string, string|undefined>} */
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || {};
@@ -93,6 +96,42 @@ export function resolveMode() {
  * is allowed to travel.
  */
 export const API_BASE = '';
+
+/**
+ * The assistant's settings, as the web image was built with them.
+ *
+ * **EACH NAME IS WRITTEN OUT IN FULL, `import.meta.env.VITE_…`,** because that is the only form
+ * the bundler substitutes; the module's `env` alias above compiles to an empty object. Under Node
+ * there is no `import.meta.env` at all, and the settings read as unset.
+ *
+ * @returns {Readonly<{mode: string, url: string, vpn: string, user: string, password: string,
+ *   timeoutMs: number}>} the settings
+ */
+export function assistantSettings() {
+  let built = {};
+  try {
+    built = {
+      mode: import.meta.env.VITE_SAM_MODE,
+      url: import.meta.env.VITE_SOLACE_URL,
+      vpn: import.meta.env.VITE_SOLACE_VPN,
+      user: import.meta.env.VITE_SOLACE_USER,
+      password: import.meta.env.VITE_SOLACE_PASSWORD,
+      timeoutMs: import.meta.env.VITE_SAM_TIMEOUT_MS,
+    };
+  } catch {
+    built = {};
+  }
+  const text = (v) => (typeof v === 'string' ? v.trim() : '');
+  return Object.freeze({
+    mode: text(built.mode).toLowerCase(),
+    url: text(built.url),
+    // Every broker has a message VPN; one nobody configured is the built-in `default`.
+    vpn: text(built.vpn) || 'default',
+    user: text(built.user),
+    password: typeof built.password === 'string' ? built.password : '',
+    timeoutMs: boundedInt(built.timeoutMs, SAM_TIMEOUT_MS, 5_000, 120_000),
+  });
+}
 
 export function readConfig() {
   const intervalMin = boundedInt(queryParam('interval'), 10, 1, 10);

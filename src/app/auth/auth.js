@@ -158,6 +158,19 @@ export async function startAuth({
         email: kc.tokenParsed?.email ?? '',
         username: kc.tokenParsed?.preferred_username ?? '',
       }),
+      /**
+       * The access token a write carries (broker-fed-both-modes), refreshed first when it is
+       * within thirty seconds of expiring. The API verifies it against the realm.
+       * @returns {Promise<string|null>} the token, or null if the session could not be kept
+       */
+      bearer: async () => {
+        try {
+          await kc.updateToken(30);
+          return kc.token ?? null;
+        } catch {
+          return null;
+        }
+      },
       /** Ends the session here and at the realm. */
       signOut: () => {
         forget();

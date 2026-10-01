@@ -51,6 +51,7 @@
   },
   "dependencies": {
     "keycloak-js": "^25.0.6",
+    "mqtt": "^5.16.0",
     "solclientjs": "^10.18.3"
   }
 }
